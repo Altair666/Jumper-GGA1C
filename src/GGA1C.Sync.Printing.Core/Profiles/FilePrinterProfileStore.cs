@@ -12,7 +12,7 @@ public sealed class FilePrinterProfileStore(string folder)
         var data = await ReadAsync(ProfilePath(tenantId, printerId), PrinterProfileData.Empty).ConfigureAwait(false);
         if (data.SchemaVersion is < 0 or > PrinterProfileData.CurrentSchemaVersion)
             throw new InvalidDataException("Версия профиля принтера не поддерживается.");
-        // Version 0 is the previously deployed format (without a version or Connection).
+        // v0 has neither Connection nor LastRead; v1 has Connection only.
         return data;
     }
 
@@ -24,6 +24,19 @@ public sealed class FilePrinterProfileStore(string folder)
 
     internal Task WriteOptionsAsync(Guid? tenantId, PrinterApplicationOptions options) =>
         WriteAsync(ProfilePath(tenantId, "application"), options);
+
+    internal async Task<PrinterSettingsDraftData> ReadDraftAsync(Guid? tenantId, Guid userId)
+    {
+        var draft = await ReadAsync(ProfilePath(tenantId, DraftName(userId)),
+            () => new PrinterSettingsDraftData("", PrinterConnection.DefaultPort, new())).ConfigureAwait(false);
+        if (draft.SchemaVersion != 1) throw new InvalidDataException("Версия черновика принтера не поддерживается.");
+        return draft;
+    }
+
+    internal Task WriteDraftAsync(Guid? tenantId, Guid userId, PrinterSettingsDraftData draft) =>
+        WriteAsync(ProfilePath(tenantId, DraftName(userId)), draft);
+
+    private static string DraftName(Guid userId) => $"{PrinterCatalog.Zx430i}-draft-{userId:N}";
 
     private static async Task<T> ReadAsync<T>(string path, Func<T> empty) where T : class
     {

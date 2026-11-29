@@ -17,7 +17,10 @@ public sealed class GodexPrinterSettings(PrinterProfiles profiles, bool dryRun, 
         var result = GodexSettingsProtocol.ParseMiscellaneous(reply);
         if (result.Values.Count == 0 && result.MeasuredLengthMm is null)
             throw new IOException("Принтер не вернул читаемых настроек. Проверьте IPv4 и порт в профиле.");
-        return result;
+        if (!result.Complete || result.MeasuredLengthMm is not { } length) return result;
+        var read = new PrinterSettingsSnapshot(profile.Connection.IPv4, profile.Connection.Port, DateTimeOffset.UtcNow, result.Values, length);
+        var updated = await profiles.RecordReadAsync(tenantId, read, ct).ConfigureAwait(false);
+        return result with { UpdatedProfile = updated };
     }
 
     public async Task<PrinterSettingsResult> SetAsync(Guid? tenantId, IReadOnlyDictionary<string, double> values, CancellationToken ct)

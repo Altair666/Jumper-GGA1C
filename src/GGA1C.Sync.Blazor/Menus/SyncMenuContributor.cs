@@ -69,7 +69,7 @@ public class SyncMenuContributor : IMenuContributor
         ));
         goLabel.AddItem(new ApplicationMenuItem(
             SyncMenus.PrinterSettings,
-            "Настройка печати",
+            l["Menu:PrinterSettings"],
             "/labels/printer-settings",
             icon: "fas fa-print",
             order: 4,

@@ -12,6 +12,7 @@ using Volo.Abp.Authorization;
 using Volo.Abp.Authorization.Permissions;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.MultiTenancy;
+using Volo.Abp.Users;
 
 namespace GGA1C.Sync.Printing;
 
@@ -22,6 +23,9 @@ public interface IPrinterProfilesAppService : IApplicationService
     Task<PrinterProfile> SaveConnectionAsync(string printerId, long revision, PrinterConnection connection);
     Task<PrinterApplicationOptions> ReadOptionsAsync();
     Task<PrinterApplicationOptions> SaveOptionAsync(string id, bool enabled);
+    Task<IReadOnlyDictionary<string, double>> ReadDraftAsync(PrinterConnection connection);
+    Task<IReadOnlyDictionary<string, double>> SaveDraftFieldAsync(PrinterConnection connection, string id, double value);
+    Task<IReadOnlyDictionary<string, double>> ResetDraftAsync(PrinterConnection connection);
     bool SettingsDryRun { get; }
     Task<IReadOnlyList<DiscoveredPrinter>> ScanAsync(PrinterConnection draft, CancellationToken ct);
     Task<PrinterSettingsRead> RefreshAsync(CancellationToken ct);
@@ -47,6 +51,15 @@ public class PrinterProfilesAppService(PrinterProfiles profiles, GodexPrinterSet
 
     public virtual Task<PrinterApplicationOptions> SaveOptionAsync(string id, bool enabled) =>
         profiles.SaveOptionAsync(CurrentTenant.Id, id, enabled);
+
+    public virtual Task<IReadOnlyDictionary<string, double>> ReadDraftAsync(PrinterConnection connection) =>
+        profiles.ReadDraftAsync(CurrentTenant.Id, CurrentUser.GetId(), connection);
+
+    public virtual Task<IReadOnlyDictionary<string, double>> SaveDraftFieldAsync(PrinterConnection connection, string id, double value) =>
+        profiles.SaveDraftFieldAsync(CurrentTenant.Id, CurrentUser.GetId(), connection, id, value);
+
+    public virtual Task<IReadOnlyDictionary<string, double>> ResetDraftAsync(PrinterConnection connection) =>
+        profiles.ResetDraftAsync(CurrentTenant.Id, CurrentUser.GetId(), connection);
 
     public bool SettingsDryRun => device.DryRun;
 

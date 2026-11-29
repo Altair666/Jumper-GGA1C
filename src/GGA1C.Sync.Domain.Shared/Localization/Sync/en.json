@@ -5,6 +5,7 @@
     "Permission:Sync": "GGA1C.Sync hub",
     "Permission:Sync.Admin": "Hub administration",
     "Menu:Home": "Home",
+    "Menu:PrinterSettings": "Printer settings",
     "Welcome": "Welcome",
     "LongWelcomeMessage": "Welcome to the application. This is a startup project based on the ABP framework. For more information, visit abp.io."
   }

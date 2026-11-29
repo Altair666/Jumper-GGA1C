@@ -12,7 +12,8 @@ public sealed record PrinterConnection(string IPv4 = "", int Port = PrinterConne
     public const int MinPort = 1;
     public const int MaxPort = 65535;
     public const string AddressError = "Введите IPv4: четыре числа от 0 до 255 через точку, без ведущих нулей.";
-    public const string PortError = "Порт должен быть целым числом от 1 до 65535.";
+    public static string PortError => $"Порт должен быть целым числом от {MinPort} до {MaxPort}.";
+    public static string PortHint => $"Диапазон: {MinPort}–{MaxPort}. По умолчанию: {DefaultPort}.";
 
     public static bool TryIPv4(string? text, out IPAddress address)
     {

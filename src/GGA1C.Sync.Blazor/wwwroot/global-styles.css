@@ -708,7 +708,6 @@
 .sync-printer-sections { display: grid; gap: 12px; }
 .sync-printer-page fieldset { min-width: 0; padding: 8px 10px 10px; border: 1px solid var(--sync-line); border-radius: 4px; }
 .sync-printer-page legend { padding-inline: 4px; font-weight: 600; }
-.sync-printer-page .sync-printer-misc > .mud-button-root { margin-block-end: 8px; }
 .sync-printer-grid, .sync-printer-connection { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px 10px; }
 .sync-printer-connection { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .sync-printer-model { display: block; margin-block-end: 8px; }

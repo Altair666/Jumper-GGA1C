@@ -11,6 +11,10 @@ public sealed record PrinterSetting(string Id, string Caption, PrinterSettingKin
     string? Unit = null, string? Hint = null, double? Default = null,
     double CheckedValue = 1, double UncheckedValue = 0)
 {
+    public string? InputHint => Hint ?? (Kind == PrinterSettingKind.Integer && Unit == "dot" && Minimum is { } min && Maximum is { } max
+        ? $"Целые точки, от {min.ToString(CultureInfo.InvariantCulture).Replace('-', '−')} до {max.ToString(CultureInfo.InvariantCulture)}."
+        : null);
+
     public string? Error(double value)
     {
         if (double.IsFinite(value) && (Minimum is null || value >= Minimum) && (Maximum is null || value <= Maximum) &&

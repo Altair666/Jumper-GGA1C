@@ -3,7 +3,8 @@ using GGA1C.Sync.Printing.Profiles;
 
 namespace GGA1C.Sync.Printing.Devices;
 
-public sealed record PrinterSettingsRead(IReadOnlyDictionary<string, double> Values, double? MeasuredLengthMm, bool Complete);
+public sealed record PrinterSettingsRead(IReadOnlyDictionary<string, double> Values, double? MeasuredLengthMm, bool Complete,
+    PrinterProfile? UpdatedProfile = null);
 public sealed record PrinterSettingsResult(IReadOnlyList<string> Messages);
 
 internal static class GodexSettingsProtocol
@@ -52,10 +53,13 @@ internal static class GodexSettingsProtocol
             }
         }
 
-        var marker = reply.IndexOf("Unprintable: ", StringComparison.Ordinal);
-        if (marker >= 0)
+        const string measuredMarker = "Unprintable: ";
+        var marker = reply.IndexOf(measuredMarker, StringComparison.Ordinal);
+        var start = marker + measuredMarker.Length;
+        var end = marker < 0 ? -1 : reply.IndexOf("\r\n", start, StringComparison.Ordinal);
+        if (end >= 0)
         {
-            var line = reply[(marker + "Unprintable: ".Length)..].Split(["\r\n", ";"], 2, StringSplitOptions.None)[0];
+            var line = reply[start..end];
             var tokens = line.Split(',');
             if (tokens.Length == 3 && tokens.All(t => int.TryParse(t.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out _)))
                 length = int.Parse(tokens[0], CultureInfo.InvariantCulture) / 10.0;

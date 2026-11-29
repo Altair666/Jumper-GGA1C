@@ -22,7 +22,11 @@ internal static class GodexSettingsTransport
         timer.CancelAfter(Timeout);
         using var client = await ConnectAsync(connection, timer.Token, ct).ConfigureAwait(false);
         using var stream = client.GetStream();
-        if (!await SendAsync(stream, command, timer.Token, ct).ConfigureAwait(false)) return "";
+        if (!await SendAsync(stream, command, timer.Token, ct).ConfigureAwait(false))
+        {
+            if (query == GodexQuery.Miscellaneous) throw ReadTimeout();
+            return "";
+        }
         var reply = new StringBuilder();
         var buffer = new byte[1024];
         try
@@ -34,19 +38,25 @@ internal static class GodexSettingsTransport
                 reply.Append(Encoding.ASCII.GetString(buffer, 0, size));
                 // Keep the complete marker line when TCP splits the reply inside that line.
                 var text = reply.ToString();
-                var marker = query == GodexQuery.Miscellaneous ? "rintable" : "V";
+                var marker = query == GodexQuery.Miscellaneous ? "Unprintable: " : "V";
                 var at = text.IndexOf(marker, StringComparison.Ordinal);
                 if (at >= 0 && text.IndexOf("\r\n", at, StringComparison.Ordinal) >= 0 &&
                     (query == GodexQuery.Miscellaneous || GodexSettingsProtocol.BuzzerState(text) is not null)) break;
             }
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { /* Parse whatever was received. */ }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            if (query == GodexQuery.Miscellaneous) throw ReadTimeout();
+            // For the buzzer only, keep the existing parser and treat an unknown state as unknown.
+        }
         catch (IOException ex) when (!ct.IsCancellationRequested)
         {
             throw new IOException("Соединение с принтером прервано при чтении.", ex);
         }
         return reply.ToString();
     }
+
+    private static TimeoutException ReadTimeout() => new("Принтер не ответил полностью за отведённое время. Проверьте IPv4 и порт в профиле.");
 
     internal static async Task WriteAsync(PrinterConnection connection, string commands, CancellationToken ct)
     {

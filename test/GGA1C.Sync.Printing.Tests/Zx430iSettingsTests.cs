@@ -65,7 +65,7 @@ public sealed class Zx430iSettingsTests : IDisposable
         Assert.True((await Open().ReadAsync(null, Model)).Connection.ImportDecided);
         await Assert.ThrowsAsync<InvalidOperationException>(() => core.SaveConnectionAsync(null, Model, before.Revision, new("10.0.0.1")));
         using var json = JsonDocument.Parse(await File.ReadAllTextAsync(file));
-        Assert.Equal(1, json.RootElement.GetProperty("SchemaVersion").GetInt32());
+        Assert.Equal(2, json.RootElement.GetProperty("SchemaVersion").GetInt32());
         Assert.Equal("Network", json.RootElement.GetProperty("Connection").GetProperty("Type").GetString());
         Assert.Equal(new PrinterApplicationOptions(true, false), await core.ReadOptionsAsync(null));
         await core.SaveOptionAsync(null, PrinterSettingsCatalog.ShowOutRange, true);
@@ -150,7 +150,14 @@ public sealed class Zx430iSettingsTests : IDisposable
             Assert.Equal(2.5, result.MeasuredLengthMm);
             Assert.Equal(-400, result.Values["OFFSETX"]);
             Assert.Equal(14, result.Values["KEYBOARD"]);
-            Assert.Equal(10, (await core.ReadAsync(null, Model)).Value(PrinterCatalog.NonPrintableLength));
+            var readProfile = await Open().ReadAsync(null, Model);
+            Assert.Equal(10, readProfile.Value(PrinterCatalog.NonPrintableLength));
+            Assert.NotNull(readProfile.LastRead);
+            Assert.Equal(result.Values.ToArray(), readProfile.LastRead.Values.ToArray());
+            Assert.Equal(2.5, readProfile.LastRead.MeasuredLengthMm);
+            Assert.Equal(TimeSpan.Zero, readProfile.LastRead.ReadAtUtc.Offset);
+            Assert.Equal(port, readProfile.LastRead.Port);
+            saved = readProfile;
         }
         var setting = await device.SetAsync(null, new Dictionary<string, double> { ["CODEPAGE"] = 16, ["SENSOR"] = 2, ["OFFSETY"] = -400 }, timeout.Token);
         Assert.Contains("Была бы отправлена команда: ^XSET,CODEPAGE,16", setting.Messages);
@@ -172,6 +179,87 @@ public sealed class Zx430iSettingsTests : IDisposable
         await Assert.ThrowsAsync<IOException>(() => device.RefreshAsync(null, timeout.Token));
         Assert.NotEmpty((await device.BuzzerAsync(null, timeout.Token)).Messages);
     }
+
+    [Fact]
+    public async Task OldConnectionOnlyProfileWithoutSnapshotIsReadable()
+    {
+        var file = Path.Combine(_folder, "host", Model + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, """
+            {"SchemaVersion":1,"Revision":12,"Values":{"non-printable-length":10},"LegacyValues":[],"Connection":{"IPv4":"10.0.0.1","Port":9101,"Type":"Network","ImportDecided":true}}
+            """);
+        var profile = await Open().ReadAsync(null, Model);
+        Assert.Equal(10, profile.Value(PrinterCatalog.NonPrintableLength));
+        Assert.Equal(new PrinterConnection("10.0.0.1", 9101, ImportDecided: true), profile.Connection);
+        Assert.Null(profile.LastRead);
+    }
+
+    [Fact]
+    public async Task PartialTimeoutAndDryRunKeepTheLastCompleteSnapshot()
+    {
+        var core = Open();
+        var tenant = Guid.NewGuid();
+        var device = new GodexPrinterSettings(core, dryRun: true, _ => { });
+        using var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        var endpoint = new PrinterConnection("127.0.0.1", ((IPEndPoint)server.LocalEndpoint).Port);
+        await core.SaveConnectionAsync(tenant, Model, 0, endpoint);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        const string reply = "^G2;^XSET,CODEPAGE,16;^XSET,BACKFEED,1;^XSET,TOPOFFORM,3;^XSET,BUZZER,0;^Y1,a,b\r\n8\r\n14\r\n-400\r\n400\r\nUnprintable: 25,0,30\r\n";
+        var read = await RespondAsync(device, tenant, server, reply, false, limit.Token);
+        var previous = read.UpdatedProfile!.LastRead!;
+        Assert.NotNull(previous);
+        Assert.Null((await Open().ReadAsync(Guid.NewGuid(), Model)).LastRead);
+        Assert.False((await RespondAsync(device, tenant, server, reply.Replace("^XSET,BUZZER,0;", ""), false, limit.Token)).Complete);
+        Assert.False((await RespondAsync(device, tenant, server, reply.TrimEnd(), false, limit.Token)).Complete);
+        await Assert.ThrowsAsync<TimeoutException>(() => RespondAsync(device, tenant, server, reply.TrimEnd(), true, limit.Token));
+        await device.SetAsync(tenant, new Dictionary<string, double> { ["OFFSETX"] = 0 }, limit.Token);
+        Assert.False(server.Pending());
+        server.Stop();
+        await Assert.ThrowsAsync<IOException>(() => device.RefreshAsync(tenant, limit.Token));
+        var readBack = (await Open().ReadAsync(tenant, Model)).LastRead!;
+        Assert.Equal(previous.ReadAtUtc, readBack.ReadAtUtc);
+        Assert.Equal(previous.MeasuredLengthMm, readBack.MeasuredLengthMm);
+        Assert.Equal(previous.Values.ToArray(), readBack.Values.ToArray());
+    }
+
+    [Fact]
+    public async Task PrivateDraftPersistsSeparatelyAndResetDoesNotChangeTheProfile()
+    {
+        var core = Open();
+        var tenant = Guid.NewGuid();
+        var user = Guid.NewGuid();
+        var profile = await core.SaveConnectionAsync(tenant, Model, 0, new("127.0.0.1"));
+        await core.SaveDraftFieldAsync(tenant, user, profile.Connection, "OFFSETX", -400);
+        await core.SaveDraftFieldAsync(tenant, user, profile.Connection, "OFFSETY", 400);
+        Assert.Equal(-400, (await Open().ReadDraftAsync(tenant, user, profile.Connection))["OFFSETX"]);
+        Assert.Equal(400, (await Open().ReadDraftAsync(tenant, user, profile.Connection))["OFFSETY"]);
+        Assert.Empty(await core.ReadDraftAsync(tenant, Guid.NewGuid(), profile.Connection));
+        Assert.Null((await core.ReadAsync(tenant, Model)).LastRead);
+        Assert.Equal(profile.Revision, (await core.ReadAsync(tenant, Model)).Revision);
+        await Assert.ThrowsAsync<ArgumentException>(() => core.SaveDraftFieldAsync(tenant, user, profile.Connection, "OFFSETX", 401));
+        var changed = await core.SaveConnectionAsync(tenant, Model, profile.Revision, new("127.0.0.1", 9101));
+        Assert.Empty(await core.ReadDraftAsync(tenant, user, changed.Connection));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => core.SaveDraftFieldAsync(tenant, user, profile.Connection, "OFFSETX", 0));
+        var restored = await core.SaveConnectionAsync(tenant, Model, changed.Revision, profile.Connection);
+        await core.ResetDraftAsync(tenant, user, restored.Connection);
+        Assert.Empty(await Open().ReadDraftAsync(tenant, user, restored.Connection));
+        Assert.Equal(restored.Revision, (await core.ReadAsync(tenant, Model)).Revision);
+    }
+
+    private static async Task<PrinterSettingsRead> RespondAsync(GodexPrinterSettings device, Guid tenant,
+        TcpListener server, string reply, bool keepOpen, CancellationToken ct)
+    {
+        var reading = device.RefreshAsync(tenant, ct);
+        using var client = await server.AcceptTcpClientAsync(ct);
+        var stream = client.GetStream();
+        await stream.ReadExactlyAsync(new byte[GodexMiscRequest.Length], ct);
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(reply), ct);
+        if (!keepOpen) client.Client.Shutdown(SocketShutdown.Send);
+        return await reading;
+    }
+
+    private const string GodexMiscRequest = "^XSET,NETCONFIG\r\n^XGET,LANGUAGE\r\n^XGET,KEYBOARD\r\n~S,OFFSETX\r\n~S,OFFSETY\r\n^XSET,DISMOFFSET\r\n";
 
     [Fact]
     public async Task DiscoveryNeedsUdpModelReplyAndCanBeCancelled()

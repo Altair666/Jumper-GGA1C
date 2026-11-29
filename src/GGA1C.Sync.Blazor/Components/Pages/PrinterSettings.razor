@@ -1,12 +1,12 @@
 @page "/labels/printer-settings"
 @attribute [Authorize(GGA1C.Sync.Permissions.SyncPermissions.Admin)]
-@using GGA1C.Sync.Printing
 @using GGA1C.Sync.Printing.Profiles
 @inherits PrinterProfileComponent
 @implements IAsyncDisposable
 @inject IJSRuntime JsRuntime
 
-<MudText Typo="Typo.h5" Class="mb-4">Настройка печати</MudText>
+<PageTitle>@L["Menu:PrinterSettings"]</PageTitle>
+<MudText Typo="Typo.h5" Class="mb-4">@L["Menu:PrinterSettings"]</MudText>
 <MudCard Class="sync-printer-page" Style="max-width: 36rem;">
     <MudCardContent>
         <MudStack Spacing="3">
@@ -29,14 +29,7 @@
                 }
                 else
                 {
-                    <Zx430iSettingsPanel Profile="profile" ProfileChanged="UpdateProfile" Unit="_unit" Disabled="@_busy">
-                        <LengthUnitSelector>
-                            <MudButton Class="align-self-start" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
-                                       OnClick="CycleUnit" aria-label="@($"Единицы измерения: {LengthUnits.Symbol(_unit)}")">
-                                @LengthUnits.Symbol(_unit)
-                            </MudButton>
-                        </LengthUnitSelector>
-                    </Zx430iSettingsPanel>
+                    <Zx430iSettingsPanel Profile="profile" ProfileChanged="UpdateProfile" Disabled="@_busy" />
                 }
             }
         </MudStack>
@@ -50,7 +43,6 @@
 
 @code {
     private string _printerId = PrinterCatalog.Zx430i;
-    private LengthUnit _unit;
     private bool _busy;
     private string? _error;
     private IJSObjectReference? _inputModule;
@@ -71,8 +63,6 @@
         catch (Exception ex) { _error = $"Не удалось загрузить настройки. {ex.Message}"; }
         finally { _busy = false; }
     }
-
-    private void CycleUnit() => _unit = LengthUnits.Next(_unit);
 
     private void UpdateProfile(PrinterProfile profile) => ReceiveProfile(profile);
 
