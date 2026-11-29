@@ -563,8 +563,8 @@
 .sync-guide-vertical { top: 22px; width: 1px; height: 0; }
 .sync-guide-horizontal { left: 22px; height: 1px; width: 0; }
 
-/* GoLabel page setup: use the host Mud theme tokens so the dialog follows site redesigns. */
-.sync-settings-window {
+/* Shared printer controls use the host Mud theme tokens. */
+.sync-settings-window, .sync-printer-page {
   --sync-surface: var(--mud-palette-surface, #fff);
   --sync-background: var(--mud-palette-background, #f7f8f9);
   --sync-text: var(--mud-palette-text-primary, #111);
@@ -572,6 +572,8 @@
   --sync-line: var(--mud-palette-lines-default, #a7b0b7);
   --sync-primary: var(--mud-palette-primary, #1565c0);
   --sync-input: var(--mud-palette-surface, #fff);
+}
+.sync-settings-window {
   color: var(--sync-text) !important;
   background: var(--sync-background) !important;
   font-family: var(--mud-typography-default-family, Arial, "Segoe UI", sans-serif) !important;
@@ -697,12 +699,16 @@
   .sync-native-placement .sync-native-placement-grid { margin-inline: 8px; column-gap: 8px; }
 }
 
-/* Printer page inside the same native settings window. Only the left pane scrolls on desktop. */
+/* Template printer tab and standalone GoLabel printer settings. */
 .sync-native-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
 .sync-native-tabs button:first-child { margin-inline-start: 0; }
 .sync-settings-window .sync-native-tabs img { width: 16px; height: 16px; flex: none; }
 .sync-printer-tab { overflow-y: auto; scrollbar-gutter: stable; }
 .sync-printer-tab[hidden] { display: none; }
+.sync-printer-sections { display: grid; gap: 12px; }
+.sync-printer-page fieldset { min-width: 0; padding: 8px 10px 10px; border: 1px solid var(--sync-line); border-radius: 4px; }
+.sync-printer-page legend { padding-inline: 4px; font-weight: 600; }
+.sync-printer-page .sync-printer-misc > .mud-button-root { margin-block-end: 8px; }
 .sync-printer-grid, .sync-printer-connection { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px 10px; }
 .sync-printer-connection { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .sync-printer-model { display: block; margin-block-end: 8px; }
@@ -717,15 +723,18 @@
 .sync-printer-error { display: block; color: var(--mud-palette-error, #a52616); }
 .sync-printer-warning { display: block; color: var(--mud-palette-warning-darken, #825703); }
 .sync-printer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; margin-block: 6px; }
-.sync-printer-tab button:not([data-setup-step]), .sync-printer-device-notice button { min-height: 22px; border: 1px solid var(--sync-line); padding: 2px 6px; border-radius: 2px; background: var(--sync-surface); color: var(--sync-text); cursor: pointer; }
-.sync-printer-tab button:disabled { opacity: .55; cursor: default; }
+.sync-printer-page .sync-printer-actions button, .sync-printer-page .sync-printer-found, .sync-printer-page .sync-printer-measured button, .sync-printer-device-notice button { min-height: 22px; border: 1px solid var(--sync-line); padding: 2px 6px; border-radius: 2px; background: var(--sync-surface); color: var(--sync-text); cursor: pointer; }
+.sync-printer-page .sync-printer-sections button:disabled { opacity: .55; cursor: default; }
 .sync-printer-found { margin: 3px 4px 0 0; }
 .sync-printer-measured { margin-block: 4px; }
-.sync-printer-device-notice { position: absolute; z-index: 1; inset: auto 10px 53px auto; max-width: min(460px,calc(100% - 20px)); max-height: 45%; overflow: auto; padding: 8px; border: 1px solid var(--sync-line); border-radius: 3px; background: var(--sync-surface); box-shadow: 0 4px 16px #0004; }
+.sync-printer-device-notice { max-height: 16rem; overflow: auto; overflow-wrap: anywhere; padding: 8px; border: 1px solid var(--sync-line); border-radius: 4px; background: var(--sync-surface); }
 .sync-printer-device-notice button { float: right; margin-inline-start: 6px; }
 .sync-printer-import { position: fixed; inset: 0; z-index: 2147483400; padding: 16px; display: grid; place-items: center; background: #0007; }
 .sync-printer-import > div { width: min(100%, 30rem); max-height: 90vh; overflow: auto; }
 @media (max-width: 820px) { .sync-printer-tab { overflow: visible; scrollbar-gutter: auto; } }
-@media (max-width: 430px) { .sync-native-tabs button { padding-inline: 4px; font-size: 11px; } }
+@media (max-width: 430px) {
+  .sync-native-tabs button { padding-inline: 4px; font-size: 11px; }
+  .sync-printer-page .sync-printer-grid, .sync-printer-page .sync-printer-connection { grid-template-columns: minmax(0,1fr); }
+}
 .sync-printer-field .sync-printer-outside-note { display: none; }
 @media (max-width: 430px) { .sync-printer-field .sync-printer-outside-note { display: block; } }

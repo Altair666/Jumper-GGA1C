@@ -1,0 +1,86 @@
+@page "/labels/printer-settings"
+@attribute [Authorize(GGA1C.Sync.Permissions.SyncPermissions.Admin)]
+@using GGA1C.Sync.Printing
+@using GGA1C.Sync.Printing.Profiles
+@inherits PrinterProfileComponent
+@implements IAsyncDisposable
+@inject IJSRuntime JsRuntime
+
+<MudText Typo="Typo.h5" Class="mb-4">Настройка печати</MudText>
+<MudCard Class="sync-printer-page" Style="max-width: 36rem;">
+    <MudCardContent>
+        <MudStack Spacing="3">
+            <MudSelect T="string" Label="Принтер" Value="@_printerId" ValueChanged="SelectPrinterAsync"
+                       Variant="Variant.Outlined" Disabled="@_busy">
+                @foreach (var printer in PrinterCatalog.Printers)
+                {
+                    <MudSelectItem T="string" Value="@printer.Id">@printer.Caption</MudSelectItem>
+                }
+            </MudSelect>
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">@_error</MudAlert>
+            }
+            @if (Profile is { } profile)
+            {
+                if (profile.Definition.Id != PrinterCatalog.Zx430i)
+                {
+                    <MudText>Настройки пока не реализованы</MudText>
+                }
+                else
+                {
+                    <Zx430iSettingsPanel Profile="profile" ProfileChanged="UpdateProfile" Unit="_unit" Disabled="@_busy">
+                        <LengthUnitSelector>
+                            <MudButton Class="align-self-start" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                       OnClick="CycleUnit" aria-label="@($"Единицы измерения: {LengthUnits.Symbol(_unit)}")">
+                                @LengthUnits.Symbol(_unit)
+                            </MudButton>
+                        </LengthUnitSelector>
+                    </Zx430iSettingsPanel>
+                }
+            }
+        </MudStack>
+    </MudCardContent>
+</MudCard>
+
+@if (Profile is { Definition.Id: PrinterCatalog.Zx430i } zx430i)
+{
+    <LegacyPrinterLengthDialog Profile="zx430i" />
+}
+
+@code {
+    private string _printerId = PrinterCatalog.Zx430i;
+    private LengthUnit _unit;
+    private bool _busy;
+    private string? _error;
+    private IJSObjectReference? _inputModule;
+
+    protected override Task OnInitializedAsync() => SelectPrinterAsync(_printerId);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) _inputModule = await JsRuntime.InvokeAsync<IJSObjectReference>("import", "./js/page-setup.js");
+    }
+
+    private async Task SelectPrinterAsync(string printerId)
+    {
+        _printerId = printerId;
+        _busy = true;
+        _error = null;
+        try { await TrackProfileAsync(printerId); }
+        catch (Exception ex) { _error = $"Не удалось загрузить настройки. {ex.Message}"; }
+        finally { _busy = false; }
+    }
+
+    private void CycleUnit() => _unit = LengthUnits.Next(_unit);
+
+    private void UpdateProfile(PrinterProfile profile) => ReceiveProfile(profile);
+
+    public async ValueTask DisposeAsync()
+    {
+        StopTrackingProfiles();
+        if (_inputModule == null) return;
+        try { await _inputModule.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

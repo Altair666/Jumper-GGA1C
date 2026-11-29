@@ -154,8 +154,21 @@ else
                             }
                             @if (ActivePrinterId == PrinterCatalog.Zx430i)
                             {
-                                <Zx430iSettingsPanel Profile="Profile" ProfileChanged="UpdateProfile" Unit="Unit" Disabled="@_savingSetup"
-                                                     TemplateValues="Model.PrinterSettings" TemplateChanges="_printerChanges" TemplateErrors="_printerErrors" />
+                                var definition = PrinterCatalog.Get(PrinterCatalog.Zx430i);
+                                <fieldset>
+                                    <legend>Параметры принтера</legend>
+                                    <div class="sync-printer-grid">
+                                        @foreach (var field in PrinterSettingsCatalog.Template)
+                                        {
+                                            var value = field.Kind == PrinterSettingKind.ReadOnly ? definition.Field(field.Id).DefaultValue : PrinterTemplateValue(field.Id);
+                                            var warning = field.Kind == PrinterSettingKind.Length && value is { } length ? field.Error(length) : null;
+                                            <PrinterSettingInput @key="field.Id" Id="@($"template-printer-{field.Id}")" Field="field" Value="value"
+                                                                 Unit="Unit" DotsPerMm="definition.DotsPerMm" Warning="@warning" Disabled="@_savingSetup"
+                                                                 Changed="@(next => SetPrinterTemplateValue(field, next))"
+                                                                 ErrorChanged="@(error => SetPrinterTemplateError(field.Id, error))" />
+                                        }
+                                    </div>
+                                </fieldset>
                             }
                             else if (!string.IsNullOrWhiteSpace(Model.PrinterModel) || _selectedPrinterId == PrinterCatalog.CabEos)
                             {
@@ -505,6 +518,23 @@ else
     }
 
     private void UpdateProfile(PrinterProfile profile) => ReceiveProfile(profile);
+
+    private double? PrinterTemplateValue(string id) => _printerChanges.TryGetValue(id, out var changed) ? changed
+        : Model!.PrinterSettings.TryGetValue(id, out var original) ? original : null;
+
+    private void SetPrinterTemplateValue(PrinterSetting field, double value)
+    {
+        if (Model!.PrinterSettings.TryGetValue(field.Id, out var original) && (value == original ||
+            (field.Kind == PrinterSettingKind.Checkbox && value == field.UncheckedValue && original != field.CheckedValue)))
+            _printerChanges.Remove(field.Id);
+        else _printerChanges[field.Id] = value;
+    }
+
+    private void SetPrinterTemplateError(string id, string? error)
+    {
+        if (error is null) _printerErrors.Remove(id);
+        else _printerErrors[id] = error;
+    }
 
     private bool SettingsOpen { get; set; }
 

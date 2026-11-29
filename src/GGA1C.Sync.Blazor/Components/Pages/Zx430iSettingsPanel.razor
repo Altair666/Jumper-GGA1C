@@ -15,7 +15,7 @@ else
 {
     <div class="sync-printer-sections">
         <fieldset class="sync-printer-interface">
-            <legend>Интерфейс принтера — LAN</legend>
+            <legend>IP-подключение принтера (LAN)</legend>
             <div class="sync-printer-connection">
                 <div class="sync-printer-field">
                     <label for="printer-ipv4">IPv4</label>
@@ -54,39 +54,9 @@ else
             }
         </fieldset>
 
-        <fieldset>
-            <legend>Параметры принтера</legend>
-            <div class="sync-printer-grid">
-                @foreach (var field in PrinterSettingsCatalog.Template)
-                {
-                    var value = field.Kind == PrinterSettingKind.ReadOnly ? profile.Value(field.Id) : TemplateValue(field.Id);
-                    var warning = field.Kind == PrinterSettingKind.Length && value is { } length ? field.Error(length) : null;
-                    <PrinterSettingInput @key="field.Id" Id="@($"template-printer-{field.Id}")" Field="field" Value="value"
-                                         Unit="Unit" DotsPerMm="profile.Definition.DotsPerMm"
-                                         Warning="@warning" Disabled="@Disabled" Changed="@(next => SetTemplate(field, next))"
-                                         ErrorChanged="@(error => TrackError(TemplateErrors, field.Id, error))" />
-                }
-            </div>
-        </fieldset>
-
-        <fieldset>
-            <legend>Опции (общее количество для печати)</legend>
-            @if (_options is { } options)
-            {
-                @foreach (var field in PrinterSettingsCatalog.Application)
-                {
-                    <PrinterSettingInput @key="field.Id" Id="@($"app-printer-{field.Id}")" Field="field" Value="@(options.Enabled(field.Id) ? 1 : 0)"
-                                         Disabled="@Busy" Changed="@(next => SetOption(field.Id, next == 1))" />
-                }
-            }
-            @if (_optionsError is not null)
-            {
-                <small class="sync-printer-error" role="alert">@_optionsError</small>
-            }
-        </fieldset>
-
         <fieldset class="sync-printer-misc">
             <legend>Разное</legend>
+            @LengthUnitSelector
             <div class="sync-printer-grid">
                 @foreach (var field in PrinterSettingsCatalog.Miscellaneous)
                 {
@@ -141,6 +111,22 @@ else
                 <div role="status">@_deviceStatus</div>
             }
         </fieldset>
+        <fieldset>
+            <legend>Опции приложения</legend>
+            @if (_options is { } options)
+            {
+                @foreach (var field in PrinterSettingsCatalog.Application)
+                {
+                    <PrinterSettingInput @key="field.Id" Id="@($"app-printer-{field.Id}")" Field="field" Value="@(options.Enabled(field.Id) ? 1 : 0)"
+                                         Disabled="@Busy" Changed="@(next => SetOption(field.Id, next == 1))" />
+                }
+            }
+            @if (_optionsError is not null)
+            {
+                <small class="sync-printer-error" role="alert">@_optionsError</small>
+            }
+        </fieldset>
+
         @if (_messages.Count != 0)
         {
             <div class="sync-printer-device-notice" role="status" aria-label="Результат операции">
@@ -159,9 +145,7 @@ else
     [Parameter] public EventCallback<PrinterProfile> ProfileChanged { get; set; }
     [Parameter] public LengthUnit Unit { get; set; }
     [Parameter] public bool Disabled { get; set; }
-    [Parameter, EditorRequired] public Dictionary<string, double> TemplateValues { get; set; } = default!;
-    [Parameter, EditorRequired] public Dictionary<string, double> TemplateChanges { get; set; } = default!;
-    [Parameter, EditorRequired] public Dictionary<string, string> TemplateErrors { get; set; } = default!;
+    [Parameter] public RenderFragment? LengthUnitSelector { get; set; }
 
     private PrinterConnection? _lastConnection;
     private PrinterApplicationOptions? _options;
@@ -225,17 +209,6 @@ else
         if (!int.TryParse(_port, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || !PrinterConnection.ValidPort(number))
             _portError = PrinterConnection.PortError;
         return _addressError is null && _portError is null ? new(_address, number) : null;
-    }
-
-    private double? TemplateValue(string id) => TemplateChanges.TryGetValue(id, out var changed) ? changed
-        : TemplateValues.TryGetValue(id, out var original) ? original : null;
-
-    private void SetTemplate(PrinterSetting field, double value)
-    {
-        if (TemplateValues.TryGetValue(field.Id, out var original) && (value == original ||
-            (field.Kind == PrinterSettingKind.Checkbox && value == field.UncheckedValue && original != field.CheckedValue)))
-            TemplateChanges.Remove(field.Id);
-        else TemplateChanges[field.Id] = value;
     }
 
     private static void TrackError(Dictionary<string, string> errors, string id, string? error)
