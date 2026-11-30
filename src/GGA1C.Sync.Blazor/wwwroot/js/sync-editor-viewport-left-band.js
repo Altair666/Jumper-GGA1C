@@ -128,13 +128,28 @@ export function initEditor(root, dotnetRef) {
     }
 
     // Живой предпросмотр масштабирования: рамка, картинка/прямоугольник — по рамке,
-    // текст — кегль вокруг своей точки выравнивания (x — она же при center/right).
+    // текст — кегль И межстрочные вместе (иначе после отпускания строки «разъезжаются» —
+    // замечено пользователем 30.11). Для повёрнутых объектов курсор переводится в локальные
+    // оси объекта (иначе при 180° рамка сначала сжимается, потом растёт).
     function resizeTo(mm) {
         const { hit, frame0, resize } = gesture;
+        let px = mm.x, py = mm.y;
+        const inner = gesture.group.querySelector('g[transform^="rotate"]');
+        if (inner) {
+            const m = inner.getAttribute('transform').match(/rotate\((-?[\d.]+)(?: ([-\d.]+) ([-\d.]+))?\)/);
+            if (m) {
+                const angle = -Number(m[1]) * Math.PI / 180;
+                const pivX = m[2] !== undefined ? Number(m[2]) : 0;
+                const pivY = m[3] !== undefined ? Number(m[3]) : 0;
+                const dx = px - pivX, dy = py - pivY;
+                px = pivX + dx * Math.cos(angle) - dy * Math.sin(angle);
+                py = pivY + dx * Math.sin(angle) + dy * Math.cos(angle);
+            }
+        }
         const anchorX = resize.includes('w') ? frame0.x + frame0.w : frame0.x;
         const anchorY = resize.includes('n') ? frame0.y + frame0.h : frame0.y;
-        const kx = frame0.w > 0 ? Math.abs(mm.x - anchorX) / frame0.w : 1;
-        const ky = frame0.h > 0 ? Math.abs(mm.y - anchorY) / frame0.h : 1;
+        const kx = frame0.w > 0 ? Math.abs(px - anchorX) / frame0.w : 1;
+        const ky = frame0.h > 0 ? Math.abs(py - anchorY) / frame0.h : 1;
         let k = Math.max(Math.max(kx, ky), 2 / Math.max(frame0.w, frame0.h, 1));
         k = Math.min(k, 60);
         const text = gesture.group.querySelector('text');
@@ -146,8 +161,14 @@ export function initEditor(root, dotnetRef) {
             if (!gesture.textAnchor) gesture.textAnchor = { x: Number(text.getAttribute('x')), y: Number(text.getAttribute('y')) };
             x = gesture.textAnchor.x + (frame0.x - gesture.textAnchor.x) * k;
             y = gesture.textAnchor.y + (frame0.y - gesture.textAnchor.y) * k;
-            if (!gesture.font0) gesture.font0 = Number(text.getAttribute('font-size'));
+            if (!gesture.font0) {
+                gesture.font0 = Number(text.getAttribute('font-size'));
+                gesture.dys = Array.from(text.querySelectorAll('tspan')).map(ts => Number(ts.getAttribute('dy')));
+            }
             text.setAttribute('font-size', (gesture.font0 * k).toFixed(3));
+            Array.from(text.querySelectorAll('tspan')).forEach((ts, i) => {
+                if (gesture.dys[i]) ts.setAttribute('dy', (gesture.dys[i] * k).toFixed(3));
+            });
         } else {
             x = resize.includes('w') ? anchorX - w : anchorX;
             y = resize.includes('n') ? anchorY - h : anchorY;
