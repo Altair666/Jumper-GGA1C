@@ -80,6 +80,90 @@ export function initEditor(root, dotnetRef) {
     const events = new AbortController();
     const listen = (target, type, handler, options) => target.addEventListener(type, handler, { signal: events.signal, ...options });
     let zoom = 1, frame = 0, dirty = true, pointer = null, gesture = null, committing = false;
+    let handles = null;
+    const HANDLE_PX = 9;
+
+    // П17: маркеры масштаба на рамке выделенного объекта. Живут внутри группы объекта —
+    // наследуют её поворот и сдвиг перетаскивания.
+    function refreshHandles() {
+        const selected = svg.querySelector('g.sync-shape.is-selected');
+        const hit = selected?.querySelector('rect.sync-shape-hit');
+        if (!selected || !hit) {
+            handles?.remove();
+            handles = null;
+            return;
+        }
+        if (!handles) {
+            handles = document.createElementNS(ns, 'g');
+            handles.setAttribute('id', 'sync-resize-handles');
+            for (const corner of ['nw', 'ne', 'sw', 'se']) {
+                const handle = document.createElementNS(ns, 'rect');
+                handle.setAttribute('data-handle', corner);
+                handle.setAttribute('class', 'sync-resize-handle');
+                handles.append(handle);
+            }
+            selected.append(handles);
+        } else if (handles.parentElement !== selected) {
+            selected.append(handles);
+        }
+        const scale = svg.getScreenCTM()?.a || 1;
+        const size = HANDLE_PX / scale;
+        const x = Number(hit.getAttribute('x')), y = Number(hit.getAttribute('y'));
+        const w = Number(hit.getAttribute('width')), h = Number(hit.getAttribute('height'));
+        const spots = { nw: [x, y], ne: [x + w, y], sw: [x, y + h], se: [x + w, y + h] };
+        for (const [corner, [cx, cy]] of Object.entries(spots)) {
+            const element = handles.querySelector(`[data-handle="${corner}"]`);
+            element.setAttribute('x', (cx - size / 2).toFixed(3));
+            element.setAttribute('y', (cy - size / 2).toFixed(3));
+            element.setAttribute('width', size.toFixed(3));
+            element.setAttribute('height', size.toFixed(3));
+        }
+    }
+
+    // Живой предпросмотр масштабирования: рамка, картинка/прямоугольник — по рамке,
+    // текст — кегль вокруг своей точки выравнивания (x — она же при center/right).
+    function resizeTo(mm) {
+        const { hit, frame0, resize } = gesture;
+        const anchorX = resize.includes('w') ? frame0.x + frame0.w : frame0.x;
+        const anchorY = resize.includes('n') ? frame0.y + frame0.h : frame0.y;
+        const kx = frame0.w > 0 ? Math.abs(mm.x - anchorX) / frame0.w : 1;
+        const ky = frame0.h > 0 ? Math.abs(mm.y - anchorY) / frame0.h : 1;
+        let k = Math.max(Math.max(kx, ky), 2 / Math.max(frame0.w, frame0.h, 1));
+        k = Math.min(k, 60);
+        const text = gesture.group.querySelector('text');
+        const image = gesture.group.querySelector('image');
+        const shapeRect = gesture.group.querySelector('rect:not(.sync-shape-hit)');
+        let x, y, w = frame0.w * k, h = frame0.h * k;
+        if (text) {
+            // текст держит точку выравнивания — рамка растёт вокруг неё
+            if (!gesture.textAnchor) gesture.textAnchor = { x: Number(text.getAttribute('x')), y: Number(text.getAttribute('y')) };
+            x = gesture.textAnchor.x + (frame0.x - gesture.textAnchor.x) * k;
+            y = gesture.textAnchor.y + (frame0.y - gesture.textAnchor.y) * k;
+            if (!gesture.font0) gesture.font0 = Number(text.getAttribute('font-size'));
+            text.setAttribute('font-size', (gesture.font0 * k).toFixed(3));
+        } else {
+            x = resize.includes('w') ? anchorX - w : anchorX;
+            y = resize.includes('n') ? anchorY - h : anchorY;
+            if (image) {
+                image.setAttribute('x', x.toFixed(3));
+                image.setAttribute('y', y.toFixed(3));
+            } else if (shapeRect) {
+                shapeRect.setAttribute('x', x.toFixed(3));
+                shapeRect.setAttribute('y', y.toFixed(3));
+            }
+            if (image || shapeRect) {
+                const target = image || shapeRect;
+                target.setAttribute('width', w.toFixed(3));
+                target.setAttribute('height', h.toFixed(3));
+            }
+        }
+        gesture.k = k;
+        gesture.frame = { x, y, w, h };
+        hit.setAttribute('x', x.toFixed(3));
+        hit.setAttribute('y', y.toFixed(3));
+        hit.setAttribute('width', w.toFixed(3));
+        hit.setAttribute('height', h.toFixed(3));
+    }
 
     // SVG user units are millimetres. The browser matrix accounts for fractional layout,
     // scrolling and viewBox, so there is no second calculation of the origin.
@@ -132,6 +216,7 @@ export function initEditor(root, dotnetRef) {
             dirty = false;
         }
         drawPointer(matrix, view, width, height);
+        refreshHandles();
     }
 
     function schedule(layout = false) {
@@ -221,6 +306,24 @@ export function initEditor(root, dotnetRef) {
         group.classList.remove('is-dragging');
     }
 
+    // П17: клик выбирает видимый контент (текст/картинку/прямоугольник), а не чужую
+    // прозрачную рамку поверх него — иначе в местах наложения рамки соседей перехватывали
+    // клики (замечено на тестовых шаблонах с перекрывающимися блоками). Если контента под
+    // курсором нет — берём верхнюю рамку, как раньше.
+    function pickGroup(point) {
+        let frameGroup = null;
+        for (const element of document.elementsFromPoint(point.x, point.y)) {
+            const group = element.closest?.('g[data-shape-index]');
+            if (!group || !svg.contains(group)) continue;
+            if (element.classList?.contains('sync-shape-hit')) {
+                frameGroup ||= group;
+                continue;
+            }
+            return group;
+        }
+        return frameGroup;
+    }
+
     function clearGesture(keepPreview = false) {
         const current = gesture;
         if (!current) return;
@@ -237,7 +340,22 @@ export function initEditor(root, dotnetRef) {
             gesture = { id: e.pointerId, point, scrollX: viewport.scrollLeft, scrollY: viewport.scrollTop };
             viewport.classList.add('is-panning');
         } else if (e.button === 0 && !committing) {
-            const group = e.target.closest('g[data-shape-index]');
+            const handle = e.target.closest?.('.sync-resize-handle');
+            if (handle) {
+                const group = handle.closest('g[data-shape-index]');
+                const hit = group?.querySelector('rect.sync-shape-hit');
+                if (group && hit) {
+                    gesture = { id: e.pointerId, point, resize: handle.dataset.handle, group, hit,
+                        frame0: { x: Number(hit.getAttribute('x')), y: Number(hit.getAttribute('y')),
+                                  w: Number(hit.getAttribute('width')), h: Number(hit.getAttribute('height')) },
+                        moved: false };
+                    viewport.focus({ preventScroll: true });
+                    viewport.setPointerCapture(e.pointerId);
+                    e.preventDefault();
+                    return;
+                }
+            }
+            const group = pickGroup(point);
             if (!group) {
                 if (e.target !== viewport) void invoke('ShapeClicked', null);
                 return;
@@ -256,6 +374,15 @@ export function initEditor(root, dotnetRef) {
         pointer = position(e);
         schedule();
         if (gesture?.id !== e.pointerId) return;
+        if (gesture.resize) {
+            if (!gesture.group.isConnected) { clearGesture(); return; }
+            gesture.moved ||= Math.hypot(pointer.x - gesture.point.x, pointer.y - gesture.point.y) >= 3;
+            if (gesture.moved) {
+                const mm = toDocument(pointer);
+                if (mm) resizeTo(mm);
+            }
+            return;
+        }
         if (!gesture.group) {
             viewport.scrollLeft = gesture.scrollX + gesture.point.x - pointer.x;
             viewport.scrollTop = gesture.scrollY + gesture.point.y - pointer.y;
@@ -275,6 +402,18 @@ export function initEditor(root, dotnetRef) {
         if (gesture?.id !== e.pointerId) return;
         move(e);
         if (!gesture) return;
+        if (gesture.resize) {
+            const { group, moved } = gesture;
+            const index = Number(group.dataset.shapeIndex);
+            const final = moved ? gesture.frame : null;
+            const scale = moved ? gesture.k : null;
+            clearGesture(true);
+            if (!final) { void invoke('ShapeClicked', index); return; }
+            committing = true;
+            void invoke('ShapeResized', index, final.x, final.y, final.w, final.h, scale)
+                .finally(() => { committing = false; });
+            return;
+        }
         const { group, start, moved } = gesture;
         if (!group) { clearGesture(); return; }
         const index = Number(group.dataset.shapeIndex);
