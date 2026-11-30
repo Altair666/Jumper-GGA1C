@@ -1108,12 +1108,20 @@ else
             var (w, h) = BboxMm(shape);
             double opacity = shape.IsPrint ? 1 : 0.25;
 
+            // Рамка охватывает фактическое место текста при выравнивании (замечено
+            // пользователем 30.11 на блоках 3/4/8/5): у «Текста» x — точка выравнивания,
+            // поэтому центр сидит в обе стороны от x, правый — влево от x. Рамка от x вправо
+            // оставалась бы на месте «выровнено влево». У остальных объектов x — левый край.
+            var frameX = shape.TypeName == "Text"
+                ? shape.TextAlign switch { "Center" => x - w / 2, "Right" => x - w, _ => x }
+                : x;
+
             // Группа с прозрачным «хитом» на всю площадь: рамки с fill=none сами мышь
             // не ловят, а JS-перетаскиванию (П12.4) нужен цельный клик по объекту.
             var selection = SelectedIndex == shape.Index ? " is-selected" : "";
             svg.Append($"<g data-shape-index=\"{shape.Index}\" data-x=\"{GeometryNumber(x)}\" " +
                        $"data-y=\"{GeometryNumber(y)}\" class=\"sync-shape{selection}\">");
-            string hit = $"<rect x=\"{Fmt((float)x)}\" y=\"{Fmt((float)y)}\" width=\"{Fmt((float)w)}\" " +
+            string hit = $"<rect x=\"{Fmt((float)frameX)}\" y=\"{Fmt((float)y)}\" width=\"{Fmt((float)w)}\" " +
                          $"height=\"{Fmt((float)h)}\" class=\"sync-shape-hit\" />";
 
             if (shape.IsRaster && shape.RasterPngBase64 != null)
