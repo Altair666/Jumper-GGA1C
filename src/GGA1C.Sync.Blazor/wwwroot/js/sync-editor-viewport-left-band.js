@@ -340,7 +340,10 @@ export function initEditor(root, dotnetRef) {
             gesture = { id: e.pointerId, point, scrollX: viewport.scrollLeft, scrollY: viewport.scrollTop };
             viewport.classList.add('is-panning');
         } else if (e.button === 0 && !committing) {
-            const handle = e.target.closest?.('.sync-resize-handle');
+            // Маркер масштаба ищем во всём стеке под курсором: прозрачные рамки соседей
+            // часто лежат поверх маркера, и первый элемент стека — не он.
+            const handle = document.elementsFromPoint(point.x, point.y)
+                .find(el => el.classList?.contains('sync-resize-handle'));
             if (handle) {
                 const group = handle.closest('g[data-shape-index]');
                 const hit = group?.querySelector('rect.sync-shape-hit');
