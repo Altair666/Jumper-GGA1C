@@ -287,7 +287,7 @@ else
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Busy" StartIcon="@Icons.Material.Filled.Settings" OnClick="OpenSettings">Настройки страницы</MudButton>
             @* П17 (запрос пользователя 30.11): «Список» активных буферов прямо в редакторе —
                рядом с настройками страницы. Показываются только буферы со строками. *@
-            <MudSelect T="int?" @bind-Value="SelectedBufferId" Label="Список буферов" Variant="Variant.Outlined"
+            <MudSelect T="int?" Value="@SelectedBufferId" ValueChanged="@SelectBufferAsync" Label="Список буферов" Variant="Variant.Outlined"
                        Margin="Margin.Dense" Class="sync-toolbar-buffer" Style="max-width:260px;">
                 <MudSelectItem T="int?" Value="@(null)">— не выбран —</MudSelectItem>
                 @foreach (var source in BufferSources)
@@ -465,6 +465,48 @@ else
 
     private int? SelectedBufferId { get; set; }
 
+    /// <summary>П17: выбор буфера — переменные ^FNN подставляются в тексты и растры
+    /// (штрихкоды-картинки пересобираются с новым значением). Только предпросмотр:
+    /// СОХРАНИТЬ посылает исходные коды ^FNN, файл не меняется.</summary>
+    private async Task SelectBufferAsync(int? id)
+    {
+        SelectedBufferId = id;
+        if (Model == null)
+        {
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+        try
+        {
+            var changes = Model.Shapes
+                .Where(s => s.IsRaster && (s.Data ?? "").Contains("^F"))
+                .Select(s => new TemplateEditorShapeChangeDto { Index = s.Index, Data = DisplayData(s) })
+                .ToList();
+            if (changes.Count == 0)
+            {
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
+            var preview = await EditorService.RenderPreviewAsync(new TemplateEditorChangesDto
+            {
+                TemplateId = Model.TemplateId,
+                Changes = changes,
+            });
+            foreach (var shape in Model.Shapes)
+            {
+                if (preview.Rasters.TryGetValue(shape.Index, out var raster))
+                {
+                    shape.RasterPngBase64 = raster;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            await Notify.Error("Не удалось пересобрать картинку с данными буфера: " + ex.Message);
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
     private IJSObjectReference? _module;
     private DotNetObjectReference<TemplateEditorCallbacks>? _callbacks;
 
@@ -498,7 +540,7 @@ else
                 BufferSources = (await TestPrintService.GetSourcesAsync())
                     .Where(s => s.Rows.Count > 0)
                     .ToList();
-                SelectedBufferId = BufferSources.FirstOrDefault()?.ClientId;
+                await SelectBufferAsync(BufferSources.FirstOrDefault()?.ClientId);
             }
             catch (Exception)
             {
