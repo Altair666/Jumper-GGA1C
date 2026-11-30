@@ -1043,8 +1043,16 @@ else
     /// Размер знака «текста принтера» в мм — как рисует предпросмотр GoLabel
     /// (Text.Draw: FontHeight в пунктах × Dpi/72 точек; в мм — FontHeight × 25.4/72).
     /// </summary>
-    private static double FontSizeMm(TemplateEditorShapeDto shape) =>
-        Math.Clamp(shape.FontHeightPoints * 25.4 / 72.0, 0.8, 30);
+    private double FontSizeMm(TemplateEditorShapeDto shape)
+    {
+        // Встроенный шрифт принтера: FontHeight — множитель экранного растра IBfonts
+        // (BuiltInFontPixels — высота растра слота в точках файла, таблица порта печати),
+        // а не пункты. TrueType — пункты, как в команде AT.
+        var em = shape.FontIsBuiltIn
+            ? shape.BuiltInFontPixels * shape.FontHeightPoints
+            : shape.FontHeightPoints * 25.4 / 72.0;
+        return Math.Clamp(em / (Model?.DotsPerMm ?? 1), 0.8, 30);
+    }
 
     private static string[] TextLines(string? value) =>
         (value ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
@@ -1054,10 +1062,11 @@ else
             .Replace("\r", " ").Replace("\n", " ");
 
     // П17: семейство текстового объекта на канве. Windows-текст — семейство из FontCmd (файл
-    // шрифта хранилища подключён @font-face); встроенный шрифт принтера — экранная Arial,
-    // которой GoLabel рисует его в предпросмотре (IBfonts). Кавычки — на случай экзотики в имени.
+    // шрифта хранилища подключён @font-face); встроенный шрифт принтера — экранный образ слота
+    // из таблицы IBfonts (Arial/Courier New, приходит в FontFamily от сервиса); кавычки — на
+    // случай экзотики в имени.
     private static string CanvasFamilyOf(TemplateEditorShapeDto shape) =>
-        (shape.FontIsTrueType && !string.IsNullOrWhiteSpace(shape.FontFamily)
+        ((shape.FontIsTrueType || shape.FontIsBuiltIn) && !string.IsNullOrWhiteSpace(shape.FontFamily)
             ? shape.FontFamily
             : "Arial").Replace("\"", "&quot;");
 

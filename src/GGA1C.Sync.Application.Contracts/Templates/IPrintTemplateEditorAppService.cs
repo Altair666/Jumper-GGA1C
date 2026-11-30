@@ -230,6 +230,16 @@ public class TemplateEditorShapeDto
     /// <summary>Шрифт Windows (TrueType_Font) — на канве берёт семейство из хранилища шрифтов.</summary>
     public bool FontIsTrueType { get; set; }
 
+    /// <summary>
+    /// Встроенный шрифт принтера (BuiltIn_Bitmap_Font): <see cref="FontHeightPoints"/> у него —
+    /// множитель экранного растра, а не пункты; размер на канве —
+    /// <see cref="BuiltInFontPixels"/> × FontHeight в точках файла.
+    /// </summary>
+    public bool FontIsBuiltIn { get; set; }
+
+    /// <summary>Высота растра встроенного шрифта (IBfonts, таблица порта печати) в точках файла.</summary>
+    public float BuiltInFontPixels { get; set; }
+
     /// <summary>Выравнивание строк в блоке (TextAlign GoLabel): Left/Center/Right/Distributed.</summary>
     public string TextAlign { get; set; } = "";
 

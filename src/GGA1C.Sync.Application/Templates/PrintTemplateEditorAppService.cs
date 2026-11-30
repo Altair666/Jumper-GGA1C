@@ -263,6 +263,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 FontHeightPoints = s is EzpxText text ? text.FontHeight : 1f,
                 FontFamily = s is EzpxText ttf && ttf.FontType == FontSource.TrueType_Font ? ttf.FontFamily : "",
                 FontIsTrueType = s is EzpxText tt && tt.FontType == FontSource.TrueType_Font,
+                FontIsBuiltIn = s is EzpxText bi && bi.FontType == FontSource.BuiltIn_Bitmap_Font,
                 TextAlign = s is EzpxText ta ? ta.TextAlign.ToString() : "",
                 Bold = s is EzpxText tb && tb.Bold,
                 Italic = s is EzpxText ti && ti.Italic,
@@ -275,6 +276,15 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                     _ => 0,
                 },
             };
+
+            // П17: у встроенного шрифта принтера FontHeight — множитель экранного растра
+            // (IBfonts), поэтому канве отдаём высоту растра слота и её семейство.
+            if (dto.FontIsBuiltIn && s is EzpxText builtIn)
+            {
+                var (family, pixels) = BuiltInScreenFonts.ScreenFont(builtIn.FontId, dpi);
+                dto.BuiltInFontPixels = pixels;
+                dto.FontFamily = family;
+            }
 
             if (LabelPreview.RenderShapePng(s, dpi) is { } raster)
             {

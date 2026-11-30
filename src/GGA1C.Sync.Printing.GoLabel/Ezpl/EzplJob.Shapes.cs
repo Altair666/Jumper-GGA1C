@@ -332,30 +332,8 @@ public sealed partial class EzplJob
     /// Экранный образ встроенного шрифта принтера (Text.cs: G6P…G36P, G16x26; IBfonts — до 250 dpi,
     /// FontId не дальше I; IBfonts300 — иначе). Шрифт — пиксельный (GraphicsUnit.Pixel), обычный.
     /// </summary>
-    private (string Family, float Pixels) BuiltInScreenFont(FontIDs id)
-    {
-        bool lowDpi = Dpi < 250f;
-        int index = (int)id;
-        if (lowDpi && index > (int)FontIDs.I)
-        {
-            index = (int)FontIDs.I;
-        }
-        return index switch
-        {
-            0 or 4 => ("Arial", 33f),
-            1 => ("Arial", 16f),
-            2 => ("Arial", 22f),
-            3 => ("Arial", 27f),
-            5 => ("Arial", 38f),
-            6 => ("Arial", 50f),
-            7 => ("Arial", 66f),
-            8 => ("Arial", 83f),
-            9 => lowDpi ? ("Courier New", 26f) : ("Arial", 100f),
-            10 => ("Courier New", 26f),
-            // GoLabel здесь падает (индекс вне таблицы из 11 шрифтов).
-            _ => throw new NotSupportedException($"Встроенный шрифт {id}: в GoLabel нет его экранного образа."),
-        };
-    }
+    private (string Family, float Pixels) BuiltInScreenFont(FontIDs id) =>
+        Fonts.BuiltInScreenFonts.ScreenFont(id, Dpi);
 
     /// <summary>BarCode.PrintMyToString → Graphic.PrintMyToString(x, y) для штрихкода командой.</summary>
     private void PrintBarCode(EzpxBarCode b, float x, float y, EzplWriter output)
