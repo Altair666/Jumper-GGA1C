@@ -94,15 +94,21 @@ export function initEditor(root, dotnetRef) {
             return;
         }
         const parent = hit.parentElement;
-        if (!handles) {
+        const corners = ['nw', 'ne', 'sw', 'se'];
+        // Blazor перерисовывает объекты innerHTML'ом: старая группа маркеров остаётся
+        // оторванной от DOM — пересоздаём, если группа не на странице или маркеры потеряны.
+        if (!handles || !handles.isConnected
+            || corners.some(c => !handles.querySelector(`[data-handle="${c}"]`))) {
+            handles?.remove();
             handles = document.createElementNS(ns, 'g');
             handles.setAttribute('id', 'sync-resize-handles');
-            for (const corner of ['nw', 'ne', 'sw', 'se']) {
+            for (const corner of corners) {
                 const handle = document.createElementNS(ns, 'rect');
                 handle.setAttribute('data-handle', corner);
                 handle.setAttribute('class', 'sync-resize-handle');
-                parent.append(handle);
+                handles.append(handle);
             }
+            parent.append(handles);
         } else if (handles.parentElement !== parent) {
             parent.append(handles);
         }
