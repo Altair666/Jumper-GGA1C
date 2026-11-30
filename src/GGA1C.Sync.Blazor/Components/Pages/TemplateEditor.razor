@@ -9,6 +9,7 @@
 @inherits PrinterProfileComponent
 @implements IAsyncDisposable
 @inject IPrintTemplateEditorAppService EditorService
+@inject ITemplateTestPrintAppService TestPrintService
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JsRuntime
 
@@ -284,6 +285,16 @@ else
             <MudButton Variant="Variant.Outlined" Color="Color.Default" Disabled="@Busy"
                        StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadAsync">Скачать</MudButton>
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Busy" StartIcon="@Icons.Material.Filled.Settings" OnClick="OpenSettings">Настройки страницы</MudButton>
+            @* П17 (запрос пользователя 30.11): «Список» активных буферов прямо в редакторе —
+               рядом с настройками страницы. Показываются только буферы со строками. *@
+            <MudSelect T="int?" @bind-Value="SelectedBufferId" Label="Список буферов" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" Class="sync-toolbar-buffer" Style="max-width:260px;">
+                <MudSelectItem T="int?" Value="@(null)">— не выбран —</MudSelectItem>
+                @foreach (var source in BufferSources)
+                {
+                    <MudSelectItem T="int?" Value="@source.ClientId">@source.Name (@source.Rows.Count)</MudSelectItem>
+                }
+            </MudSelect>
         </MudStack>
     </MudPaper>
 
@@ -448,6 +459,12 @@ else
     /// уходит в СОХРАНИТЬ как FontScale и сбрасывается при перезагрузке модели.</summary>
     private readonly Dictionary<int, float> _fontScales = new();
 
+    /// <summary>П17: «Список буферов» в панели редактора — только буферы со строками;
+    /// выбор пока хранится на странице (подстановка значений и печать из редактора — дальше).</summary>
+    private List<TestPrintSourceDto> BufferSources { get; set; } = [];
+
+    private int? SelectedBufferId { get; set; }
+
     private IJSObjectReference? _module;
     private DotNetObjectReference<TemplateEditorCallbacks>? _callbacks;
 
@@ -474,6 +491,17 @@ else
         {
             Model = await EditorService.OpenAsync(Id);
             _fontScales.Clear();
+            try
+            {
+                // П17: «Список буферов» в панели редактора — только с непустыми буферами.
+                BufferSources = (await TestPrintService.GetSourcesAsync())
+                    .Where(s => s.Rows.Count > 0)
+                    .ToList();
+            }
+            catch (Exception)
+            {
+                // Буферы не обязательны для редактирования: нет доступа — список остаётся пустым.
+            }
             SetupEdits = ToSetupEdits(Model.Setup);
             if (ActivePrinterId == PrinterCatalog.Zx430i) await TrackProfileAsync(PrinterCatalog.Zx430i);
         }

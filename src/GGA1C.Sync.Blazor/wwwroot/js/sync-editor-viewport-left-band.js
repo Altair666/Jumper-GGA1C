@@ -83,8 +83,9 @@ export function initEditor(root, dotnetRef) {
     let handles = null;
     const HANDLE_PX = 9;
 
-    // П17: маркеры масштаба на рамке выделенного объекта. Живут внутри группы объекта —
-    // наследуют её поворот и сдвиг перетаскивания.
+    // П17: маркеры масштаба на рамке выделенного объекта. Крепятся туда же, где рамка
+    // (hit.parent): у повёрнутых объектов это внутренняя группа с поворотом — иначе маркеры
+    // остаются на месте неповернутого текста (замечено пользователем на блоках 1/3/8/6).
     function refreshHandles() {
         const selected = svg.querySelector('g.sync-shape.is-selected');
         const hit = selected?.querySelector('rect.sync-shape-hit');
@@ -93,6 +94,7 @@ export function initEditor(root, dotnetRef) {
             handles = null;
             return;
         }
+        const parent = hit.parentElement;
         if (!handles) {
             handles = document.createElementNS(ns, 'g');
             handles.setAttribute('id', 'sync-resize-handles');
@@ -100,11 +102,10 @@ export function initEditor(root, dotnetRef) {
                 const handle = document.createElementNS(ns, 'rect');
                 handle.setAttribute('data-handle', corner);
                 handle.setAttribute('class', 'sync-resize-handle');
-                handles.append(handle);
+                parent.append(handle);
             }
-            selected.append(handles);
-        } else if (handles.parentElement !== selected) {
-            selected.append(handles);
+        } else if (handles.parentElement !== parent) {
+            parent.append(handles);
         }
         const scale = svg.getScreenCTM()?.a || 1;
         const size = HANDLE_PX / scale;
