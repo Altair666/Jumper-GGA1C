@@ -117,6 +117,7 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 .sync-preview-radius > .sync-native-measure-field {
     display: grid;
     grid-template-columns: minmax(96px, max-content) minmax(0, 130px);
+    justify-content: space-between;
     align-items: center;
     column-gap: 4px;
     margin: 5px 0;
