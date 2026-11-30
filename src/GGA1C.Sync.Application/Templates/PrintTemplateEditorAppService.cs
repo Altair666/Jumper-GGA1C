@@ -19,6 +19,7 @@ using GGA1C.Sync.Printing;
 using GGA1C.Sync.Printing.GoLabel;
 using GGA1C.Sync.Printing.GoLabel.Ezpl;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
+using GGA1C.Sync.Printing.GoLabel.Fonts;
 using GGA1C.Sync.Printing.GoLabel.Preview;
 using GGA1C.Sync.Printing.Profiles;
 using Microsoft.AspNetCore.Authorization;

@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -145,13 +146,20 @@ public abstract class FontsTests<TStartupModule> : SyncApplicationTestBase<TStar
 
     private static byte[]? TestFontBytes()
     {
-        var fontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-        foreach (var name in new[] { "arial.ttf", "times.ttf", "segoeui.ttf" })
+        foreach (var dir in new[] { Environment.GetFolderPath(Environment.SpecialFolder.Fonts), @"C:\Windows\Fonts" })
         {
-            var path = Path.Combine(fontsDir, name);
-            if (File.Exists(path))
+            if (string.IsNullOrWhiteSpace(dir))
             {
-                return File.ReadAllBytes(path);
+                continue;
+            }
+            foreach (var name in new[] { "arial.ttf", "times.ttf", "segoeui.ttf" })
+            {
+                var path = Path.Combine(dir, name);
+                var bytes = File.Exists(path) ? File.ReadAllBytes(path) : null;
+                if (bytes != null && FontFamilyReader.HasFontMagic(bytes))
+                {
+                    return bytes;
+                }
             }
         }
         return null;

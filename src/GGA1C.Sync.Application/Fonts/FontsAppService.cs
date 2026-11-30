@@ -12,6 +12,7 @@ using GGA1C.Sync.Printing.GoLabel.Ezpx;
 using GGA1C.Sync.Printing.GoLabel.Fonts;
 using GGA1C.Sync.Templates;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Logging;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;

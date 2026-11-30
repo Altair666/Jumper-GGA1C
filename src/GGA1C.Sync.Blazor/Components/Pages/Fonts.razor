@@ -4,6 +4,7 @@
 @using GGA1C.Sync.Fonts
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Forms
+@using Volo.Abp
 @inherits SyncComponentBase
 @inject IFontsAppService FontsApp
 
@@ -57,10 +58,10 @@
     <MudCard Class="mb-4" Outlined="true">
         <MudCardContent>
             <MudText Typo="Typo.subtitle1" Class="mb-2">
-                Шрифт «@(UsageInfo.Font.Family is { Length: > 0 } ? UsageInfo.Font.Family : UsageInfo.Font.FileName)»
+                Шрифт «@(UsageEntry.Font.Family is { Length: > 0 } ? UsageEntry.Font.Family : UsageEntry.Font.FileName)»
                 используется — удалить нельзя. Снимите его со всех полей перечисленных шаблонов.
             </MudText>
-            @foreach (var usage in UsageInfo.Usages)
+            @foreach (var usage in UsageEntry.Usages)
             {
                 <MudText Typo="Typo.body2" Class="mb-1">
                     <b>@usage.TemplateName</b> (@if (usage.Fields.Count == 1)
@@ -119,6 +120,9 @@
     private FontInfoDto? DeleteTarget;
     private (FontInfoDto Font, IReadOnlyList<FontUsageDto> Usages)? UsageInfo;
     private string? DeleteError;
+
+    /// <summary>Доступ к непустому UsageInfo без повторных null-проверок в разметке.</summary>
+    private (FontInfoDto Font, IReadOnlyList<FontUsageDto> Usages) UsageEntry => UsageInfo!.Value;
 
     protected override async Task OnInitializedAsync()
     {
