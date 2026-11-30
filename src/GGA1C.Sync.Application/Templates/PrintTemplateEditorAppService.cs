@@ -263,6 +263,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 FontHeightPoints = s is EzpxText text ? text.FontHeight : 1f,
                 FontFamily = s is EzpxText ttf && ttf.FontType == FontSource.TrueType_Font ? ttf.FontFamily : "",
                 FontIsTrueType = s is EzpxText tt && tt.FontType == FontSource.TrueType_Font,
+                TextAlign = s is EzpxText ta ? ta.TextAlign.ToString() : "",
                 Bold = s is EzpxText tb && tb.Bold,
                 Italic = s is EzpxText ti && ti.Italic,
                 Underline = s is EzpxText tu && tu.Underline,

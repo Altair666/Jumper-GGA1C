@@ -230,6 +230,9 @@ public class TemplateEditorShapeDto
     /// <summary>Шрифт Windows (TrueType_Font) — на канве берёт семейство из хранилища шрифтов.</summary>
     public bool FontIsTrueType { get; set; }
 
+    /// <summary>Выравнивание строк в блоке (TextAlign GoLabel): Left/Center/Right/Distributed.</summary>
+    public string TextAlign { get; set; } = "";
+
     /// <summary>
     /// Поворот объекта из Direction: 0/90/180/270 (вертикальные варианты Direction сводятся
     /// к тому же углу — на канве приближение). У растровых объектов поворот уже запечён в PNG,

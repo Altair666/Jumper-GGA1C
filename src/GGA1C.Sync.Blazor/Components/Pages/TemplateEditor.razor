@@ -1131,10 +1131,19 @@ else
                     // П17: текст Windows рисуется своим семейством из FontCmd (шрифт хранилища
                     // подключён @font-face выше); встроенный шрифт принтера — экранной Arial,
                     // как в предпросмотре GoLabel (IBfonts, QLabelSDK/Text.cs:3114–3155).
+                    // Выравнивание блока (TextAlign): x — точка выравнивания, как в команде AT
+                    // (для центра — середина строки, для правого — правый край; см. БАГ-3).
                     var textLines = TextLines(shape.Data);
+                    var textAnchor = shape.TextAlign switch
+                    {
+                        "Center" => "middle",
+                        "Right" => "end",
+                        _ => "",
+                    };
+                    var textAnchorAttr = textAnchor == "" ? "" : $" text-anchor=\"{textAnchor}\"";
                     var textSvg = new StringBuilder(
                         $"<text x=\"{Fmt((float)x)}\" y=\"{Fmt((float)y)}\" font-family=\"{CanvasFamilyOf(shape)}\" " +
-                        $"font-size=\"{Fmt((float)FontSizeMm(shape))}\"{CanvasFontExtras(shape)} opacity=\"{opacity:0.##}\">");
+                        $"font-size=\"{Fmt((float)FontSizeMm(shape))}\"{textAnchorAttr}{CanvasFontExtras(shape)} opacity=\"{opacity:0.##}\">");
                     for (int li = 0; li < textLines.Length; li++)
                     {
                         string dy = li == 0
