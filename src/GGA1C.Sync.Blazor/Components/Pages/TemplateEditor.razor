@@ -494,10 +494,16 @@ else
             });
             foreach (var shape in Model.Shapes)
             {
-                if (preview.Rasters.TryGetValue(shape.Index, out var raster))
+                if (!preview.Rasters.TryGetValue(shape.Index, out var raster))
                 {
-                    shape.RasterPngBase64 = raster;
+                    continue;
                 }
+                shape.RasterPngBase64 = raster;
+                // Штрихкод с ^F в данных у порта не растрируется (канва рисовала заглушку);
+                // с подставленным значением картинка есть — включаем растровую ветку канвы.
+                shape.IsRaster = true;
+                shape.RasterWidthDots = (int)Math.Round(shape.Width ?? 0);
+                shape.RasterHeightDots = (int)Math.Round(shape.Height ?? 0);
             }
         }
         catch (Exception ex)
