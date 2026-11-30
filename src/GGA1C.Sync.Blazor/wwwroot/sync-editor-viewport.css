@@ -114,7 +114,20 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
     vector-effect: non-scaling-stroke;
 }
 .sync-canvas-unprintable { fill: #ffdf65; stroke: none; }
-.sync-setup-radius { margin: 8px 0 0 29px; max-width: 240px; }
+.sync-preview-radius > .sync-native-measure-field {
+    display: grid;
+    grid-template-columns: minmax(96px, max-content) minmax(0, 130px);
+    align-items: center;
+    column-gap: 4px;
+    margin: 5px 0;
+    font-size: 11px;
+}
+.sync-native-preview .sync-preview-radius label,
+.sync-native-preview .sync-preview-radius input { margin: 0; }
+.sync-preview-radius .sync-native-input-unit {
+    grid-template-rows: minmax(0, 1fr);
+    margin: 0;
+}
 .sync-shape { cursor: move; }
 .sync-shape-hit { fill: transparent; pointer-events: all; }
 .sync-shape.is-selected .sync-shape-hit,

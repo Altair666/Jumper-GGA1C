@@ -100,12 +100,6 @@ else
                                     <label><input type="radio" name="nativeShape" aria-label="Круг" checked="@(SetupEdits.Shape == 1)" @onchange="@(() => SetShape(1))" /><img src="images/golabel-page/shape-ellipse.png" alt="" /></label>
                                     <label><input type="radio" name="nativeShape" aria-label="Скруглённый квадрат" checked="@(SetupEdits.Shape == 2)" @onchange="@(() => SetShape(2))" /><img src="images/golabel-page/shape-rounded.png" alt="" /></label>
                                 </div>
-                                @if (SetupEdits.Shape == 2)
-                                {
-                                    <div class="sync-native-measure sync-setup-radius">
-                                        <PageSetupMeasurement Id="setup-canvas-radius" Caption="Радиус скругления" Unit="@SetupUnitShort" @bind-Value="SetupCanvasRadiusValue" />
-                                    </div>
-                                }
                             </fieldset>
                         </div>
                     }
@@ -241,6 +235,12 @@ else
                         </button>
                         <div class="sync-native-size"><span>Размер</span><b>@SetupDisplay(SetupWidthMm)</b><span>@SetupUnitShort</span><em>×</em><b>@SetupDisplay(SetupHeightMm)</b><span>@SetupUnitShort</span></div>
                         <div class="sync-native-size"><span>Размер этикетки</span><b>@SetupDisplay(SetupUsableWidthMm)</b><span>@SetupUnitShort</span><em>×</em><b>@SetupDisplay(SetupUsableHeightMm)</b><span>@SetupUnitShort</span></div>
+                        @if (SetupEdits.Shape == 2)
+                        {
+                            <div class="sync-preview-radius">
+                                <PageSetupMeasurement Id="setup-canvas-radius" Caption="Радиус скругления" Unit="@SetupUnitShort" @bind-Value="SetupCanvasRadiusValue" />
+                            </div>
+                        }
                     </div>
                 </div>
                 <footer class="sync-native-footer">
