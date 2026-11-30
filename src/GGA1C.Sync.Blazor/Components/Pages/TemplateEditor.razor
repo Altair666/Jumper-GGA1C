@@ -478,8 +478,10 @@ else
         }
         try
         {
+            // П17: штрихкод с ^F в данных сервер не растрирует (Code39 не кодирует «^») —
+            // его-то и надо пересобрать; поэтому фильтр только по данным, не по IsRaster.
             var changes = Model.Shapes
-                .Where(s => s.IsRaster && (s.Data ?? "").Contains("^F"))
+                .Where(s => (s.Data ?? "").Contains("^F"))
                 .Select(s => new TemplateEditorShapeChangeDto { Index = s.Index, Data = DisplayData(s) })
                 .ToList();
             if (changes.Count == 0)
