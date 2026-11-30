@@ -64,6 +64,9 @@ public class TemplateEditorDto
 
     public List<TemplateEditorShapeDto> Shapes { get; set; } = [];
 
+    /// <summary>Шрифты хранилища (П17): канва подключает их через @font-face (/fonts/file/…).</summary>
+    public List<EditorFontDto> Fonts { get; set; } = [];
+
     /// <summary>Счётчики (C00…) с непустым форматом — «C00», «C01» и т.д.</summary>
     public List<string> Counters { get; set; } = [];
 
@@ -220,7 +223,22 @@ public class TemplateEditorShapeDto
     /// FontHeight × 25.4/72.
     /// </summary>
     public float FontHeightPoints { get; set; } = 1f;
+
+    /// <summary>Семейство из FontCmd — у текста Windows/TrueType; у остальных пусто (П17).</summary>
+    public string FontFamily { get; set; } = "";
+
+    /// <summary>Шрифт Windows (TrueType_Font) — на канве берёт семейство из хранилища шрифтов.</summary>
+    public bool FontIsTrueType { get; set; }
+
+    public bool Bold { get; set; }
+
+    public bool Italic { get; set; }
+
+    public bool Underline { get; set; }
 }
+
+/// <summary>Шрифт хранилища для @font-face канвы (П17): семейство и имя файла в /fonts/file/…</summary>
+public sealed record EditorFontDto(string Family, string FileName);
 
 public sealed record TemplateLanDto(string IPv4, int Port);
 

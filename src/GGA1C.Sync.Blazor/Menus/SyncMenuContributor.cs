@@ -75,6 +75,14 @@ public class SyncMenuContributor : IMenuContributor
             order: 4,
             requiredPermissionName: SyncPermissions.Admin
         ));
+        // Шрифты серверной части (П17) — для всех зарегистрированных (решение пользователя).
+        goLabel.AddItem(new ApplicationMenuItem(
+            SyncMenus.Fonts,
+            "Шрифты",
+            "/fonts",
+            icon: "fas fa-font",
+            order: 5
+        ).RequireAuthenticated());
         context.Menu.Items.Insert(1, goLabel);
 
         context.Menu.Items.Insert(

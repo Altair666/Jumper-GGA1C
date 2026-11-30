@@ -14,6 +14,7 @@ using System.Runtime.Versioning;
 using System.Text;
 using System.Threading.Tasks;
 using GGA1C.Sync.Permissions;
+using GGA1C.Sync.Fonts;
 using GGA1C.Sync.Printing;
 using GGA1C.Sync.Printing.GoLabel;
 using GGA1C.Sync.Printing.GoLabel.Ezpl;
@@ -35,14 +36,16 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
     private readonly IRepository<PrintTemplate, int> _templates;
     private readonly ITemplateFileStore _files;
     private readonly PrinterProfiles _profiles;
+    private readonly IFontStore _fonts;
 
     public PrintTemplateEditorAppService(
         IRepository<PrintTemplate, int> templates,
-        ITemplateFileStore files, PrinterProfiles profiles)
+        ITemplateFileStore files, PrinterProfiles profiles, IFontStore fonts)
     {
         _templates = templates;
         _files = files;
         _profiles = profiles;
+        _fonts = fonts;
     }
 
     public async Task<TemplateEditorDto> OpenAsync(int templateId)
@@ -51,7 +54,9 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         var file = await ReadFileAsync(template);
         var editor = EzpxEditor.Load(new MemoryStream(file));
 
-        return ToDto(template, editor, file);
+        var dto = ToDto(template, editor, file);
+        dto.Fonts = await ListEditorFontsAsync();
+        return dto;
     }
 
     public async Task<TemplatePreviewDto> RenderPreviewAsync(TemplateEditorChangesDto input)
@@ -94,7 +99,11 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         if (input.PageOnly && input.Changes.Count != 0)
             throw new UserFriendlyException("Сохранение страницы не принимает правки объектов.");
         if (input.PageOnly && input.Setup is null && input.PrinterChanges.Count == 0 && input.BindPrinterModelId is null)
-            return ToDto(template, editor, file);
+        {
+            var unchanged = ToDto(template, editor, file);
+            unchanged.Fonts = await ListEditorFontsAsync();
+            return unchanged;
+        }
         editor.Apply(ToEdits(input.Changes));
 
         // Настройки страницы — до сохранения: размер канвы в ответе пересчитается сам.
@@ -160,7 +169,9 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             "Шаблон отредактирован: {User} — {TemplateId} «{Name}», новая версия {File}, {Size} байт",
             CurrentUser.UserName, template.Id, template.Name, template.FileName, template.Size);
 
-        return ToDto(template, editor, content);
+        var savedDto = ToDto(template, editor, content);
+        savedDto.Fonts = await ListEditorFontsAsync();
+        return savedDto;
     }
 
     public async Task<PrintTemplateFileDto> DownloadAsync(int templateId)
@@ -203,6 +214,36 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         return (EzpxEditor.Load(new MemoryStream(file)), file);
     }
 
+    /// <summary>Шрифты хранилища для @font-face канвы: семейство + имя файла в /fonts/file/… (П17).</summary>
+    private async Task<List<EditorFontDto>> ListEditorFontsAsync()
+    {
+        List<EditorFontDto> fonts = new();
+        foreach (var entry in await _fonts.ListAsync())
+        {
+            var family = await FontsFamilyOfAsync(entry.FileName);
+            if (family != null)
+            {
+                fonts.Add(new EditorFontDto(family, entry.FileName));
+            }
+        }
+        return fonts;
+    }
+
+    private async Task<string?> FontsFamilyOfAsync(string fileName)
+    {
+        try
+        {
+            await using var stream = await _fonts.OpenAsync(fileName);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            return FontFamilyReader.TryReadFamily(memory.ToArray());
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+    }
+
     private TemplateEditorDto ToDto(PrintTemplate template, EzpxEditor editor, byte[] file)
     {
         var parsed = editor.Template;
@@ -214,14 +255,18 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             {
                 Index = index,
                 TypeName = s.TypeName,
-                KindCaption = KindCaption(s),
-                X = s.X,
+                KindCaption = KindCaption(s),                X = s.X,
                 Y = s.Y,
                 Width = SizeOf(s).Width,
                 Height = SizeOf(s).Height,
                 Data = s is EzpxGraphic g ? g.Data : "",
                 IsPrint = s.IsPrint,
                 FontHeightPoints = s is EzpxText text ? text.FontHeight : 1f,
+                FontFamily = s is EzpxText ttf && ttf.FontType == FontSource.TrueType_Font ? ttf.FontFamily : "",
+                FontIsTrueType = s is EzpxText tt && tt.FontType == FontSource.TrueType_Font,
+                Bold = s is EzpxText tb && tb.Bold,
+                Italic = s is EzpxText ti && ti.Italic,
+                Underline = s is EzpxText tu && tu.Underline,
             };
 
             if (LabelPreview.RenderShapePng(s, dpi) is { } raster)

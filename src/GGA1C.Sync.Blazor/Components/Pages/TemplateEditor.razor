@@ -15,6 +15,12 @@
 @* П12.1п: документ в миллиметрах; при 100% — 96 CSS px на дюйм.
    Линейки закреплены у окна просмотра; координаты берутся из одной матрицы SVG. *@
 
+@if (Model != null)
+{
+    @* П17: шрифты хранилища на канве — текст Windows рисуется настоящим семейством из FontCmd. *@
+    <style>@((MarkupString)FontFacesCss)</style>
+}
+
 @if (Model == null)
 {
     <MudProgressLinear Indeterminate="true" />
@@ -1047,6 +1053,28 @@ else
         (value ?? "").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")
             .Replace("\r", " ").Replace("\n", " ");
 
+    // П17: семейство текстового объекта на канве. Windows-текст — семейство из FontCmd (файл
+    // шрифта хранилища подключён @font-face); встроенный шрифт принтера — экранная Arial,
+    // которой GoLabel рисует его в предпросмотре (IBfonts). Кавычки — на случай экзотики в имени.
+    private static string CanvasFamilyOf(TemplateEditorShapeDto shape) =>
+        (shape.FontIsTrueType && !string.IsNullOrWhiteSpace(shape.FontFamily)
+            ? shape.FontFamily
+            : "Arial").Replace("\"", "&quot;");
+
+    private static string CanvasFontExtras(TemplateEditorShapeDto shape)
+    {
+        var extras = new StringBuilder();
+        if (shape.Bold) extras.Append(" font-weight=\"bold\"");
+        if (shape.Italic) extras.Append(" font-style=\"italic\"");
+        if (shape.Underline) extras.Append(" text-decoration=\"underline\"");
+        return extras.ToString();
+    }
+
+    /// <summary>@font-face по шрифтам хранилища: канва рисует текст Windows настоящим семейством.</summary>
+    private string FontFacesCss => string.Join("\n", (Model?.Fonts ?? []).Select(f =>
+        $"@font-face {{ font-family: \"{f.Family.Replace("\"", "")}\"; " +
+        $"src: url('/fonts/file/{Uri.EscapeDataString(f.FileName)}'); }}"));
+
     private string ShapesSvg()
     {
         if (Model == null)
@@ -1090,11 +1118,14 @@ else
             switch (shape.TypeName)
             {
                 case "Text":
-                    // Многострочный «Текст» GoLabel: строки по \n, шаг ~1.2 размера знака
+                    // Многострочный «Текст» GoLabel: строки по \n, шаг ~1.2 размера знака.
+                    // П17: текст Windows рисуется своим семейством из FontCmd (шрифт хранилища
+                    // подключён @font-face выше); встроенный шрифт принтера — экранной Arial,
+                    // как в предпросмотре GoLabel (IBfonts, QLabelSDK/Text.cs:3114–3155).
                     var textLines = TextLines(shape.Data);
                     var textSvg = new StringBuilder(
-                        $"<text x=\"{Fmt((float)x)}\" y=\"{Fmt((float)y)}\" font-family=\"sans-serif\" " +
-                        $"font-size=\"{Fmt((float)FontSizeMm(shape))}\" opacity=\"{opacity:0.##}\">");
+                        $"<text x=\"{Fmt((float)x)}\" y=\"{Fmt((float)y)}\" font-family=\"{CanvasFamilyOf(shape)}\" " +
+                        $"font-size=\"{Fmt((float)FontSizeMm(shape))}\"{CanvasFontExtras(shape)} opacity=\"{opacity:0.##}\">");
                     for (int li = 0; li < textLines.Length; li++)
                     {
                         string dy = li == 0

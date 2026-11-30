@@ -1,0 +1,224 @@
+@page "/fonts"
+@attribute [Authorize]
+@using System.IO
+@using GGA1C.Sync.Fonts
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@inherits SyncComponentBase
+@inject IFontsAppService FontsApp
+
+@* П17: шрифты серверной части во вкладке GoLabel. Страница — для всех зарегистрированных
+    пользователей (решение 4). Удаление используемого шрифта показывает шаблоны и поля,
+    где он живёт; пока связи есть — удалить нельзя (решение 3). «Получить из принтера» —
+    после разведки команд П15. *@
+
+<MudText Typo="Typo.h5" Class="mb-4">Шрифты</MudText>
+
+<MudCard Class="mb-4">
+    <MudCardContent>
+        <MudText Typo="Typo.h6" Class="mb-2">Загрузить шрифт</MudText>
+        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+            <MudFileUpload T="IBrowserFile" Accept=".ttf,.otf" FilesChanged="UploadAsync" Disabled="@Busy">
+                <CustomContent Context="upload">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@Busy"
+                               StartIcon="@Icons.Material.Filled.Upload" OnClick="@upload.OpenFilePickerAsync">
+                        Выбрать файл и загрузить
+                    </MudButton>
+                </CustomContent>
+                <SelectedTemplate Context="selected"></SelectedTemplate>
+            </MudFileUpload>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                TTF/OTF до @(FontsAppService.MaxSizeBytes / 1024 / 1024) МБ. Шрифт с семейством,
+                которое уже есть в хранилище, не загружается — он там уже есть.
+            </MudText>
+        </MudStack>
+        @if (UploadMessage != null)
+        {
+            <MudAlert Class="mt-3" Dense="true" Severity="@UploadSeverity">@UploadMessage</MudAlert>
+        }
+    </MudCardContent>
+</MudCard>
+
+@if (DeleteTarget != null)
+{
+    @* Подтверждение удаления неиспользуемого шрифта *@
+    <MudAlert Class="mb-4" Severity="Severity.Warning">
+        <MudText>Удалить шрифт «@(DeleteTarget.Family is { Length: > 0 } ? DeleteTarget.Family : DeleteTarget.FileName)» из хранилища?</MudText>
+        <MudStack Row="true" Spacing="2" Class="mt-2">
+            <MudButton Variant="Variant.Filled" Color="Color.Error" Disabled="@Busy" OnClick="DeleteConfirmedAsync">Удалить</MudButton>
+            <MudButton Variant="Variant.Outlined" Disabled="@Busy" OnClick="@(() => DeleteTarget = null)">Отмена</MudButton>
+        </MudStack>
+    </MudAlert>
+}
+
+@if (UsageInfo != null)
+{
+    @* Шрифт используется: шаблоны и поля, пока связи есть — удалить нельзя (решение П17.3) *@
+    <MudCard Class="mb-4" Outlined="true">
+        <MudCardContent>
+            <MudText Typo="Typo.subtitle1" Class="mb-2">
+                Шрифт «@(UsageInfo.Font.Family is { Length: > 0 } ? UsageInfo.Font.Family : UsageInfo.Font.FileName)»
+                используется — удалить нельзя. Снимите его со всех полей перечисленных шаблонов.
+            </MudText>
+            @foreach (var usage in UsageInfo.Usages)
+            {
+                <MudText Typo="Typo.body2" Class="mb-1">
+                    <b>@usage.TemplateName</b> (@if (usage.Fields.Count == 1)
+                    { <text>1 поле</text> }
+                    else
+                    { <text>@usage.Fields.Count полей</text> })
+                </MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">
+                    @string.Join("; ", usage.Fields)
+                </MudText>
+            }
+            <MudButton Variant="Variant.Outlined" Class="mt-2" OnClick="@(() => UsageInfo = null)">Понятно</MudButton>
+        </MudCardContent>
+    </MudCard>
+}
+
+@if (DeleteError != null)
+{
+    <MudAlert Class="mb-4" Dense="true" Severity="Severity.Error">@DeleteError</MudAlert>
+}
+
+<MudTable Items="@_fonts" Dense="true" Hover="true" Loading="@Busy">
+    <HeaderContent>
+        <MudTh>Файл</MudTh>
+        <MudTh>Семейство</MudTh>
+        <MudTh>Размер</MudTh>
+        <MudTh>Обновлён</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Файл">@context.FileName</MudTd>
+        <MudTd DataLabel="Семейство">
+            @if (context.Family is { Length: > 0 })
+            {
+                <span style="font-family:'@context.Family';">@context.Family</span>
+            }
+            else
+            {
+                <span class="mud-text-secondary">(не читается)</span>
+            }
+        </MudTd>
+        <MudTd DataLabel="Размер">@FormatSize(context.SizeBytes)</MudTd>
+        <MudTd DataLabel="Обновлён">@context.LastWriteUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
+        <MudTd>
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                           Title="Удалить шрифт" Disabled="@Busy" OnClick="@(() => DeleteClickedAsync(context))" />
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+@code {
+    private IReadOnlyList<FontInfoDto> _fonts = [];
+    private bool Busy;
+    private string? UploadMessage;
+    private Severity UploadSeverity = Severity.Info;
+    private FontInfoDto? DeleteTarget;
+    private (FontInfoDto Font, IReadOnlyList<FontUsageDto> Usages)? UsageInfo;
+    private string? DeleteError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _fonts = await FontsApp.GetListAsync();
+    }
+
+    private async Task UploadAsync(IBrowserFile? file)
+    {
+        if (file == null) return;
+        Busy = true;
+        UploadMessage = null;
+        try
+        {
+            await using var stream = file.OpenReadStream(FontsAppService.MaxSizeBytes);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var result = await FontsApp.UploadAsync(new FontUploadInput
+            {
+                FileName = file.Name,
+                Content = memory.ToArray(),
+            });
+            if (result.AlreadyPresent)
+            {
+                UploadSeverity = Severity.Info;
+                UploadMessage = $"Шрифт «{result.Family}» уже в хранилище (файл {result.ExistingFileName}) — ничего не переносим.";
+            }
+            else
+            {
+                UploadSeverity = Severity.Success;
+                UploadMessage = $"Шрифт «{result.Family}» загружен (файл {result.FileName}).";
+            }
+            _fonts = await FontsApp.GetListAsync();
+        }
+        catch (UserFriendlyException e)
+        {
+            UploadSeverity = Severity.Warning;
+            UploadMessage = e.Message;
+        }
+        catch (Exception e)
+        {
+            UploadSeverity = Severity.Error;
+            UploadMessage = "Не удалось загрузить файл: " + e.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task DeleteClickedAsync(FontInfoDto font)
+    {
+        DeleteError = null;
+        DeleteTarget = null;
+        UsageInfo = null;
+        Busy = true;
+        try
+        {
+            var usages = await FontsApp.CheckUsageAsync(font.FileName);
+            if (usages.Count != 0)
+            {
+                UsageInfo = (font, usages);
+            }
+            else
+            {
+                DeleteTarget = font;
+            }
+        }
+        catch (UserFriendlyException e)
+        {
+            DeleteError = e.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task DeleteConfirmedAsync()
+    {
+        if (DeleteTarget == null) return;
+        Busy = true;
+        try
+        {
+            await FontsApp.DeleteAsync(DeleteTarget.FileName);
+            DeleteTarget = null;
+            _fonts = await FontsApp.GetListAsync();
+        }
+        catch (UserFriendlyException e)
+        {
+            // Между проверкой и удалением кто-то успел использовать шрифт.
+            DeleteError = e.Message;
+            DeleteTarget = null;
+            _fonts = await FontsApp.GetListAsync();
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private static string FormatSize(long bytes) =>
+        bytes < 1024 * 1024 ? $"{bytes / 1024.0:0} КБ" : $"{bytes / 1024.0 / 1024.0:0.0} МБ";
+}

@@ -349,6 +349,8 @@ public class SyncBlazorModule : AbpModule
         {
             // Значок сайта (П16): загруженный администратором или значок по умолчанию.
             GGA1C.Sync.Blazor.Branding.SiteIconEndpoint.MapSiteIcon(builder);
+            // Файлы шрифтов хранилища для @font-face канвы и страницы «Шрифты» (П17).
+            GGA1C.Sync.Blazor.Fonts.FontsFileEndpoint.MapFontsFile(builder);
             builder.MapRazorComponents<App>()
                 .AddInteractiveServerRenderMode()
                 .AddAdditionalAssemblies(builder.ServiceProvider.GetRequiredService<IOptions<AbpRouterOptions>>().Value.AdditionalAssemblies.ToArray());
