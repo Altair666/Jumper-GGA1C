@@ -493,10 +493,12 @@ else
             _fontScales.Clear();
             try
             {
-                // П17: «Список буферов» в панели редактора — только с непустыми буферами.
+                // П17: «Список буферов» в панели редактора — только с непустыми буферами;
+                // первый выбирается сразу, чтобы переменные ^FNN показывали значения.
                 BufferSources = (await TestPrintService.GetSourcesAsync())
                     .Where(s => s.Rows.Count > 0)
                     .ToList();
+                SelectedBufferId = BufferSources.FirstOrDefault()?.ClientId;
             }
             catch (Exception)
             {
