@@ -365,10 +365,20 @@ export function initEditor(root, dotnetRef) {
                     return;
                 }
             }
-            const group = pickGroup(point);
+            let group = pickGroup(point);
             if (!group) {
                 if (e.target !== viewport) void invoke('ShapeClicked', null);
                 return;
+            }
+            // П17 (коллизия углов): клик внутрь уже выделенного объекта не уводит выделение
+            // на чужую рамку под ним — тащим выделенный.
+            const current = svg.querySelector('g.sync-shape.is-selected');
+            const currentHit = current?.querySelector('rect.sync-shape-hit');
+            if (group !== current && currentHit) {
+                const cr = currentHit.getBoundingClientRect();
+                if (point.x >= cr.left && point.x <= cr.right && point.y >= cr.top && point.y <= cr.bottom) {
+                    group = current;
+                }
             }
             const start = toDocument(point);
             if (!start) return;

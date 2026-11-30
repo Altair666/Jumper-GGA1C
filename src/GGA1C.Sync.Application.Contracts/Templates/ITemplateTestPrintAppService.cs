@@ -69,8 +69,14 @@ public class TestPrintRowDto
     public string Date { get; set; } = "";
     public string ProductCode { get; set; } = "";
     public string ModeCode { get; set; } = "";
+    public string Article { get; set; } = "";
     public string Name { get; set; } = "";
+    public string Manufacturer { get; set; } = "";
+    public string Barcode { get; set; } = "";
     public string Qty { get; set; } = "";
+    public string Extra1 { get; set; } = "";
+    public string Extra2 { get; set; } = "";
+    public string Extra3 { get; set; } = "";
     public string ExternalId { get; set; } = "";
 }
 

@@ -1098,8 +1098,32 @@ else
 
     private static string Fmt(float mm) => mm.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
-    private (double Width, double Height) BboxMm(TemplateEditorShapeDto shape)
+    /// <summary>
+    /// П17: показ данных текста/штрихкода с подстановкой значений выбранного буфера.
+    /// ^FNN — NN-й столбец буфера в порядке my_labels (как раскладывает печать: ToRecord).
+    /// Буфер не выбран — показывается код переменной, как в шаблоне (решение 2026-10-29
+    /// смягчено пользователем 30.11: переменные в редакторе должны «работать»).
+    /// </summary>
+    private string DisplayData(TemplateEditorShapeDto shape)
     {
+        var data = shape.Data ?? "";
+        var row = BufferSources.FirstOrDefault(s => s.ClientId == SelectedBufferId)?.Rows.FirstOrDefault();
+        if (row == null)
+        {
+            return data;
+        }
+        string? Field(int i) => i switch
+        {
+            0 => row.Date, 1 => row.ProductCode, 2 => row.ModeCode, 3 => row.Article,
+            4 => row.Name, 5 => row.Manufacturer, 6 => row.Barcode, 7 => row.Qty,
+            8 => row.Extra1, 9 => row.Extra2, 10 => row.Extra3, 11 => row.ExternalId,
+            _ => null,
+        };
+        return System.Text.RegularExpressions.Regex.Replace(
+            data, @"\^F(\d{2})", m => Field(int.Parse(m.Groups[1].Value)) ?? m.Value);
+    }
+
+    private (double Width, double Height) BboxMm(TemplateEditorShapeDto shape)    {
         if (shape.IsRaster)
         {
             return (shape.RasterWidthDots / Model!.DotsPerMm, shape.RasterHeightDots / Model!.DotsPerMm);
@@ -1232,7 +1256,8 @@ else
                     // как в предпросмотре GoLabel (IBfonts, QLabelSDK/Text.cs:3114–3155).
                     // Выравнивание блока (TextAlign): x — точка выравнивания, как в команде AT
                     // (для центра — середина строки, для правого — правый край; см. БАГ-3).
-                    var textLines = TextLines(shape.Data);
+                    // Переменные ^FNN показывают значения выбранного буфера (DisplayData).
+                    var textLines = TextLines(DisplayData(shape));
                     var textAnchor = shape.TextAlign switch
                     {
                         "Center" => "middle",
@@ -1270,7 +1295,7 @@ else
                                $"height=\"{Fmt((float)h)}\" fill=\"white\" stroke=\"black\" stroke-width=\"0.2\" " +
                                $"opacity=\"{opacity:0.##}\"/>");
                     svg.Append($"<text x=\"{Fmt((float)(x + 1))}\" y=\"{Fmt((float)(y + 2.5))}\" font-family=\"monospace\" " +
-                               $"font-size=\"2\" opacity=\"{opacity:0.##}\">{Esc(shape.Data)}</text>");
+                               $"font-size=\"2\" opacity=\"{opacity:0.##}\">{Esc(DisplayData(shape))}</text>");
                     break;
 
                 default:
