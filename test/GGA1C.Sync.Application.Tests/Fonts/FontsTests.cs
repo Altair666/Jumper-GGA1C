@@ -55,6 +55,18 @@ public abstract class FontsTests<TStartupModule> : SyncApplicationTestBase<TStar
     }
 
     [Fact]
+    public void Font_Magic_Accepts_Ttf_And_Otf_Headers()
+    {
+        // Нескипающий тест магии: настоящий TTF начинается с 00 01 00 00 — у файла тысячи байт.
+        FontFamilyReader.HasFontMagic([0x00, 0x01, 0x00, 0x00, 0xFF, 0xFF]).ShouldBeTrue();
+        FontFamilyReader.HasFontMagic([0x4F, 0x54, 0x54, 0x4F]).ShouldBeTrue(); // OTTO
+        FontFamilyReader.HasFontMagic([0x74, 0x72, 0x75, 0x65]).ShouldBeTrue(); // true
+        FontFamilyReader.HasFontMagic([0x00, 0x01]).ShouldBeFalse();
+        FontFamilyReader.HasFontMagic("hello, это не шрифт"u8.ToArray()).ShouldBeFalse();
+        FontFamilyReader.HasFontMagic(null).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Upload_Rejects_Non_Font_File()
     {
         await Should.ThrowAsync<UserFriendlyException>(() => _service.UploadAsync(new FontUploadInput
@@ -77,7 +89,7 @@ public abstract class FontsTests<TStartupModule> : SyncApplicationTestBase<TStar
         var uploaded = await _service.UploadAsync(new FontUploadInput { FileName = "font-one.ttf", Content = bytes });
         uploaded.AlreadyPresent.ShouldBeFalse();
         uploaded.Family.ShouldNotBeEmpty();
-        uploaded.FileName.ShouldNotBe("font-one.ttf"); // имя очищено: настоящий файл шрифта не «font-one.ttf»
+        uploaded.FileName.ShouldBe("font-one.ttf"); // имя файла сохраняется очищенным; дедупликация — по семейству
 
         var list = await _service.GetListAsync();
         list.ShouldHaveSingleItem();

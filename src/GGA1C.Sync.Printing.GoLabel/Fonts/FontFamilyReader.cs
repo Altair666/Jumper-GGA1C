@@ -12,12 +12,16 @@ namespace GGA1C.Sync.Printing.GoLabel.Fonts;
 public static class FontFamilyReader
 {
     /// <summary>Это вообще файл шрифта: TTF (00 01 00 00), OTF (OTTO) или «true».</summary>
-    public static bool HasFontMagic(byte[] bytes)
+    public static bool HasFontMagic(byte[]? bytes)
     {
-        return bytes is [{ } b0, { } b1, { } b2, { } b3]
-            && (b0 == 0x00 && b1 == 0x01 && b2 == 0x00 && b3 == 0x00
-                || b0 == 'O' && b1 == 'T' && b2 == 'T' && b3 == 'O'
-                || b0 == 't' && b1 == 'r' && b2 == 'u' && b3 == 'e');
+        // Осторожно: список-паттерн [a, b, c, d] требует РОВНО 4 элемента — у шрифта их больше.
+        if (bytes == null || bytes.Length < 4)
+        {
+            return false;
+        }
+        return bytes[0] == 0x00 && bytes[1] == 0x01 && bytes[2] == 0x00 && bytes[3] == 0x00
+            || bytes[0] == 'O' && bytes[1] == 'T' && bytes[2] == 'T' && bytes[3] == 'O'
+            || bytes[0] == 't' && bytes[1] == 'r' && bytes[2] == 'u' && bytes[3] == 'e';
     }
 
     /// <summary>Имя семейства; не шрифт или не читается — null.</summary>
