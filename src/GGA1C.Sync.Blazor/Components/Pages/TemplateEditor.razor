@@ -287,6 +287,7 @@ else
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Busy" StartIcon="@Icons.Material.Filled.Settings" OnClick="OpenSettings">Настройки страницы</MudButton>
             @* П17 (запрос пользователя 30.11): «Список» активных буферов прямо в редакторе —
                рядом с настройками страницы. Показываются только буферы со строками. *@
+            <span id="sync-buffer-diag" style="display:none">@_bufferDiag</span>
             <MudSelect T="int?" Value="@SelectedBufferId" ValueChanged="@SelectBufferAsync" Label="Список буферов" Variant="Variant.Outlined"
                        Margin="Margin.Dense" Class="sync-toolbar-buffer" Style="max-width:260px;">
                 <MudSelectItem T="int?" Value="@(null)">— не выбран —</MudSelectItem>
@@ -465,6 +466,8 @@ else
 
     private int? SelectedBufferId { get; set; }
 
+    private string _bufferDiag = "";
+
     /// <summary>П17: выбор буфера — переменные ^FNN подставляются в тексты и растры
     /// (штрихкоды-картинки пересобираются с новым значением). Только предпросмотр:
     /// СОХРАНИТЬ посылает исходные коды ^FNN, файл не меняется.</summary>
@@ -494,6 +497,7 @@ else
                 TemplateId = Model.TemplateId,
                 Changes = changes,
             });
+            _bufferDiag = $"правок {changes.Count}, растров {preview.Rasters.Count} [{string.Join(',', preview.Rasters.Keys)}]";
             foreach (var shape in Model.Shapes)
             {
                 if (!preview.Rasters.TryGetValue(shape.Index, out var raster))
