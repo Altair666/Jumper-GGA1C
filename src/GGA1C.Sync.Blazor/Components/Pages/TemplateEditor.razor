@@ -506,10 +506,14 @@ else
                 }
                 shape.RasterPngBase64 = raster;
                 // Штрихкод с ^F в данных у порта не растрируется (канва рисовала заглушку);
-                // с подставленным значением картинка есть — включаем растровую ветку канвы.
+                // с подставленным значением картинка есть — включаем растровую ветку канвы
+                // с НАТУРАЛЬНЫМ размером bitmap (Width/Height штрихкода — это параметры полос).
                 shape.IsRaster = true;
-                shape.RasterWidthDots = (int)Math.Round(shape.Width ?? 0);
-                shape.RasterHeightDots = (int)Math.Round(shape.Height ?? 0);
+                if (preview.RasterSizes.TryGetValue(shape.Index, out var size))
+                {
+                    shape.RasterWidthDots = size[0];
+                    shape.RasterHeightDots = size[1];
+                }
             }
         }
         catch (Exception ex)

@@ -71,6 +71,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         // не зависит от правки.
         var editedData = input.Changes.Where(c => c.Data != null).Select(c => c.Index).ToHashSet();
         var rasters = new Dictionary<int, string>();
+        var sizes = new Dictionary<int, int[]>();
 
         foreach (var (shape, index) in editor.Template.Label.Shapes.Select((s, i) => (s, i)))
         {
@@ -82,10 +83,11 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             if (LabelPreview.RenderShapePng(shape, editor.Template.Setup.Dpi) is { } raster)
             {
                 rasters[index] = Convert.ToBase64String(raster.Png);
+                sizes[index] = [raster.WidthDots, raster.HeightDots];
             }
         }
 
-        return new TemplatePreviewDto { Rasters = rasters };
+        return new TemplatePreviewDto { Rasters = rasters, RasterSizes = sizes };
     }
 
     public async Task<TemplateEditorDto> SaveAsync(TemplateEditorChangesDto input)

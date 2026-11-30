@@ -367,4 +367,7 @@ public class TemplatePreviewDto
 {
     /// <summary>Свежие растры тех объектов, чьи данные правили: индекс → PNG base64.</summary>
     public Dictionary<int, string> Rasters { get; set; } = new();
+
+    /// <summary>Размер растра в точках принтера [ширина, высота] по индексу — для рамки на канве.</summary>
+    public Dictionary<int, int[]> RasterSizes { get; set; } = new();
 }
