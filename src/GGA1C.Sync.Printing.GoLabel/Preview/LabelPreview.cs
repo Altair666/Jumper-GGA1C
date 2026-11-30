@@ -76,6 +76,10 @@ public static class LabelPreview
 
         using (bitmap)
         {
+            // Белый → прозрачный, как Image.Draw → MakeTransparent(White) у GoLabel: иначе
+            // растровые тексты-картинки рисуют на канве белую плашку поверх соседних объектов
+            // (замечено пользователем 30.11 на блоках 7 и 9; в печати белого не видно).
+            bitmap.MakeTransparent(Color.White);
             using var stream = new MemoryStream();
             bitmap.Save(stream, ImageFormat.Png);
             return (stream.ToArray(), bitmap.Width, bitmap.Height);
