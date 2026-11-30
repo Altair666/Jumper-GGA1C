@@ -309,6 +309,24 @@ export function initEditor(root, dotnetRef) {
         group.classList.remove('is-dragging');
     }
 
+    // П17: клик выбирает видимый контент (текст/картинку/прямоугольник), а не чужую
+    // прозрачную рамку поверх него — иначе в местах наложения рамки соседей перехватывали
+    // клики (замечено на тестовых шаблонах с перекрывающимися блоками). Если контента под
+    // курсором нет — берём верхнюю рамку, как раньше.
+    function pickGroup(point) {
+        let frameGroup = null;
+        for (const element of document.elementsFromPoint(point.x, point.y)) {
+            const group = element.closest?.('g[data-shape-index]');
+            if (!group || !svg.contains(group)) continue;
+            if (element.classList?.contains('sync-shape-hit')) {
+                frameGroup ||= group;
+                continue;
+            }
+            return group;
+        }
+        return frameGroup;
+    }
+
     function clearGesture(keepPreview = false) {
         const current = gesture;
         if (!current) return;
@@ -340,7 +358,7 @@ export function initEditor(root, dotnetRef) {
                     return;
                 }
             }
-            const group = e.target.closest('g[data-shape-index]');
+            const group = pickGroup(point);
             if (!group) {
                 if (e.target !== viewport) void invoke('ShapeClicked', null);
                 return;
