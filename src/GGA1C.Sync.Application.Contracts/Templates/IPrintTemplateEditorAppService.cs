@@ -292,6 +292,10 @@ public class TemplateEditorShapeChangeDto
     /// <summary>Данные объекта: текст, код переменной, подпись штрихкода. null — не менять.</summary>
     public string? Data { get; set; }
 
+    /// <summary>Множитель кегля текста (FontHeight и FontWidth) при масштабировании мышью;
+    /// null — не менять. Только для «Текста» — у него размеров нет, масштаб меняет шрифт.</summary>
+    public float? FontScale { get; set; }
+
     /// <summary>Удалить объект. Индексы остальных сдвигаются — правки одного запроса
     /// применяются по порядку, поэтому удаление ставят последним.</summary>
     public bool Remove { get; set; }

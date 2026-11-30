@@ -444,6 +444,10 @@ else
 
     private TemplateEditorDto? Model { get; set; }
 
+    /// <summary>Накопленный масштаб кегля по индексам объектов (П17: масштаб мышью);
+    /// уходит в СОХРАНИТЬ как FontScale и сбрасывается при перезагрузке модели.</summary>
+    private readonly Dictionary<int, float> _fontScales = new();
+
     private IJSObjectReference? _module;
     private DotNetObjectReference<TemplateEditorCallbacks>? _callbacks;
 
@@ -469,6 +473,7 @@ else
         try
         {
             Model = await EditorService.OpenAsync(Id);
+            _fontScales.Clear();
             SetupEdits = ToSetupEdits(Model.Setup);
             if (ActivePrinterId == PrinterCatalog.Zx430i) await TrackProfileAsync(PrinterCatalog.Zx430i);
         }
@@ -976,6 +981,42 @@ else
         return InvokeAsync(StateHasChanged);
     }
 
+    /// <summary>
+    /// JS отдал итог масштабирования маркером (П17): рамка в мм. У объектов с размерами
+    /// меняются X/Y/ширина/высота, у растров — и размеры растра; у «Текста» размеров нет —
+    /// масштабируется кегль вокруг точки выравнивания (накопитель уходит в СОХРАНИТЬ).
+    /// </summary>
+    private Task OnShapeResized(int index, double xMm, double yMm, double wMm, double hMm, double scale)
+    {
+        var shape = Model?.Shapes.FirstOrDefault(s => s.Index == index);
+        if (shape == null || Model == null || wMm <= 0 || hMm <= 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (shape.Width == null)
+        {
+            var k = (float)Math.Clamp(scale, 0.05, 50);
+            shape.FontHeightPoints = Math.Clamp(shape.FontHeightPoints * k, 0.5f, 500f);
+            _fontScales[index] = _fontScales.GetValueOrDefault(index) * k;
+        }
+        else
+        {
+            shape.X = (float)Math.Max(0, xMm * Model.DotsPerMm);
+            shape.Y = (float)(yMm * Model.DotsPerMm);
+            shape.Width = (float)Math.Max(2, wMm * Model.DotsPerMm);
+            shape.Height = (float)Math.Max(2, hMm * Model.DotsPerMm);
+            if (shape.IsRaster)
+            {
+                shape.RasterWidthDots = (int)Math.Round(shape.Width.Value);
+                shape.RasterHeightDots = (int)Math.Round(shape.Height.Value);
+            }
+        }
+
+        SelectedIndex = index;
+        return InvokeAsync(StateHasChanged);
+    }
+
     /// <summary>Клик по объекту на канве — выделить.</summary>
     private Task OnShapeClicked(int? index)
     {
@@ -990,6 +1031,10 @@ else
 
         [JSInvokable]
         public Task ShapeClicked(int? index) => page.OnShapeClicked(index);
+
+        [JSInvokable]
+        public Task ShapeResized(int index, double xMm, double yMm, double wMm, double hMm, double scale) =>
+            page.OnShapeResized(index, xMm, yMm, wMm, hMm, scale);
     }
 
     // ── Единицы и координаты ──────────────────────────────────────────────────
@@ -1285,6 +1330,7 @@ else
                 Changes = CurrentShapes(),
                 ExpectedFileHash = Model.FileHash,
             });
+            _fontScales.Clear();
             SetupEdits = ToSetupEdits(Model.Setup);
             await Notify.Success("Правки сохранены новой версией файла.");
         }
@@ -1334,6 +1380,7 @@ else
             Width = s.Width,
             Height = s.Height,
             Data = s.Data,
+            FontScale = _fontScales.TryGetValue(s.Index, out var scale) && scale != 1f ? scale : null,
         }).ToList();
 
     private PageSetupMargins SavedMargins(TemplateSetupDto setup) => new(

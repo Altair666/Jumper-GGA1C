@@ -47,7 +47,8 @@ public sealed record EzpxShapeEdit(
     float? Width = null,
     float? Height = null,
     string? Data = null,
-    bool Remove = false);
+    bool Remove = false,
+    float? FontScale = null);
 
 public sealed partial class EzpxEditor
 {
@@ -144,6 +145,14 @@ public sealed partial class EzpxEditor
                     break;
                 case EzpxBarCode barcode:
                     ApplySizeToBarCode(barcode, e, edit);
+                    break;
+                case EzpxText text when edit.FontScale is { } scale:
+                    // Масштаб мышью: у «Текста» размеров нет, кегль умножается; точка
+                    // выравнивания (X/Y) остаётся на месте.
+                    text.FontHeight = Math.Clamp(text.FontHeight * scale, 0.5f, 500f);
+                    text.FontWidth = Math.Clamp(text.FontWidth * scale, 0.5f, 500f);
+                    SetAttr(e, "FontHeight", text.FontHeight);
+                    SetAttr(e, "FontWidth", text.FontWidth);
                     break;
                 case EzpxRectangle rect:
                     if (edit.Width is { } rw)

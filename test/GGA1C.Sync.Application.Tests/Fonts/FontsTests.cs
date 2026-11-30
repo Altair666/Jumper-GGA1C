@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using GGA1C.Sync.Fonts;
 using GGA1C.Sync.Printing.GoLabel.Fonts;
 using GGA1C.Sync.Templates;
+using Volo.Abp.Domain.Repositories;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -33,11 +34,13 @@ public abstract class FontsTests<TStartupModule> : SyncApplicationTestBase<TStar
     private readonly MemoryFileStore _templateFiles = new();
     private readonly IFontsAppService _service;
     private readonly IPrintTemplatesAppService _templates;
+    private readonly IPrintTemplateEditorAppService _editor;
 
     protected FontsTests()
     {
         _service = GetRequiredService<IFontsAppService>();
         _templates = GetRequiredService<IPrintTemplatesAppService>();
+        _editor = GetRequiredService<IPrintTemplateEditorAppService>();
     }
 
     protected override void AfterAddApplication(IServiceCollection services)
@@ -103,6 +106,27 @@ public abstract class FontsTests<TStartupModule> : SyncApplicationTestBase<TStar
 
         await _service.DeleteAsync(uploaded.FileName);
         (await _service.GetListAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Font_Scale_Edit_Scales_Text_In_Ezpx()
+    {
+        // П17: масштаб мышью — у «Текста» умножается кегль (FontHeight ×2 при FontScale 2).
+        var template = await _templates.UploadAsync(new PrintTemplateUploadDto
+        {
+            Name = "Шрифт-масштаб", Kind = PrintTemplateKind.ProductLabel, BasePlatformId = 4,
+            FileName = "font-scale.ezpx", Content = TemplateWithFont("Arial"),
+        });
+
+        var saved = await _editor.SaveAsync(new TemplateEditorChangesDto
+        {
+            TemplateId = template.Id,
+            Changes = [new TemplateEditorShapeChangeDto { Index = 0, FontScale = 2f }],
+        });
+
+        var text = saved.Shapes.ShouldHaveSingleItem();
+        text.FontHeightPoints.ShouldBe(28f);
+        text.FontIsTrueType.ShouldBeTrue();
     }
 
     [Fact]
