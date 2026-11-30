@@ -51,23 +51,31 @@ public static class LabelPreview
     /// </summary>
     public static (byte[] Png, int WidthDots, int HeightDots)? RenderShapePng(EzpxShape shape, float dpi)
     {
-        if (shape is not EzpxRasterShape raster)
-        {
-            return null;
-        }
-
         string data = shape is EzpxGraphic graphic ? graphic.Data : "";
 
-        Bitmap? bitmap = shape.TypeName switch
+        Bitmap? bitmap;
+        switch (shape)
         {
-            "Image" => RasterShapeBitmaps.ImageBitmap(raster),
-            "WindowText" => RasterShapeBitmaps.WindowTextBitmap(raster, data, dpi).Bitmap,
-            "WindowTextBox" => RasterShapeBitmaps.WindowTextBoxBitmap(raster, data, dpi),
-            "GdiWindowTextBox" => RasterShapeBitmaps.GdiTextBoxBitmap(raster, data, dpi),
-            "Ellipse" => RasterShapeBitmaps.EllipseBitmap(raster),
-            "BarCode" => rasterBarcode(shape, data),
-            _ => null,
-        };
+            case EzpxRasterShape raster:
+                bitmap = shape.TypeName switch
+                {
+                    "Image" => RasterShapeBitmaps.ImageBitmap(raster),
+                    "WindowText" => RasterShapeBitmaps.WindowTextBitmap(raster, data, dpi).Bitmap,
+                    "WindowTextBox" => RasterShapeBitmaps.WindowTextBoxBitmap(raster, data, dpi),
+                    "GdiWindowTextBox" => RasterShapeBitmaps.GdiTextBoxBitmap(raster, data, dpi),
+                    "Ellipse" => RasterShapeBitmaps.EllipseBitmap(raster),
+                    _ => null,
+                };
+                break;
+            case EzpxBarCode barcode:
+                // П17 (замечено пользователем: «не работают штрихкоды»): EzpxBarCode — не
+                // EzpxRasterShape, и раньше RenderShapePng возвращал null до проверки Code39 —
+                // штрихкод на канве никогда не рисовался.
+                bitmap = rasterBarcode(barcode, data);
+                break;
+            default:
+                return null;
+        }
 
         if (bitmap == null)
         {
@@ -85,14 +93,14 @@ public static class LabelPreview
             return (stream.ToArray(), bitmap.Width, bitmap.Height);
         }
 
-        static Bitmap? rasterBarcode(EzpxShape shape, string data)
+        static Bitmap? rasterBarcode(EzpxBarCode barcode, string data)
         {
             // Code39 канва рисует нашим кодером и как «командный» — тем же путём, что
-            // LabelPreview.DrawBarCode; иначе штрихкод с ^F-переменной не показывается
-            // вообще (замечено пользователем 30.11: «не работают штрихкоды»).
+            // LabelPreview.DrawBarCode; недопустимые для Code39 символы (например, код
+            // переменной «^F01») дают заглушку до подстановки значения из буфера.
             try
             {
-                if (shape is not EzpxBarCode barcode || data.Length == 0)
+                if (data.Length == 0)
                 {
                     return null;
                 }
