@@ -87,11 +87,28 @@ public static class LabelPreview
 
         static Bitmap? rasterBarcode(EzpxShape shape, string data)
         {
-            if (shape is not EzpxBarCode barcode || !barcode.IsRaster)
+            // Code39 канва рисует нашим кодером и как «командный» — тем же путём, что
+            // LabelPreview.DrawBarCode; иначе штрихкод с ^F-переменной не показывается
+            // вообще (замечено пользователем 30.11: «не работают штрихкоды»).
+            try
             {
+                if (shape is not EzpxBarCode barcode || data.Length == 0)
+                {
+                    return null;
+                }
+                if (barcode.IsRaster)
+                {
+                    return RasterShapeBitmaps.BarCodeBitmap(barcode, data);
+                }
+                bool code39Family = barcode.Symbology is BarCodeType.Code39 or BarCodeType.Code39Extended;
+                return code39Family ? RasterShapeBitmaps.BarCodeBitmap(barcode, data) : null;
+            }
+            catch (NotSupportedException)
+            {
+                // Недопустимые для Code39 символы (например, код переменной «^F01») —
+                // канва покажет заглушку, пока не придёт значение из буфера.
                 return null;
             }
-            return data == " " ? null : RasterShapeBitmaps.BarCodeBitmap(barcode, data);
         }
     }
 
