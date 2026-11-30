@@ -1115,6 +1115,15 @@ else
                 continue;
             }
 
+            // П17: поворот векторных объектов (Direction 90/180/270 вокруг точки x,y — как шлёт
+            // команда EZPL). У растровых объектов поворот уже запечён в PNG (WindowText), поэтому
+            // их группу не вращаем — иначе поворот двоится.
+            var rotation = shape.RotationDegrees;
+            if (rotation != 0)
+            {
+                svg.Append($"<g transform=\"rotate({rotation} {Fmt((float)x)} {Fmt((float)y)})\">");
+            }
+
             switch (shape.TypeName)
             {
                 case "Text":
@@ -1163,6 +1172,11 @@ else
                     svg.Append($"<text x=\"{Fmt((float)(x + 1))}\" y=\"{Fmt((float)(y + 2.5))}\" font-size=\"2\" " +
                                $"fill=\"red\" opacity=\"{opacity:0.##}\">{Esc(shape.TypeName)}</text>");
                     break;
+            }
+
+            if (rotation != 0)
+            {
+                svg.Append("</g>");
             }
 
             svg.Append(hit).Append("</g>");

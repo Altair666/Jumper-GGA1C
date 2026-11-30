@@ -29,12 +29,15 @@ public class FontsAppService : SyncAppService, IFontsAppService
     private readonly IFontStore _fonts;
     private readonly ITemplateFileStore _templateFiles;
     private readonly IRepository<PrintTemplate, int> _templates;
+    private readonly FontFamilyCache _familyCache;
 
-    public FontsAppService(IFontStore fonts, ITemplateFileStore templateFiles, IRepository<PrintTemplate, int> templates)
+    public FontsAppService(IFontStore fonts, ITemplateFileStore templateFiles, IRepository<PrintTemplate, int> templates,
+        FontFamilyCache familyCache)
     {
         _fonts = fonts;
         _templateFiles = templateFiles;
         _templates = templates;
+        _familyCache = familyCache;
     }
 
     public async Task<IReadOnlyList<FontInfoDto>> GetListAsync()
@@ -46,7 +49,7 @@ public class FontsAppService : SyncAppService, IFontsAppService
             list.Add(new FontInfoDto
             {
                 FileName = entry.FileName,
-                Family = await FamilyOfAsync(entry.FileName) ?? "",
+                Family = await _familyCache.GetFamilyAsync(_fonts, entry) ?? "",
                 SizeBytes = entry.SizeBytes,
                 LastWriteUtc = entry.LastWriteUtc,
             });
@@ -75,18 +78,19 @@ public class FontsAppService : SyncAppService, IFontsAppService
         }
 
         // Решение П17 (п. 2): шрифт с таким семейством уже в хранилище — ничего не переносим.
-        foreach (var existing in await GetListAsync())
+        foreach (var entry in await _fonts.ListAsync())
         {
-            if (!string.Equals(existing.Family, family, StringComparison.OrdinalIgnoreCase))
+            var existingFamily = await _familyCache.GetFamilyAsync(_fonts, entry);
+            if (!string.Equals(existingFamily, family, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
             return new FontUploadResult
             {
-                FileName = existing.FileName,
+                FileName = entry.FileName,
                 Family = family,
                 AlreadyPresent = true,
-                ExistingFileName = existing.FileName,
+                ExistingFileName = entry.FileName,
             };
         }
 
@@ -178,9 +182,7 @@ public class FontsAppService : SyncAppService, IFontsAppService
         {
             return null;
         }
-    }
-
-    private static string Snippet(string data)
+    }    private static string Snippet(string data)
     {
         var oneLine = (data ?? "").Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').Trim();
         return oneLine.Length <= 40 ? "«" + oneLine + "»" : "«" + oneLine[..40] + "…»";

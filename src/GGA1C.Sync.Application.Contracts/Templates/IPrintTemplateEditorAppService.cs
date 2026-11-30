@@ -230,6 +230,13 @@ public class TemplateEditorShapeDto
     /// <summary>Шрифт Windows (TrueType_Font) — на канве берёт семейство из хранилища шрифтов.</summary>
     public bool FontIsTrueType { get; set; }
 
+    /// <summary>
+    /// Поворот объекта из Direction: 0/90/180/270 (вертикальные варианты Direction сводятся
+    /// к тому же углу — на канве приближение). У растровых объектов поворот уже запечён в PNG,
+    /// на канве его не рисуют.
+    /// </summary>
+    public int RotationDegrees { get; set; }
+
     public bool Bold { get; set; }
 
     public bool Italic { get; set; }

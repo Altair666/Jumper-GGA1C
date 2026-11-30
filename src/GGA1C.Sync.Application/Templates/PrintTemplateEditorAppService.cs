@@ -38,15 +38,17 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
     private readonly ITemplateFileStore _files;
     private readonly PrinterProfiles _profiles;
     private readonly IFontStore _fonts;
+    private readonly FontFamilyCache _familyCache;
 
     public PrintTemplateEditorAppService(
         IRepository<PrintTemplate, int> templates,
-        ITemplateFileStore files, PrinterProfiles profiles, IFontStore fonts)
+        ITemplateFileStore files, PrinterProfiles profiles, IFontStore fonts, FontFamilyCache familyCache)
     {
         _templates = templates;
         _files = files;
         _profiles = profiles;
         _fonts = fonts;
+        _familyCache = familyCache;
     }
 
     public async Task<TemplateEditorDto> OpenAsync(int templateId)
@@ -215,34 +217,30 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         return (EzpxEditor.Load(new MemoryStream(file)), file);
     }
 
-    /// <summary>Шрифты хранилища для @font-face канвы: семейство + имя файла в /fonts/file/… (П17).</summary>
+    /// <summary>
+    /// Шрифты хранилища для @font-face канвы (П17). Одно семейство — один файл: у системных
+    /// шрифтов полужирное и курсивное начертания лежат отдельными файлами с тем же семейством,
+    /// для @font-face хватает основного (кратчайшего) имени — недостающее начертание браузер
+    /// сымитирует.
+    /// </summary>
     private async Task<List<EditorFontDto>> ListEditorFontsAsync()
     {
-        List<EditorFontDto> fonts = new();
+        var chosen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in await _fonts.ListAsync())
         {
-            var family = await FontsFamilyOfAsync(entry.FileName);
-            if (family != null)
+            var family = await _familyCache.GetFamilyAsync(_fonts, entry);
+            if (family == null)
             {
-                fonts.Add(new EditorFontDto(family, entry.FileName));
+                continue;
+            }
+            if (!chosen.TryGetValue(family, out var current) || entry.FileName.Length < current.Length)
+            {
+                chosen[family] = entry.FileName;
             }
         }
-        return fonts;
-    }
-
-    private async Task<string?> FontsFamilyOfAsync(string fileName)
-    {
-        try
-        {
-            await using var stream = await _fonts.OpenAsync(fileName);
-            using var memory = new MemoryStream();
-            await stream.CopyToAsync(memory);
-            return FontFamilyReader.TryReadFamily(memory.ToArray());
-        }
-        catch (FileNotFoundException)
-        {
-            return null;
-        }
+        return chosen.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => new EditorFontDto(kv.Key, kv.Value))
+            .ToList();
     }
 
     private TemplateEditorDto ToDto(PrintTemplate template, EzpxEditor editor, byte[] file)
@@ -268,6 +266,13 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 Bold = s is EzpxText tb && tb.Bold,
                 Italic = s is EzpxText ti && ti.Italic,
                 Underline = s is EzpxText tu && tu.Underline,
+                RotationDegrees = s.Direction switch
+                {
+                    Orientation.Angle90 or Orientation.Angle90_Vertical => 90,
+                    Orientation.Angle180 or Orientation.Angle180_Vertical => 180,
+                    Orientation.Angle270 or Orientation.Angle270_Vertical => 270,
+                    _ => 0,
+                },
             };
 
             if (LabelPreview.RenderShapePng(s, dpi) is { } raster)
