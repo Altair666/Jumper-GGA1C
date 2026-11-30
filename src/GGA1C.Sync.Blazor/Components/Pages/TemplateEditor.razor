@@ -320,7 +320,13 @@ else
                             <rect class="sync-canvas-paper" width="@GeometryNumber(CanvasWidthMm)" height="@GeometryNumber(CanvasHeightMm)"
                                   rx="@GeometryNumber(CanvasShape == 2 ? RadiusMm(ActiveCanvasOptions, CanvasWidthMm, CanvasHeightMm) : 0)" />
                         }
-                        <g class="sync-canvas-objects">@((MarkupString)ShapesSvg())</g>
+                        @* П17 (замечание пользователя 30.11): в GoLabel координаты объектов
+                           отсчитываются от начала подачи, поэтому при непечатаемой длине окно
+                           GoLabel показывает текст на N мм правее края этикетки. Сдвигаем группу
+                           объектов на ту же непечатаемую длину, чтобы канва совпадала с
+                           оригинальным шаблоном; относительно этикетки текст не «плавает» —
+                           двигается только вместе с полосой. *@
+                        <g class="sync-canvas-objects" transform="translate(@GeometryNumber(CanvasNonPrintableMm) 0)">@((MarkupString)ShapesSvg())</g>
                     </svg>
                 </div>
             </div>
