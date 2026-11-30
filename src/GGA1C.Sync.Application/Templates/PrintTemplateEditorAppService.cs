@@ -243,6 +243,51 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             .ToList();
     }
 
+    /// <summary>
+    /// Ширина самой длинной строки текста в точках — тем же замером, что печать (БАГ-3):
+    /// TrueType — шрифт из FontCmd, встроенный — экранный образ IBfonts. Не замерили
+    /// (шрифта нет в Windows и т.п.) — null, канва рисует рамку по грубой оценке.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static float? MeasureTextFrameWidthDots(EzpxText text, float dpi)
+    {
+        try
+        {
+            var lines = (text.Data ?? "").Replace("\r\n", "\n").Split('\n');
+            float widest = 0;
+            if (text.FontType == FontSource.TrueType_Font)
+            {
+                float em = (float)Math.Round(dpi / 72f * text.FontHeight, 0);
+                float emWidth = (float)Math.Round(dpi / 72f * text.FontWidth, 0);
+                var style = (text.Bold ? System.Drawing.FontStyle.Bold : 0)
+                    | (text.Italic ? System.Drawing.FontStyle.Italic : 0);
+                foreach (var line in lines)
+                {
+                    widest = Math.Max(widest, Printing.GoLabel.Fonts.PrinterTextWidth.Measure(
+                        text.FontFamily, style, em, em > 0 ? emWidth / em : 1f, text.TextSpace, line));
+                }
+            }
+            else if (text.FontType == FontSource.BuiltIn_Bitmap_Font)
+            {
+                var (family, pixels) = BuiltInScreenFonts.ScreenFont(text.FontId, dpi);
+                foreach (var line in lines)
+                {
+                    widest = Math.Max(widest, Printing.GoLabel.Fonts.PrinterTextWidth.Measure(
+                        family, System.Drawing.FontStyle.Regular, pixels, (int)text.FontWidth, text.TextSpace, line));
+                }
+            }
+            else
+            {
+                return null;
+            }
+            return widest > 0 ? widest : null;
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
+    }
+
     private TemplateEditorDto ToDto(PrintTemplate template, EzpxEditor editor, byte[] file)
     {
         var parsed = editor.Template;
@@ -284,6 +329,12 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 var (family, pixels) = BuiltInScreenFonts.ScreenFont(builtIn.FontId, dpi);
                 dto.BuiltInFontPixels = pixels;
                 dto.FontFamily = family;
+            }
+
+            // П17: рамка текста по фактической ширине строки — тем же замером, что печать.
+            if (s is EzpxText measureText)
+            {
+                dto.TextFrameWidthDots = MeasureTextFrameWidthDots(measureText, dpi);
             }
 
             if (LabelPreview.RenderShapePng(s, dpi) is { } raster)

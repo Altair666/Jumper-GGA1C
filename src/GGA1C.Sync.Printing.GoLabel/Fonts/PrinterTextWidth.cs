@@ -11,9 +11,10 @@ namespace GGA1C.Sync.Printing.GoLabel.Fonts;
 /// v2.110). Метрики — тем же шрифтом Windows, что GoLabel рисует на экране: загруженный в
 /// принтер TrueType — тот же TTF (семейство из FontCmd), встроенный — его экранный образ из
 /// таблиц GoLabel (IBfonts). Замер без подгонки под сетку (AntiAlias): принтер растеризует сам.
+/// Публичный с П17: тот же замер использует канва редактора для рамки текста.
 /// </summary>
 [SupportedOSPlatform("windows")]
-internal static class PrinterTextWidth
+public static class PrinterTextWidth
 {
     private static readonly object Lock = new();
 

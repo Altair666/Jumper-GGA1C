@@ -1081,12 +1081,14 @@ else
             return (shape.Width.Value / Model!.DotsPerMm, shape.Height!.Value / Model!.DotsPerMm);
         }
 
-        // Текст шрифтом принтера: ширины в шаблоне нет, оценка по самой длинной строке
-        // (многострочный «Текст» — строки по \n).
+        // Текст шрифтом принтера: ширины в шаблоне нет. П17: замер самой длинной строки тем же
+        // кодом, что печать (PrinterTextWidth — приходит в TextFrameWidthDots); нет замера —
+        // грубая оценка по числу знаков (раньше из-за неё рамки были длиннее текста).
         var lines = TextLines(shape.Data);
-        double longest = lines.Length == 0 ? 0 : lines.Max(l => l.Length);
         double height = FontSizeMm(shape) * Math.Max(1, lines.Length) * 1.2;
-        double width = Math.Max(8, longest * FontSizeMm(shape) * 0.62);
+        double width = shape.TextFrameWidthDots is { } dots
+            ? Math.Max(2, dots / Model!.DotsPerMm)
+            : Math.Max(8, (lines.Length == 0 ? 0 : lines.Max(l => l.Length)) * FontSizeMm(shape) * 0.62);
         return (width, height);
     }
 

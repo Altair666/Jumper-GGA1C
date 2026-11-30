@@ -240,6 +240,13 @@ public class TemplateEditorShapeDto
     /// <summary>Высота растра встроенного шрифта (IBfonts, таблица порта печати) в точках файла.</summary>
     public float BuiltInFontPixels { get; set; }
 
+    /// <summary>
+    /// Ширина самой длинной строки «текста принтера» в точках — замер тем же кодом, что печать
+    /// (<c>PrinterTextWidth</c>: TrueType — шрифт из FontCmd, встроенный — экранный образ
+    /// IBfonts). null — замер не удался (шрифта нет в Windows), канва рисует рамку по оценке.
+    /// </summary>
+    public float? TextFrameWidthDots { get; set; }
+
     /// <summary>Выравнивание строк в блоке (TextAlign GoLabel): Left/Center/Right/Distributed.</summary>
     public string TextAlign { get; set; } = "";
 

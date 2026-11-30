@@ -116,6 +116,10 @@
         try
         {
             Sources = await TestPrint.GetSourcesAsync();
+            // П17 (запрос пользователя 30.11): в списке «Чьи строки» — только буферы,
+            // где есть строки; пустые скрываем, чтобы не выбирать их вслепую.
+            Sources = Sources.Where(s => s.Rows.Count > 0).ToList();
+            ClientId = Sources.FirstOrDefault()?.ClientId;
         }
         catch (Exception ex)
         {
