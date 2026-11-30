@@ -216,7 +216,27 @@ export function initEditor(root, dotnetRef) {
             dirty = false;
         }
         drawPointer(matrix, view, width, height);
+        fitFrames();
         refreshHandles();
+    }
+
+    // П17 (замечание пользователя: «рамки длиннее текста, пустое место»): рамка текста
+    // подгоняется по фактическому bbox текста в локальных координатах группы — точно обнимает
+    // и повёрнутые блоки, при любом шрифте из хранилища. Растры не трогаем: их рамка точна.
+    function fitFrames() {
+        for (const g of svg.querySelectorAll('g.sync-shape')) {
+            const hit = g.querySelector('rect.sync-shape-hit');
+            const text = g.querySelector('text');
+            if (!hit || !text || g.querySelector('image')) continue;
+            let b;
+            try { b = text.getBBox(); } catch { continue; }
+            if (!b || !Number.isFinite(b.width) || b.width <= 0) continue;
+            const pad = 1;
+            hit.setAttribute('x', (b.x - pad).toFixed(3));
+            hit.setAttribute('y', (b.y - pad).toFixed(3));
+            hit.setAttribute('width', (b.width + pad * 2).toFixed(3));
+            hit.setAttribute('height', (b.height + pad * 2).toFixed(3));
+        }
     }
 
     function schedule(layout = false) {
