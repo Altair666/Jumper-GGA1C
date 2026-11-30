@@ -1047,11 +1047,12 @@ else
     {
         // Встроенный шрифт принтера: FontHeight — множитель экранного растра IBfonts
         // (BuiltInFontPixels — высота растра слота в точках файла, таблица порта печати),
-        // а не пункты. TrueType — пункты, как в команде AT.
-        var em = shape.FontIsBuiltIn
-            ? shape.BuiltInFontPixels * shape.FontHeightPoints
+        // а не пункты → точки файла делим на DotsPerMm. TrueType — пункты, как в команде AT,
+        // сразу в миллиметры (pt × 25.4/72).
+        var emMm = shape.FontIsBuiltIn
+            ? shape.BuiltInFontPixels * shape.FontHeightPoints / (Model?.DotsPerMm ?? 1)
             : shape.FontHeightPoints * 25.4 / 72.0;
-        return Math.Clamp(em / (Model?.DotsPerMm ?? 1), 0.8, 30);
+        return Math.Clamp(emMm, 0.8, 30);
     }
 
     private static string[] TextLines(string? value) =>
