@@ -39,6 +39,9 @@
   а не `arialbd.ttf` — недостающее начертание браузер имитирует), иначе `arial`/`arialbd`/
   `ariali` спорят за одно семейство. Текст Windows на канве берёт `font-family` из `FontCmd`
   (`TemplateEditorShapeDto.FontFamily/FontIsTrueType/Bold/Italic/Underline`).
+- **Выравнивание строк в блоке** (30.11): `TextAlign` (Left/Center/Right) — на канве через
+  `text-anchor`; x — точка выравнивания, как в команде AT (центр — середина строки, право —
+  правый край; см. БАГ-3). Раньше рисовалось только влево.
 - **Поворот объектов (30.11)**: `TemplateEditorShapeDto.RotationDegrees` — из `Direction`
   (90/180/270; вертикальные `*_Vertical` сводятся к тому же углу — приближение). Канва
   вращает векторные объекты вокруг точки x,y (`<g transform="rotate(...)">`, вложенная
