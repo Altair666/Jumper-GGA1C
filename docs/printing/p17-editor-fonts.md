@@ -35,8 +35,20 @@
 - `GET /fonts/file/{имя}` (`Blazor/Fonts/FontsFileEndpoint.cs`, `RequireAuthorization`,
   `no-cache` + `nosniff`) — файл шрифта для браузера.
 - Редактор (`TemplateEditor.razor`) подключает шрифты хранилища через `@font-face`
-  (`TemplateEditorDto.Fonts`: семейство + имя файла); текст Windows на канве берёт
-  `font-family` из `FontCmd` (`TemplateEditorShapeDto.FontFamily/FontIsTrueType/Bold/Italic/Underline`).
+  (`TemplateEditorDto.Fonts`); **одно семейство — один файл** (кратчайшее имя: `arial.ttf`,
+  а не `arialbd.ttf` — недостающее начертание браузер имитирует), иначе `arial`/`arialbd`/
+  `ariali` спорят за одно семейство. Текст Windows на канве берёт `font-family` из `FontCmd`
+  (`TemplateEditorShapeDto.FontFamily/FontIsTrueType/Bold/Italic/Underline`).
+- **Поворот объектов (30.11)**: `TemplateEditorShapeDto.RotationDegrees` — из `Direction`
+  (90/180/270; вертикальные `*_Vertical` сводятся к тому же углу — приближение). Канва
+  вращает векторные объекты вокруг точки x,y (`<g transform="rotate(...)">`, вложенная
+  группа — чтобы не мешать JS-перетаскиванию). У растровых объектов поворот уже запечён
+  в PNG (WindowText через GraphicsRotation), их группа не вращается — иначе поворот двоится;
+  повёрнутый TrueType-текст и Code39-подпись порт не печатает (NotSupportedException) —
+  в поддержанных шаблонах их нет.
+- **Кэш семейств** (`FontFamilyCache`, Application/Fonts): в хранилище заливы системные
+  шрифты (130 файлов, 131 МБ), читать PrivateFontCollection на каждый список нельзя; ключ —
+  имя файла, значение валидируется размером и временем записи.
 
 ## Что дальше по П17
 
