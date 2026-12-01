@@ -190,14 +190,19 @@ else
                             </label>
                             <button class="sync-preview-delete" type="button" title="Удалить стандарт формы" aria-label="Удалить стандарт формы"
                                     disabled="@(SetupPresetsBusy || SelectedSetupPresetId.Length == 0)" @onclick="ClearSetupPreset">
-                                <img src="images/golabel-page/preview-delete.png" alt="" />
+                                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path fill="currentColor" d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
+                                </svg>
                             </button>
                         </div>
                         <div class="sync-native-preset-row">
                             <label>Описание<input type="text" @bind="SetupPresetName" @bind:event="oninput" disabled="@SetupPresetsBusy" /></label>
                             <button class="sync-preview-save" type="button" title="Сохранить стандарт формы" aria-label="Сохранить стандарт формы"
                                     disabled="@(SetupPresetsBusy || string.IsNullOrWhiteSpace(SetupPresetName))" @onclick="SaveSetupPreset">
-                                <img src="images/golabel-page/preview-save.png" alt="" />
+                                @* Та же иконка, что у «Сохранить» на панели, и тот же размер 20×20, что у удаления. *@
+                                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path fill="currentColor" d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z" />
+                                </svg>
                             </button>
                         </div>
                         <div class="sync-preview-caption">Предварительный просмотр назначения этикетки</div>
@@ -289,15 +294,48 @@ else
         </MudStack>
     </MudPaper>
 
-    @* П17.4 (1.12): блок управления над редактором — «Лист» (буфер и записи: перейти, в начало,
-       назад, вперёд, в конец; кнопки недоступны за границами списка) и свойства текста
-       (выравнивание, стиль, шрифт и кегль — где доступны). Нажатое подсвечивается по
-       выбранному блоку; недоступные поля серые. *@
+    @* П17.4 (1.12): блок управления над редактором. Порядок: свойства ТЕКСТА (выравнивание,
+       стиль, шрифт и кегль — где доступны, нажатое подсвечивается), затем «лист» (буфер и
+       записи: перейти, в начало, назад, вперёд, в конец — за границами недоступны), затем
+       выравнивание объектов (относительно страницы; между выделенными по Ctrl+клику;
+       распределение для трёх и больше). Заголовков групп нет — по решению пользователя. *@
     <MudPaper Class="pa-1 mb-2" Elevation="1">
         <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="sync-ctrlbar" Wrap="Wrap.Wrap">
-            <span class="sync-ctrlbar-caption">Лист</span>
+            <MudIconButton Icon="@Icons.Material.Filled.FormatAlignLeft" Size="Size.Small" Title="Выровнять текст по левому краю"
+                           Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Left")'
+                           OnClick="@(() => SetTextAlign("Left"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.FormatAlignCenter" Size="Size.Small" Title="Выровнять текст по центру"
+                           Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Center")'
+                           OnClick="@(() => SetTextAlign("Center"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.FormatAlignRight" Size="Size.Small" Title="Выровнять текст по правому краю"
+                           Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Right")'
+                           OnClick="@(() => SetTextAlign("Right"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.FormatBold" Size="Size.Small" Title="Полужирный"
+                           Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Bold)"
+                           OnClick="@(() => ToggleTextStyle("Bold"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.FormatItalic" Size="Size.Small" Title="Курсив"
+                           Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Italic)"
+                           OnClick="@(() => ToggleTextStyle("Italic"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.FormatUnderlined" Size="Size.Small" Title="Подчёркнутый"
+                           Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Underline)"
+                           OnClick="@(() => ToggleTextStyle("Underline"))" />
+            <MudSelect T="string" Value="@SelectedFontFamily" ValueChanged="@SelectFontFamilyAsync" Label="Шрифт" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" Disabled="@(!FontFieldsAvailable)" Class="sync-toolbar-font" Style="width:190px;">
+                @if (!string.IsNullOrWhiteSpace(SelectedFontFamily) && !(Model?.Fonts ?? []).Any(f => f.Family == SelectedFontFamily))
+                {
+                    <MudSelectItem Value="@SelectedFontFamily">@SelectedFontFamily</MudSelectItem>
+                }
+                @foreach (var font in Model?.Fonts ?? [])
+                {
+                    <MudSelectItem Value="@font.Family">@font.Family</MudSelectItem>
+                }
+            </MudSelect>
+            <MudNumericField T="double?" Label="Кегль, pt" @bind-Value="EditsFontHeight" Min="1" Max="500"
+                             Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true"
+                             Disabled="@(!FontFieldsAvailable)" Class="sync-toolbar-height" Style="width:110px;" />
+            <MudDivider Vertical="true" Class="mx-1 sync-ctrlbar-divider" />
             <MudSelect T="int?" Value="@SelectedBufferId" ValueChanged="@SelectBufferAsync" Label="Список буферов" Variant="Variant.Outlined"
-                       Margin="Margin.Dense" Class="sync-toolbar-buffer" Style="max-width:230px;">
+                       Margin="Margin.Dense" Class="sync-toolbar-buffer" Style="width:210px;">
                 <MudSelectItem T="int?" Value="@(null)">— не выбран —</MudSelectItem>
                 @foreach (var source in BufferSources)
                 {
@@ -312,7 +350,7 @@ else
                 {
                     <div class="sync-goto-pop" @onclick:stopPropagation="true">
                         <MudNumericField T="int?" Label="№ записи" @bind-Value="_gotoNumber" Min="1" Max="@Math.Max(1, RecordCount)"
-                                         Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Style="max-width:120px;" />
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Style="width:120px;" />
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@Busy" OnClick="GoToRecordAsync">Перейти</MudButton>
                     </div>
                 }
@@ -327,39 +365,37 @@ else
                            Disabled="@(_recordIndex >= RecordCount - 1)" OnClick="@(() => SelectRecordAsync(RecordCount - 1))" />
             <MudText Typo="Typo.caption" Class="sync-record-readout">@RecordReadout</MudText>
             <MudDivider Vertical="true" Class="mx-1 sync-ctrlbar-divider" />
-            <span class="sync-ctrlbar-caption">Текст</span>
-            <MudIconButton Icon="@Icons.Material.Filled.FormatAlignLeft" Size="Size.Small" Title="Выровнять по левому краю"
-                           Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Left")'
-                           OnClick="@(() => SetTextAlign("Left"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.FormatAlignCenter" Size="Size.Small" Title="Выровнять по центру"
-                           Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Center")'
-                           OnClick="@(() => SetTextAlign("Center"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.FormatAlignRight" Size="Size.Small" Title="Выровнять по правому краю"
-                           Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Right")'
-                           OnClick="@(() => SetTextAlign("Right"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.FormatBold" Size="Size.Small" Title="Полужирный"
-                           Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Bold)"
-                           OnClick="@(() => ToggleTextStyle("Bold"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.FormatItalic" Size="Size.Small" Title="Курсив"
-                           Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Italic)"
-                           OnClick="@(() => ToggleTextStyle("Italic"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.FormatUnderlined" Size="Size.Small" Title="Подчёркнутый"
-                           Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Underline)"
-                           OnClick="@(() => ToggleTextStyle("Underline"))" />
-            <MudSelect T="string" Value="@SelectedFontFamily" ValueChanged="@SelectFontFamilyAsync" Label="Шрифт" Variant="Variant.Outlined"
-                       Margin="Margin.Dense" Disabled="@(!FontFieldsAvailable)" Class="sync-toolbar-font" Style="max-width:170px;">
-                @if (!string.IsNullOrWhiteSpace(SelectedFontFamily) && !(Model?.Fonts ?? []).Any(f => f.Family == SelectedFontFamily))
-                {
-                    <MudSelectItem Value="@SelectedFontFamily">@SelectedFontFamily</MudSelectItem>
-                }
-                @foreach (var font in Model?.Fonts ?? [])
-                {
-                    <MudSelectItem Value="@font.Family">@font.Family</MudSelectItem>
-                }
-            </MudSelect>
-            <MudNumericField T="double?" Label="Кегль, pt" @bind-Value="EditsFontHeight" Min="1" Max="500"
-                             Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true"
-                             Disabled="@(!FontFieldsAvailable)" Class="sync-toolbar-height" />
+            @* Выравнивание относительно страницы — каждый выделенный объект. *@
+            <MudIconButton Icon="@Icons.Material.Filled.AlignHorizontalLeft" Size="Size.Small" Title="По левому краю страницы"
+                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("left"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.AlignHorizontalCenter" Size="Size.Small" Title="По горизонтальному центру страницы"
+                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("hcenter"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.AlignHorizontalRight" Size="Size.Small" Title="По правому краю страницы"
+                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("right"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.AlignVerticalTop" Size="Size.Small" Title="По верхнему краю страницы"
+                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("top"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.AlignVerticalCenter" Size="Size.Small" Title="По середине страницы"
+                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("vcenter"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.AlignVerticalBottom" Size="Size.Small" Title="По нижнему краю страницы"
+                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("bottom"))" />
+            <MudDivider Vertical="true" Class="mx-1 sync-ctrlbar-divider" />
+            @* Выравнивание между выделенными (второй объект — Ctrl+клик) и распределение (3+). *@
+            <MudIconButton Icon="@Icons.Material.Filled.AlignHorizontalLeft" Size="Size.Small" Title="Выделенные: по левому краю (Ctrl+клик — добавить второй)"
+                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("left"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.AlignHorizontalCenter" Size="Size.Small" Title="Выделенные: по горизонтальному центру"
+                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("hcenter"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.AlignHorizontalRight" Size="Size.Small" Title="Выделенные: по правому краю"
+                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("right"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.AlignVerticalTop" Size="Size.Small" Title="Выделенные: по верхнему краю"
+                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("top"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.AlignVerticalCenter" Size="Size.Small" Title="Выделенные: по вертикальному центру"
+                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("vcenter"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.AlignVerticalBottom" Size="Size.Small" Title="Выделенные: по нижнему краю"
+                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("bottom"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.HorizontalDistribute" Size="Size.Small" Title="Распределить по горизонтали (три объекта и больше)"
+                           Disabled="@(!MultiSelected)" OnClick="DistributeHorizontally" />
+            <MudIconButton Icon="@Icons.Material.Filled.VerticalDistribute" Size="Size.Small" Title="Распределить по вертикали (три объекта и больше)"
+                           Disabled="@(!MultiSelected)" OnClick="DistributeVertically" />
         </MudStack>
     </MudPaper>
 
@@ -369,7 +405,6 @@ else
            «Курсор» — отмена). Виды, которые порт печати не переносит (П2/П5), и мастера
            переменных (П17.7) — серые с пояснением. *@
         <div class="sync-addbar" role="toolbar" aria-label="Добавить объект">
-            <span class="sync-addbar-caption">Вставка</span>
             <MudIconButton Icon="@Icons.Material.Filled.NearMe" Size="Size.Small"
                            Title="Курсор — стандартный режим (отменяет вставку и выделение; то же, что Esc)"
                            aria-label="Курсор" Disabled="@Busy" OnClick="CancelAddModeAsync" />
@@ -380,51 +415,58 @@ else
             <MudIconButton Icon="@Icons.Material.Filled.Title" Size="Size.Small"
                            Title="Системный текст (шрифт Windows, печать растром)" aria-label="Добавить системный текст"
                            Disabled="@Busy" Color='@AddButtonColor("windowtext")' OnClick="@(() => BeginAddShapeAsync("windowtext"))" />
-            <MudIconButton Size="Size.Small" Title="Штрихкод Code39 (команда принтера)" aria-label="Добавить штрихкод"
-                           Disabled="@Busy" Color='@AddButtonColor("barcode")' OnClick="@(() => BeginAddShapeAsync("barcode"))">
-                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-                    <path fill="currentColor" d="M4 5h2v14H4zM8 5h1v14H8zM11 5h2v14h-2zM15 5h1v14h-1zM18 5h2v14h-2z" />
-                </svg>
-            </MudIconButton>
-            @* Остальные символики: печать не перенесена (П2/П5) — серые до порта. *@
-            <div class="sync-addchips">
-                <button type="button" class="sync-addchip" disabled title="QR-код — печать не перенесена (П2/П5)">QR</button>
-                <button type="button" class="sync-addchip" disabled title="Data Matrix — печать не перенесена (П2/П5)">DM</button>
-                <button type="button" class="sync-addchip" disabled title="Aztec — печать не перенесена (П2/П5)">AZ</button>
-                <button type="button" class="sync-addchip" disabled title="PDF417 — печать не перенесена (П2/П5)">PDF</button>
-                <button type="button" class="sync-addchip" disabled title="Micro PDF417 — печать не перенесена (П2/П5)">MPDF</button>
-                <button type="button" class="sync-addchip" disabled title="CODABLOCK F — печать не перенесена (П2/П5)">CBF</button>
-                <button type="button" class="sync-addchip" disabled title="DotCode — печать не перенесена (П2/П5)">DOT</button>
-                <button type="button" class="sync-addchip" disabled title="Han Xin — печать не перенесена (П2/П5)">HX</button>
-                <button type="button" class="sync-addchip" disabled title="MaxiCode — печать не перенесена (П2/П5)">MX</button>
-                <button type="button" class="sync-addchip" disabled title="GS1 DataBar — печать не перенесена (П2/П5)">GS1</button>
-                <button type="button" class="sync-addchip" disabled title="GS1 Composite — печать не перенесена (П2/П5)">GS1C</button>
+            @* Штрихкод: основная кнопка — Code39, рядом тонкая кнопка с подтипами (П2/П5). *@
+            <div class="sync-split">
+                <MudIconButton Size="Size.Small" Title="Штрихкод Code39 (команда принтера)" aria-label="Добавить штрихкод"
+                               Disabled="@Busy" Color='@AddButtonColor("barcode")' OnClick="@(() => BeginAddShapeAsync("barcode"))">
+                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="currentColor" d="M4 5h2v14H4zM8 5h1v14H8zM11 5h2v14h-2zM15 5h1v14h-1zM18 5h2v14h-2z" />
+                    </svg>
+                </MudIconButton>
+                <button type="button" class="sync-split-arrow" title="Другие виды штрихкодов"
+                        aria-label="Другие виды штрихкодов" @onclick="@(() => ToggleAddMenu("barcode"))">
+                    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="currentColor" d="M7 10l5 5 5-5z" />
+                    </svg>
+                </button>
+                @if (_addMenu == "barcode")
+                {
+                    <div class="sync-addmenu" @onclick:stopPropagation="true">
+                        @foreach (var symbology in new[] { "QR-код", "Data Matrix", "Aztec", "PDF417", "Micro PDF417", "CODABLOCK F", "DotCode", "Han Xin", "MaxiCode", "GS1 DataBar", "GS1 Composite" })
+                        {
+                            <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">@symbology — печать не перенесена</button>
+                        }
+                    </div>
+                }
             </div>
             <div class="sync-addbar-sep" />
             <MudIconButton Icon="@Icons.Material.Filled.HorizontalRule" Size="Size.Small"
                            Title="Линия" aria-label="Добавить линию"
                            Disabled="@Busy" Color='@AddButtonColor("line")' OnClick="@(() => BeginAddShapeAsync("line"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.CropSquare" Size="Size.Small"
-                           Title="Рамка (прямоугольник)" aria-label="Добавить рамку"
-                           Disabled="@Busy" Color='@AddButtonColor("rect")' OnClick="@(() => BeginAddShapeAsync("rect"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.BorderAll" Size="Size.Small"
-                           Title="Закрашенный прямоугольник" aria-label="Добавить закрашенный прямоугольник"
-                           Disabled="@Busy" Color='@AddButtonColor("rectfill")' OnClick="@(() => BeginAddShapeAsync("rectfill"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.PanoramaFishEye" Size="Size.Small"
-                           Title="Эллипс" aria-label="Добавить эллипс"
-                           Disabled="@Busy" Color='@AddButtonColor("ellipse")' OnClick="@(() => BeginAddShapeAsync("ellipse"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.CropDin" Size="Size.Small" Disabled="true"
-                           Title="Скруглённый прямоугольник — печать не перенесена (П2/П5)" aria-label="Скруглённый прямоугольник (недоступно)" />
-            <MudIconButton Icon="@Icons.Material.Filled.ChangeHistory" Size="Size.Small" Disabled="true"
-                           Title="Треугольник — печать не перенесена (П2/П5)" aria-label="Треугольник (недоступно)" />
-            <MudIconButton Size="Size.Small" Disabled="true"
-                           Title="Ромб — печать не перенесена (П2/П5)" aria-label="Ромб (недоступно)">
-                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-                    <path fill="none" stroke="currentColor" stroke-width="2" d="M12 3 21 12 12 21 3 12Z" />
-                </svg>
-            </MudIconButton>
-            <MudIconButton Icon="@Icons.Material.Filled.TableRows" Size="Size.Small" Disabled="true"
-                           Title="Таблица — печать не перенесена (П2/П5)" aria-label="Таблица (недоступно)" />
+            @* Форма: основная кнопка — прямоугольник, рядом подтипы. *@
+            <div class="sync-split">
+                <MudIconButton Icon="@Icons.Material.Filled.CropSquare" Size="Size.Small"
+                               Title="Рамка (прямоугольник)" aria-label="Добавить рамку"
+                               Disabled="@Busy" Color='@AddButtonColor("rect")' OnClick="@(() => BeginAddShapeAsync("rect"))" />
+                <button type="button" class="sync-split-arrow" title="Другие формы" aria-label="Другие формы"
+                        @onclick="@(() => ToggleAddMenu("shape"))">
+                    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="currentColor" d="M7 10l5 5 5-5z" />
+                    </svg>
+                </button>
+                @if (_addMenu == "shape")
+                {
+                    <div class="sync-addmenu" @onclick:stopPropagation="true">
+                        <button type="button" class="sync-addmenu-item" @onclick="@(() => BeginAddShapeAsync("rectfill"))">Закрашенный прямоугольник</button>
+                        <button type="button" class="sync-addmenu-item" @onclick="@(() => BeginAddShapeAsync("ellipse"))">Эллипс</button>
+                        <div class="sync-addmenu-sep" />
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">Скруглённый прямоугольник — печать не перенесена</button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">Треугольник — печать не перенесена</button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">Ромб — печать не перенесена</button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">Таблица — печать не перенесена</button>
+                    </div>
+                }
+            </div>
             <div class="sync-addbar-sep" />
             <MudFileUpload T="IBrowserFile" Accept=".png,.jpg,.jpeg,.bmp,.gif" FilesChanged="OnImagePickedAsync" Disabled="@Busy">
                 <CustomContent Context="upload">
@@ -434,19 +476,28 @@ else
                 </CustomContent>
             </MudFileUpload>
             <div class="sync-addbar-sep" />
-            @* Мастера счётчиков и переменных — карточка П17.7, серые до неё. *@
-            <MudIconButton Icon="@Icons.Material.Filled.Loop" Size="Size.Small" Disabled="true"
-                           Title="Сопровождение серийного номера — будет в П17.7 (счётчики и переменные)" aria-label="Серийные номера (недоступно)" />
-            <MudIconButton Icon="@Icons.Material.Filled.DataObject" Size="Size.Small" Disabled="true"
-                           Title="Сопровождение переменных — будет в П17.7" aria-label="Переменные (недоступно)" />
-            <MudIconButton Icon="@Icons.Material.Filled.Calculate" Size="Size.Small" Disabled="true"
-                           Title="Расчёт переменной — будет в П17.7" aria-label="Расчёт переменной (недоступно)" />
-            <MudIconButton Icon="@Icons.Material.Filled.FileDownload" Size="Size.Small" Disabled="true"
-                           Title="Экспорт настроек переменных — будет в П17.7" aria-label="Экспорт переменных (недоступно)" />
-            <MudIconButton Icon="@Icons.Material.Filled.FileOpen" Size="Size.Small" Disabled="true"
-                           Title="Импорт настроек переменных — будет в П17.7" aria-label="Импорт переменных (недоступно)" />
-            <MudIconButton Icon="@Icons.Material.Filled.StackedBarChart" Size="Size.Small" Disabled="true"
-                           Title="Scale Wizard (весы) — не перенесено" aria-label="Scale Wizard (недоступно)" />
+            @* Мастера счётчиков и переменных — карточка П17.7, серые до неё; список — по стрелке. *@
+            <div class="sync-split">
+                <MudIconButton Icon="@Icons.Material.Filled.DataObject" Size="Size.Small" Disabled="true"
+                               Title="Мастера счётчиков и переменных — будут в П17.7" aria-label="Мастера переменных (недоступно)" />
+                <button type="button" class="sync-split-arrow" title="Список мастеров" aria-label="Список мастеров"
+                        @onclick="@(() => ToggleAddMenu("wizards"))">
+                    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="currentColor" d="M7 10l5 5 5-5z" />
+                    </svg>
+                </button>
+                @if (_addMenu == "wizards")
+                {
+                    <div class="sync-addmenu" @onclick:stopPropagation="true">
+                        <button type="button" class="sync-addmenu-item" disabled title="Будет в П17.7 (счётчики и переменные)">Сопровождение серийного номера — П17.7</button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Будет в П17.7 (счётчики и переменные)">Сопровождение переменных — П17.7</button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Будет в П17.7 (счётчики и переменные)">Расчёт переменной — П17.7</button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Будет в П17.7 (счётчики и переменные)">Экспорт настроек переменных — П17.7</button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Будет в П17.7 (счётчики и переменные)">Импорт настроек переменных — П17.7</button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Не перенесено">Scale Wizard — не перенесено</button>
+                    </div>
+                }
+            </div>
         </div>
         <div class="sync-workspace" id="sync-workspace">
             @UnitCycleButton("sync-ruler-corner")
@@ -732,6 +783,16 @@ else
     private DotNetObjectReference<TemplateEditorCallbacks>? _callbacks;
 
     private int? SelectedIndex { get; set; }
+
+    /// <summary>Выделенные объекты в порядке кликов (П17.4): один — обычный клик, два и
+    /// больше — с Ctrl/Shift; для выравнивания «между выделенными» и распределения.</summary>
+    private List<int> SelectedIndexes { get; set; } = [];
+
+    private bool AnySelected => SelectedIndexes.Count > 0;
+
+    private bool PairSelected => SelectedIndexes.Count == 2;
+
+    private bool MultiSelected => SelectedIndexes.Count >= 3;
 
     private bool ShowHidden { get; set; } = true;
 
@@ -1248,6 +1309,7 @@ else
                 Changes = [new TemplateEditorShapeChangeDto { Index = index, Remove = true }],
             });
             SelectedIndex = null;
+            SelectedIndexes = [];
             await Notify.Success("Объект удалён.");
         }
         catch (Exception ex)
@@ -1326,11 +1388,136 @@ else
         return InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>Клик по объекту на канве — выделить.</summary>
-    private Task OnShapeClicked(int? index)
+    /// <summary>Клик по объекту на канве — выделить. Ctrl/Shift+клик (additive) добавляет
+    /// объект к выделению или снимает его: для выравнивания между блоками (П17.4).</summary>
+    private Task OnShapeClicked(int? index, bool additive)
     {
-        SelectedIndex = index;
+        if (!additive || index == null)
+        {
+            SelectedIndex = index;
+            SelectedIndexes = index == null ? [] : [index.Value];
+        }
+        else if (SelectedIndexes.Contains(index.Value))
+        {
+            SelectedIndexes.Remove(index.Value);
+            SelectedIndex = SelectedIndexes.Count > 0 ? SelectedIndexes.Last() : null;
+        }
+        else
+        {
+            SelectedIndexes.Add(index.Value);
+            SelectedIndex = index;
+        }
         return InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// Рамка объекта в мм (та же, что на канве: у «Текста» — по выравниванию и базовой
+    /// строке) — основа выравнивания относительно страницы и между выделенными.
+    /// </summary>
+    private (double Left, double Top, double Width, double Height) FrameMm(TemplateEditorShapeDto shape)
+    {
+        var (width, height) = BboxMm(shape);
+        double x = shape.X / Model!.DotsPerMm;
+        double y = shape.Y / Model.DotsPerMm;
+        double left = shape.TypeName == "Text"
+            ? shape.TextAlign switch { "Center" => x - width / 2, "Right" => x - width, _ => x }
+            : x;
+        double top = shape.TypeName == "Text" ? y - FontSizeMm(shape) * 0.9 : y;
+        return (left, top, width, height);
+    }
+
+    /// <summary>Сдвинуть объект так, чтобы его рамка оказалась в заданной точке (мм).</summary>
+    private void MoveFrameTo(TemplateEditorShapeDto shape, double? left, double? top)
+    {
+        var frame = FrameMm(shape);
+        if (left is { } targetLeft)
+        {
+            shape.X = (float)((shape.X / Model!.DotsPerMm + targetLeft - frame.Left) * Model.DotsPerMm);
+        }
+        if (top is { } targetTop)
+        {
+            shape.Y = (float)((shape.Y / Model!.DotsPerMm + targetTop - frame.Top) * Model.DotsPerMm);
+        }
+    }
+
+    private IEnumerable<TemplateEditorShapeDto> SelectedShapes =>
+        SelectedIndexes.Select(index => Model!.Shapes.FirstOrDefault(s => s.Index == index))
+            .Where(s => s != null).Cast<TemplateEditorShapeDto>();
+
+    /// <summary>Выровнять выделенные относительно страницы (П17.4, 1.12).</summary>
+    private void AlignToPage(string mode)
+    {
+        if (Model == null || !AnySelected) return;
+        foreach (var shape in SelectedShapes.ToList())
+        {
+            var (_, _, width, height) = FrameMm(shape);
+            switch (mode)
+            {
+                case "left": MoveFrameTo(shape, 0, null); break;
+                case "hcenter": MoveFrameTo(shape, (Model.WidthMm - width) / 2, null); break;
+                case "right": MoveFrameTo(shape, Model.WidthMm - width, null); break;
+                case "top": MoveFrameTo(shape, null, 0); break;
+                case "vcenter": MoveFrameTo(shape, null, (Model.HeightMm - height) / 2); break;
+                case "bottom": MoveFrameTo(shape, null, Model.HeightMm - height); break;
+            }
+        }
+        InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Выровнять выделенные (ровно два) друг по другу: края группы — по крайнему.</summary>
+    private void AlignTogether(string mode)
+    {
+        if (Model == null || !PairSelected) return;
+        var shapes = SelectedShapes.ToList();
+        var frames = shapes.Select(FrameMm).ToList();
+        for (int i = 0; i < shapes.Count; i++)
+        {
+            var shape = shapes[i];
+            var frame = frames[i];
+            switch (mode)
+            {
+                case "left": MoveFrameTo(shape, frames.Min(f => f.Left), null); break;
+                case "hcenter": MoveFrameTo(shape, frames.Average(f => f.Left + f.Width / 2) - frame.Width / 2, null); break;
+                case "right": MoveFrameTo(shape, frames.Max(f => f.Left + f.Width) - frame.Width, null); break;
+                case "top": MoveFrameTo(shape, null, frames.Min(f => f.Top)); break;
+                case "vcenter": MoveFrameTo(shape, null, frames.Average(f => f.Top + f.Height / 2) - frame.Height / 2); break;
+                case "bottom": MoveFrameTo(shape, null, frames.Max(f => f.Top + f.Height) - frame.Height); break;
+            }
+        }
+        InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Распределить выделенные (три и больше) по центрам между крайними (П17.4).</summary>
+    private void DistributeHorizontally()
+    {
+        if (Model == null || !MultiSelected) return;
+        var items = SelectedShapes.Select(s => (Shape: s, Frame: FrameMm(s)))
+            .OrderBy(item => item.Frame.Left + item.Frame.Width / 2).ToList();
+        double firstCenter = items[0].Frame.Left + items[0].Frame.Width / 2;
+        double lastCenter = items[^1].Frame.Left + items[^1].Frame.Width / 2;
+        for (int i = 1; i < items.Count - 1; i++)
+        {
+            var (shape, frame) = items[i];
+            double share = (double)i / (items.Count - 1);
+            MoveFrameTo(shape, firstCenter + (lastCenter - firstCenter) * share - frame.Width / 2, null);
+        }
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void DistributeVertically()
+    {
+        if (Model == null || !MultiSelected) return;
+        var items = SelectedShapes.Select(s => (Shape: s, Frame: FrameMm(s)))
+            .OrderBy(item => item.Frame.Top + item.Frame.Height / 2).ToList();
+        double firstCenter = items[0].Frame.Top + items[0].Frame.Height / 2;
+        double lastCenter = items[^1].Frame.Top + items[^1].Frame.Height / 2;
+        for (int i = 1; i < items.Count - 1; i++)
+        {
+            var (shape, frame) = items[i];
+            double share = (double)i / (items.Count - 1);
+            MoveFrameTo(shape, null, firstCenter + (lastCenter - firstCenter) * share - frame.Height / 2);
+        }
+        InvokeAsync(StateHasChanged);
     }
 
     // ── П17.4: добавление объектов кнопками панели ────────────────────────────
@@ -1467,9 +1654,15 @@ else
         await InvokeAsync(StateHasChanged);
     }
 
+    /// <summary>Открытое подменю панели вставки (barcode/shape/wizards); null — закрыто.</summary>
+    private string? _addMenu;
+
+    private void ToggleAddMenu(string name) => _addMenu = _addMenu == name ? null : name;
+
     private async Task BeginAddShapeAsync(string kind)
     {
         if (Model == null || Busy || _module == null) return;
+        _addMenu = null;
         await ArmPlacementAsync(kind, null);
     }
 
@@ -1567,6 +1760,7 @@ else
             }
             ShiftTextEditsAfterInsert();
             SelectedIndex = 0;
+            SelectedIndexes = [0];
             await Notify.Success("Объект добавлен.");
         }
         catch (Exception ex)
@@ -1591,7 +1785,7 @@ else
         public Task ShapeDragged(int index, double xMm, double yMm) => page.OnShapeDragged(index, xMm, yMm);
 
         [JSInvokable]
-        public Task ShapeClicked(int? index) => page.OnShapeClicked(index);
+        public Task ShapeClicked(int? index, bool additive) => page.OnShapeClicked(index, additive);
 
         [JSInvokable]
         public Task ShapeResized(int index, double xMm, double yMm, double wMm, double hMm, double scale) =>
@@ -1779,7 +1973,7 @@ else
 
             // Группа с прозрачным «хитом» на всю площадь: рамки с fill=none сами мышь
             // не ловят, а JS-перетаскиванию (П12.4) нужен цельный клик по объекту.
-            var selection = SelectedIndex == shape.Index ? " is-selected" : "";
+            var selection = SelectedIndexes.Contains(shape.Index) ? " is-selected" : "";
             svg.Append($"<g data-shape-index=\"{shape.Index}\" data-x=\"{GeometryNumber(x)}\" " +
                        $"data-y=\"{GeometryNumber(y)}\" class=\"sync-shape{selection}\">");
             string hit = $"<rect x=\"{Fmt((float)frameX)}\" y=\"{Fmt((float)y)}\" width=\"{Fmt((float)w)}\" " +

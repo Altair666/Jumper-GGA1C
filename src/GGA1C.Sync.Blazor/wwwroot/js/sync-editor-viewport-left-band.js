@@ -87,7 +87,10 @@ export function initEditor(root, dotnetRef) {
     // (hit.parent): у повёрнутых объектов это внутренняя группа с поворотом — иначе маркеры
     // остаются на месте неповернутого текста (замечено пользователем на блоках 1/3/8/6).
     function refreshHandles() {
-        const selected = svg.querySelector('g.sync-shape.is-selected');
+        // Маркеры масштаба — только при одном выделенном: при мультивыборе (П17.4,
+        // выравнивание) рамки растяжения не имеют смысла и только мешают.
+        const selectedList = svg.querySelectorAll('g.sync-shape.is-selected');
+        const selected = selectedList.length === 1 ? selectedList[0] : null;
         const hit = selected?.querySelector('rect.sync-shape-hit');
         if (!selected || !hit) {
             handles?.remove();
@@ -439,7 +442,13 @@ export function initEditor(root, dotnetRef) {
             }
             let group = pickGroup(point);
             if (!group) {
-                if (e.target !== viewport) void invoke('ShapeClicked', null);
+                if (e.target !== viewport) void invoke('ShapeClicked', null, false);
+                return;
+            }
+            // П17.4 (1.12): Ctrl/Shift+клик добавляет объект в выделение или снимает его —
+            // для выравнивания «между выделенными». Состояние выделения ведёт Blazor.
+            if (e.ctrlKey || e.shiftKey || e.metaKey) {
+                void invoke('ShapeClicked', Number(group.dataset.shapeIndex), true);
                 return;
             }
             // П17 (коллизия углов, замечание пользователя): клик внутрь уже выделенного
@@ -500,7 +509,7 @@ export function initEditor(root, dotnetRef) {
             const final = moved ? gesture.frame : null;
             const scale = moved ? gesture.k : null;
             clearGesture(true);
-            if (!final) { void invoke('ShapeClicked', index); return; }
+            if (!final) { void invoke('ShapeClicked', index, false); return; }
             committing = true;
             void invoke('ShapeResized', index, final.x, final.y, final.w, final.h, scale)
                 .finally(() => { committing = false; });
@@ -511,7 +520,7 @@ export function initEditor(root, dotnetRef) {
         const index = Number(group.dataset.shapeIndex);
         const mm = moved ? toDocument(position(e)) : null;
         clearGesture(!!mm);
-        if (!mm) { void invoke('ShapeClicked', index); return; }
+        if (!mm) { void invoke('ShapeClicked', index, false); return; }
         committing = true;
         void invoke('ShapeDragged', index, Number(group.dataset.x) + mm.x - start.x, Number(group.dataset.y) + mm.y - start.y)
             .finally(() => { restoreGroup(group); committing = false; });
