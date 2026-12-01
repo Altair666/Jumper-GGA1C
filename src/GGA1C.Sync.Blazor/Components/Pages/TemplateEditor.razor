@@ -268,7 +268,7 @@ else
 
 
     <div @ref="_editorRoot" data-unit="@UnitShort(Unit)" data-units-per-mm="@GeometryNumber(UnitsPerMm)"
-         data-settings-open="@(SettingsOpen ? "true" : "false")">
+         data-settings-open="@(SettingsOpen ? "true" : "false")" @onclick="CloseOverlays">
     <MudPaper Class="pa-2 mb-2" Elevation="1">
         <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center" Class="sync-editor-toolbar">
             <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Title="К шаблонам"
@@ -343,9 +343,11 @@ else
                 }
             </MudSelect>
             <div class="sync-goto-wrap">
-                <MudIconButton Icon="@Icons.Material.Filled.FormatListNumbered" Size="Size.Small"
-                               Title="Перейти к записи…" aria-label="Перейти к записи"
-                               Disabled="@(!RecordNavEnabled)" OnClick="@(() => _gotoOpen = !_gotoOpen)" />
+                <span @onclick:stopPropagation="true">
+                    <MudIconButton Icon="@Icons.Material.Filled.FormatListNumbered" Size="Size.Small"
+                                   Title="Перейти к записи…" aria-label="Перейти к записи"
+                                   Disabled="@(!RecordNavEnabled)" OnClick="@(() => _gotoOpen = !_gotoOpen)" />
+                </span>
                 @if (_gotoOpen)
                 {
                     <div class="sync-goto-pop" @onclick:stopPropagation="true">
@@ -438,7 +440,7 @@ else
                     </svg>
                 </MudIconButton>
                 <button type="button" class="sync-split-arrow" title="Другие виды штрихкодов"
-                        aria-label="Другие виды штрихкодов" @onclick="@(() => ToggleAddMenu("barcode"))">
+                        aria-label="Другие виды штрихкодов" @onclick="@(() => ToggleAddMenu("barcode"))" @onclick:stopPropagation="true">
                     <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
                         <path fill="currentColor" d="M7 10l5 5 5-5z" />
                     </svg>
@@ -446,10 +448,50 @@ else
                 @if (_addMenu == "barcode")
                 {
                     <div class="sync-addmenu" @onclick:stopPropagation="true">
-                        @foreach (var symbology in new[] { "QR-код", "Data Matrix", "Aztec", "PDF417", "Micro PDF417", "CODABLOCK F", "DotCode", "Han Xin", "MaxiCode", "GS1 DataBar", "GS1 Composite" })
-                        {
-                            <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">@symbology — печать не перенесена</button>
-                        }
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14" y="3" width="7" height="7" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="14" width="7" height="7" fill="none" stroke="currentColor" stroke-width="2"/><rect x="15" y="15" width="3" height="3" fill="currentColor"/><rect x="19" y="19" width="2" height="2" fill="currentColor"/></svg>
+                            <span>QR-код — печать не перенесена (П2/П5)</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"/><rect x="6" y="6" width="5" height="5" fill="currentColor"/><rect x="13" y="13" width="5" height="5" fill="currentColor"/><rect x="14" y="6" width="3" height="3" fill="currentColor"/></svg>
+                            <span>Data Matrix — печать не перенесена (П2/П5)</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"/><rect x="7" y="7" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2"/><rect x="10.5" y="10.5" width="3" height="3" fill="currentColor"/></svg>
+                            <span>Aztec — печать не перенесена (П2/П5)</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="2.5" height="16" fill="currentColor"/><rect x="7" y="4" width="1.5" height="16" fill="currentColor"/><rect x="10" y="4" width="3" height="16" fill="currentColor"/><rect x="14.5" y="4" width="1.5" height="16" fill="currentColor"/><rect x="17.5" y="4" width="3" height="16" fill="currentColor"/></svg>
+                            <span>PDF417 — печать не перенесена (П2/П5)</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="6" width="2" height="12" fill="currentColor"/><rect x="8.5" y="6" width="1.5" height="12" fill="currentColor"/><rect x="11.5" y="6" width="2.5" height="12" fill="currentColor"/><rect x="15.5" y="6" width="1.5" height="12" fill="currentColor"/><rect x="18" y="6" width="2" height="12" fill="currentColor"/></svg>
+                            <span>Micro PDF417 — печать не перенесена (П2/П5)</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="3" fill="currentColor"/><rect x="3" y="10" width="18" height="3" fill="currentColor"/><rect x="3" y="16" width="18" height="3" fill="currentColor"/></svg>
+                            <span>CODABLOCK F — печать не перенесена (П2/П5)</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="19" cy="5" r="1.6" fill="currentColor"/><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/><circle cx="5" cy="19" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/><circle cx="19" cy="19" r="1.6" fill="currentColor"/></svg>
+                            <span>DotCode — печать не перенесена (П2/П5)</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="9" r="1.7" fill="currentColor"/><circle cx="14" cy="9" r="1.7" fill="currentColor"/><circle cx="11" cy="14" r="1.7" fill="currentColor"/><circle cx="16" cy="14" r="1.7" fill="currentColor"/></svg>
+                            <span>Han Xin — печать не перенесена (П2/П5)</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7.5 21 16.5 12 22 3 16.5 3 7.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg>
+                            <span>MaxiCode — печать не перенесена (П2/П5)</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="2" height="12" fill="currentColor"/><rect x="6" y="8" width="1.5" height="12" fill="currentColor"/><rect x="9" y="6" width="2" height="14" fill="currentColor"/><rect x="12.5" y="8" width="1.5" height="12" fill="currentColor"/><rect x="15" y="6" width="2" height="14" fill="currentColor"/><rect x="18.5" y="8" width="1.5" height="12" fill="currentColor"/></svg>
+                            <span>GS1 DataBar — печать не перенесена (П2/П5)</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="7" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="13" width="2" height="8" fill="currentColor"/><rect x="6" y="13" width="1.5" height="8" fill="currentColor"/><rect x="9" y="13" width="2.5" height="8" fill="currentColor"/><rect x="13" y="13" width="1.5" height="8" fill="currentColor"/><rect x="16" y="13" width="2.5" height="8" fill="currentColor"/><rect x="20" y="13" width="1.5" height="8" fill="currentColor"/></svg>
+                            <span>GS1 Composite — печать не перенесена (П2/П5)</span>
+                        </button>
                     </div>
                 }
             </div>
@@ -463,7 +505,7 @@ else
                                Title="Рамка (прямоугольник)" aria-label="Добавить рамку"
                                Disabled="@Busy" Color='@AddButtonColor("rect")' OnClick="@(() => BeginAddShapeAsync("rect"))" />
                 <button type="button" class="sync-split-arrow" title="Другие формы" aria-label="Другие формы"
-                        @onclick="@(() => ToggleAddMenu("shape"))">
+                        @onclick="@(() => ToggleAddMenu("shape"))" @onclick:stopPropagation="true">
                     <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
                         <path fill="currentColor" d="M7 10l5 5 5-5z" />
                     </svg>
@@ -471,16 +513,32 @@ else
                 @if (_addMenu == "shape")
                 {
                     <div class="sync-addmenu" @onclick:stopPropagation="true">
-                        <button type="button" class="sync-addmenu-item" @onclick="@(() => BeginAddShapeAsync("rectfill"))">Закрашенный прямоугольник</button>
-                        <button type="button" class="sync-addmenu-item" @onclick="@(() => BeginAddShapeAsync("ellipse"))">Эллипс</button>
+                        <button type="button" class="sync-addmenu-item" @onclick="@(() => BeginAddShapeAsync("rectfill"))">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" fill="currentColor"/></svg>
+                            <span>Закрашенный прямоугольник</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" @onclick="@(() => BeginAddShapeAsync("ellipse"))">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+                            <span>Эллипс</span>
+                        </button>
                         <div class="sync-addmenu-sep" />
-                        <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">Скруглённый прямоугольник — печать не перенесена</button>
-                        <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">Треугольник — печать не перенесена</button>
-                        <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">Ромб — печать не перенесена</button>
-                        <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">Таблица — печать не перенесена</button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+                            <span>Скруглённый прямоугольник — печать не перенесена</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 20 19 H4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+                            <span>Треугольник — печать не перенесена</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 12 12 21 3 12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+                            <span>Ромб — печать не перенесена</span>
+                        </button>
                     </div>
                 }
             </div>
+            <MudIconButton Icon="@Icons.Material.Filled.TableRows" Size="Size.Small" Disabled="true"
+                           Title="Таблица — печать не перенесена (П2/П5)" aria-label="Таблица (недоступно)" />
             <div class="sync-addbar-sep" />
             <MudFileUpload T="IBrowserFile" Accept=".png,.jpg,.jpeg,.bmp,.gif" FilesChanged="OnImagePickedAsync" Disabled="@Busy">
                 <CustomContent Context="upload">
@@ -490,28 +548,19 @@ else
                 </CustomContent>
             </MudFileUpload>
             <div class="sync-addbar-sep" />
-            @* Мастера счётчиков и переменных — карточка П17.7, серые до неё; список — по стрелке. *@
-            <div class="sync-split">
-                <MudIconButton Icon="@Icons.Material.Filled.DataObject" Size="Size.Small" Disabled="true"
-                               Title="Мастера счётчиков и переменных — будут в П17.7" aria-label="Мастера переменных (недоступно)" />
-                <button type="button" class="sync-split-arrow" title="Список мастеров" aria-label="Список мастеров"
-                        @onclick="@(() => ToggleAddMenu("wizards"))">
-                    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-                        <path fill="currentColor" d="M7 10l5 5 5-5z" />
-                    </svg>
-                </button>
-                @if (_addMenu == "wizards")
-                {
-                    <div class="sync-addmenu" @onclick:stopPropagation="true">
-                        <button type="button" class="sync-addmenu-item" disabled title="Будет в П17.7 (счётчики и переменные)">Сопровождение серийного номера — П17.7</button>
-                        <button type="button" class="sync-addmenu-item" disabled title="Будет в П17.7 (счётчики и переменные)">Сопровождение переменных — П17.7</button>
-                        <button type="button" class="sync-addmenu-item" disabled title="Будет в П17.7 (счётчики и переменные)">Расчёт переменной — П17.7</button>
-                        <button type="button" class="sync-addmenu-item" disabled title="Будет в П17.7 (счётчики и переменные)">Экспорт настроек переменных — П17.7</button>
-                        <button type="button" class="sync-addmenu-item" disabled title="Будет в П17.7 (счётчики и переменные)">Импорт настроек переменных — П17.7</button>
-                        <button type="button" class="sync-addmenu-item" disabled title="Не перенесено">Scale Wizard — не перенесено</button>
-                    </div>
-                }
-            </div>
+            @* Мастера счётчиков и переменных — карточка П17.7, серые до неё; каждая — своя кнопка. *@
+            <MudIconButton Icon="@Icons.Material.Filled.Loop" Size="Size.Small" Disabled="true"
+                           Title="Сопровождение серийного номера — будет в П17.7 (счётчики и переменные)" aria-label="Серийные номера (недоступно)" />
+            <MudIconButton Icon="@Icons.Material.Filled.DataObject" Size="Size.Small" Disabled="true"
+                           Title="Сопровождение переменных — будет в П17.7" aria-label="Переменные (недоступно)" />
+            <MudIconButton Icon="@Icons.Material.Filled.Calculate" Size="Size.Small" Disabled="true"
+                           Title="Расчёт переменной — будет в П17.7" aria-label="Расчёт переменной (недоступно)" />
+            <MudIconButton Icon="@Icons.Material.Filled.FileDownload" Size="Size.Small" Disabled="true"
+                           Title="Экспорт настроек переменных — будет в П17.7" aria-label="Экспорт переменных (недоступно)" />
+            <MudIconButton Icon="@Icons.Material.Filled.FileOpen" Size="Size.Small" Disabled="true"
+                           Title="Импорт настроек переменных — будет в П17.7" aria-label="Импорт переменных (недоступно)" />
+            <MudIconButton Icon="@Icons.Material.Filled.StackedBarChart" Size="Size.Small" Disabled="true"
+                           Title="Scale Wizard (весы) — не перенесено" aria-label="Scale Wizard (недоступно)" />
         </div>
         <div class="sync-workspace" id="sync-workspace">
             @UnitCycleButton("sync-ruler-corner")
@@ -1668,10 +1717,18 @@ else
         await InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>Открытое подменю панели вставки (barcode/shape/wizards); null — закрыто.</summary>
+    /// <summary>Открытое подменю панели вставки (barcode/shape); null — закрыто.</summary>
     private string? _addMenu;
 
     private void ToggleAddMenu(string name) => _addMenu = _addMenu == name ? null : name;
+
+    /// <summary>Клик по свободному месту вне расширенного меню закрывает его (П17.4):
+    /// корень редактора ловит клик, меню и кнопки-стрелки не пропускают клик наружу.</summary>
+    private void CloseOverlays()
+    {
+        _addMenu = null;
+        _gotoOpen = false;
+    }
 
     private async Task BeginAddShapeAsync(string kind)
     {
