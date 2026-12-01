@@ -301,47 +301,46 @@ else
        распределение для трёх и больше). Заголовков групп нет — по решению пользователя. *@
     <MudPaper Class="pa-1 mb-2" Elevation="1">
         <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="sync-ctrlbar" Wrap="Wrap.Wrap">
-            <MudIconButton Icon="@Icons.Material.Filled.FormatAlignLeft" Size="Size.Small" Title="Выровнять текст по левому краю"
+            <MudIconButton Size="Size.Small" Title="Выровнять текст по левому краю"
                            Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Left")'
-                           OnClick="@(() => SetTextAlign("Left"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.FormatAlignCenter" Size="Size.Small" Title="Выровнять текст по центру"
+                           OnClick="@(() => SetTextAlign("Left"))"><svg width="20" height="20" viewBox="0 0 26 22" aria-hidden="true"><path d="M0 0h26v2H0zM0 4h12v2H0zM0 8h26v2H0zM0 12h12v2H0zM0 16h26v2H0zM0 20h12v2H0z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Выровнять текст по центру"
                            Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Center")'
-                           OnClick="@(() => SetTextAlign("Center"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.FormatAlignRight" Size="Size.Small" Title="Выровнять текст по правому краю"
+                           OnClick="@(() => SetTextAlign("Center"))"><svg width="20" height="20" viewBox="0 0 26 22" aria-hidden="true"><path d="M0 0h26v2H0zM7 4h12v2H7zM0 8h26v2H0zM7 12h12v2H7zM0 16h26v2H0zM7 20h12v2H7z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Выровнять текст по правому краю"
                            Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Right")'
-                           OnClick="@(() => SetTextAlign("Right"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.FormatBold" Size="Size.Small" Title="Полужирный"
+                           OnClick="@(() => SetTextAlign("Right"))"><svg width="20" height="20" viewBox="0 0 26 22" aria-hidden="true"><path d="M0 0h26v2H0zM14 4h12v2H14zM0 8h26v2H0zM14 12h12v2H14zM0 16h26v2H0zM14 20h12v2H14z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Полужирный"
                            Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Bold)"
-                           OnClick="@(() => ToggleTextStyle("Bold"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.FormatItalic" Size="Size.Small" Title="Курсив"
+                           OnClick="@(() => ToggleTextStyle("Bold"))"><svg width="20" height="20" viewBox="0 0 24 30" aria-hidden="true"><path d="M0 0h15v6H0zM15 1h3v18H15zM18 2h2v26H18zM20 3h1v10H20zM21 4h1v8H21zM0 6h8v24H0zM13 6h2v1H13zM22 6h1v4H22zM14 10h1v8H14zM12 11h2v7H12zM8 12h4v6H8zM20 14h1v14H20zM21 15h1v12H21zM22 16h1v10H22zM23 17h1v8H23zM16 19h2v10H16zM15 23h1v7H15zM8 24h7v6H8zM18 28h1v1H18zM16 29h1v1H16z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Курсив"
                            Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Italic)"
-                           OnClick="@(() => ToggleTextStyle("Italic"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.FormatUnderlined" Size="Size.Small" Title="Подчёркнутый"
+                           OnClick="@(() => ToggleTextStyle("Italic"))"><svg width="20" height="20" viewBox="0 0 18 30" aria-hidden="true"><path d="M7 0h11v3H7zM7 3h10v1H7zM9 4h5v2H9zM9 6h4v4H9zM8 8h1v17H8zM9 10h3v4H9zM7 12h1v18H7zM9 14h2v4H9zM6 16h1v14H6zM9 18h1v4H9zM5 20h1v10H5zM4 24h1v6H4zM1 26h3v4H1zM8 26h3v4H8zM0 27h1v3H0z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Подчёркнутый"
                            Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Underline)"
-                           OnClick="@(() => ToggleTextStyle("Underline"))" />
-            <MudSelect T="string" Value="@SelectedFontFamily" ValueChanged="@SelectFontFamilyAsync" Label="Шрифт" Variant="Variant.Outlined"
-                       Margin="Margin.Dense" Disabled="@(!FontFieldsAvailable)" Class="sync-toolbar-font" Style="width:190px;">
+                           OnClick="@(() => ToggleTextStyle("Underline"))"><svg width="20" height="20" viewBox="0 0 30 30" aria-hidden="true"><path d="M4 0h4v17H4zM22 0h4v16H22zM21 16h4v4H21zM5 17h4v3H5zM9 19h1v5H9zM20 19h1v5H20zM6 20h3v2H6zM10 20h1v4H10zM19 20h1v4H19zM21 20h3v1H21zM11 21h8v4H11zM21 21h2v1H21zM7 22h2v1H7zM21 22h1v1H21zM0 26h30v4H0z" fill="currentColor"/></svg></MudIconButton>
+            <select class="sync-ctrl-select sync-ctrl-font" value="@SelectedFontFamily" @onchange="OnFontSelectChanged"
+                    disabled="@(!FontFieldsAvailable)" aria-label="Шрифт">
                 @if (!string.IsNullOrWhiteSpace(SelectedFontFamily) && !(Model?.Fonts ?? []).Any(f => f.Family == SelectedFontFamily))
                 {
-                    <MudSelectItem Value="@SelectedFontFamily">@SelectedFontFamily</MudSelectItem>
+                    <option value="@SelectedFontFamily">@SelectedFontFamily</option>
                 }
                 @foreach (var font in Model?.Fonts ?? [])
                 {
-                    <MudSelectItem Value="@font.Family">@font.Family</MudSelectItem>
+                    <option value="@font.Family">@font.Family</option>
                 }
-            </MudSelect>
-            <MudNumericField T="double?" Label="Кегль, pt" @bind-Value="EditsFontHeight" Min="1" Max="500"
-                             Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true"
-                             Disabled="@(!FontFieldsAvailable)" Class="sync-toolbar-height" Style="width:110px;" />
+            </select>
+            <input type="number" class="sync-ctrl-number" min="1" max="500" step="0.25"
+                   value="@HeightText" @onchange="OnHeightChanged" disabled="@(!FontFieldsAvailable)"
+                   aria-label="Высота, pt" title="Высота шрифта, pt" />
             <MudDivider Vertical="true" Class="mx-1 sync-ctrlbar-divider" />
-            <MudSelect T="int?" Value="@SelectedBufferId" ValueChanged="@SelectBufferAsync" Label="Список буферов" Variant="Variant.Outlined"
-                       Margin="Margin.Dense" Class="sync-toolbar-buffer" Style="width:210px;">
-                <MudSelectItem T="int?" Value="@(null)">— не выбран —</MudSelectItem>
+            <select class="sync-ctrl-select sync-ctrl-buffer" value="@BufferValue" @onchange="OnBufferSelectChanged" aria-label="Список буферов">
+                <option value="">— не выбран —</option>
                 @foreach (var source in BufferSources)
                 {
-                    <MudSelectItem T="int?" Value="@source.ClientId">@source.Name (@source.Rows.Count)</MudSelectItem>
+                    <option value="@source.ClientId">@source.Name (@source.Rows.Count)</option>
                 }
-            </MudSelect>
+            </select>
             <div class="sync-goto-wrap">
                 <span @onclick:stopPropagation="true">
                     <MudIconButton Icon="@Icons.Material.Filled.FormatListNumbered" Size="Size.Small"
@@ -351,9 +350,9 @@ else
                 @if (_gotoOpen)
                 {
                     <div class="sync-goto-pop" @onclick:stopPropagation="true">
-                        <MudNumericField T="int?" Label="№ записи" @bind-Value="_gotoNumber" Min="1" Max="@Math.Max(1, RecordCount)"
-                                         Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Style="width:120px;" />
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@Busy" OnClick="GoToRecordAsync">Перейти</MudButton>
+                        <input type="number" class="sync-ctrl-number" style="width:120px" min="1" max="@Math.Max(1, RecordCount)"
+                               value="@(_gotoNumber)" @onchange="@(e => _gotoNumber = int.TryParse(e.Value?.ToString(), out var n) && n > 0 ? n : 1)" aria-label="Номер записи" />
+                        <button type="button" class="sync-goto-apply" disabled="@Busy" @onclick="GoToRecordAsync">Перейти</button>
                     </div>
                 }
             </div>
@@ -368,50 +367,36 @@ else
             <MudText Typo="Typo.caption" Class="sync-record-readout">@RecordReadout</MudText>
             <MudDivider Vertical="true" Class="mx-1 sync-ctrlbar-divider" />
             @* Выравнивание относительно страницы — каждый выделенный объект. *@
-            <MudIconButton Size="Size.Small" Title="По левому краю страницы">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="5" y="9.5" width="6" height="5" fill="currentColor"/></svg>
-                       </MudIconButton>
-            <MudIconButton Size="Size.Small" Title="По горизонтальному центру страницы">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="9.5" width="6" height="5" fill="currentColor"/></svg>
-                       </MudIconButton>
-            <MudIconButton Size="Size.Small" Title="По правому краю страницы">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="13" y="9.5" width="6" height="5" fill="currentColor"/></svg>
-                       </MudIconButton>
-            <MudIconButton Size="Size.Small" Title="По верхнему краю страницы">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="5" width="6" height="5" fill="currentColor"/></svg>
-                       </MudIconButton>
-            <MudIconButton Size="Size.Small" Title="По середине страницы">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="9.5" width="6" height="5" fill="currentColor"/></svg>
-                       </MudIconButton>
-            <MudIconButton Size="Size.Small" Title="По нижнему краю страницы">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="14" width="6" height="5" fill="currentColor"/></svg>
-                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="По левому краю страницы"
+                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("left"))"><svg width="20" height="20" viewBox="0 0 32 13" aria-hidden="true"><path d="M0 0h21v3H0zM0 5h31v3H0zM31 6h1v1H31zM0 10h15v3H0z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="По горизонтальному центру страницы"
+                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("hcenter"))"><svg width="20" height="20" viewBox="0 0 32 14" aria-hidden="true"><path d="M5 0h22v3H5zM1 5h30v4H1zM0 6h1v2H0zM31 6h1v2H31zM8 11h16v3H8z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="По правому краю страницы"
+                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("right"))"><svg width="20" height="20" viewBox="0 0 32 14" aria-hidden="true"><path d="M11 0h21v3H11zM1 5h31v4H1zM0 6h1v2H0zM17 11h15v3H17z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="По верхнему краю страницы"
+                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("top"))"><svg width="20" height="20" viewBox="0 0 32 14" aria-hidden="true"><path d="M5 0h22v3H5zM1 5h30v4H1zM0 6h1v2H0zM31 6h1v2H31zM8 11h16v3H8z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="По середине страницы"
+                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("vcenter"))"><svg width="20" height="20" viewBox="0 0 32 14" aria-hidden="true"><path d="M5 0h22v3H5zM1 5h30v4H1zM0 6h1v2H0zM31 6h1v2H31zM8 11h16v3H8z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="По нижнему краю страницы"
+                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("bottom"))"><svg width="20" height="20" viewBox="0 0 33 13" aria-hidden="true"><path d="M6 0h21v3H6zM1 5h31v3H1zM0 6h1v1H0zM32 6h1v1H32zM9 10h15v3H9z" fill="currentColor"/></svg></MudIconButton>
             <MudDivider Vertical="true" Class="mx-1 sync-ctrlbar-divider" />
             @* Выравнивание между выделенными (второй объект — Ctrl+клик) и распределение (3+). *@
-            <MudIconButton Size="Size.Small" Title="Выделенные: по левому краю (Ctrl+клик — добавить второй)">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="7" height="4" fill="currentColor"/><rect x="4" y="13" width="10" height="4" fill="currentColor"/></svg>
-                       </MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Выделенные: по горизонтальному центру">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="7" width="6" height="4" fill="currentColor"/><rect x="7" y="13" width="10" height="4" fill="currentColor"/></svg>
-                       </MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Выделенные: по правому краю">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="13" y="7" width="7" height="4" fill="currentColor"/><rect x="10" y="13" width="10" height="4" fill="currentColor"/></svg>
-                       </MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Выделенные: по верхнему краю">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="7" fill="currentColor"/><rect x="14" y="4" width="4" height="10" fill="currentColor"/></svg>
-                       </MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Выделенные: по вертикальному центру">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="9" width="4" height="6" fill="currentColor"/><rect x="14" y="8" width="4" height="8" fill="currentColor"/></svg>
-                       </MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Выделенные: по нижнему краю">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="13" width="4" height="7" fill="currentColor"/><rect x="14" y="10" width="4" height="10" fill="currentColor"/></svg>
-                       </MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Распределить по горизонтали (три объекта и больше)">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="9" width="4" height="6" fill="currentColor"/><rect x="10" y="9" width="4" height="6" fill="currentColor"/><rect x="18" y="9" width="4" height="6" fill="currentColor"/></svg>
-                       </MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Распределить по вертикали (три объекта и больше)">
-                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="4" fill="currentColor"/><rect x="9" y="10" width="6" height="4" fill="currentColor"/><rect x="9" y="18" width="6" height="4" fill="currentColor"/></svg>
-                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Выделенные: по левому краю (Ctrl+клик — добавить второй)"
+                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("left"))"><svg width="20" height="20" viewBox="0 0 32 13" aria-hidden="true"><path d="M0 0h21v3H0zM0 5h31v3H0zM31 6h1v1H31zM0 10h15v3H0z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Выделенные: по горизонтальному центру"
+                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("hcenter"))"><svg width="20" height="20" viewBox="0 0 32 14" aria-hidden="true"><path d="M5 0h22v3H5zM1 5h30v4H1zM0 6h1v2H0zM31 6h1v2H31zM8 11h16v3H8z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Выделенные: по правому краю"
+                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("right"))"><svg width="20" height="20" viewBox="0 0 32 14" aria-hidden="true"><path d="M11 0h21v3H11zM1 5h31v4H1zM0 6h1v2H0zM17 11h15v3H17z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Выделенные: по верхнему краю"
+                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("top"))"><svg width="20" height="20" viewBox="0 0 32 14" aria-hidden="true"><path d="M5 0h22v3H5zM1 5h30v4H1zM0 6h1v2H0zM31 6h1v2H31zM8 11h16v3H8z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Выделенные: по вертикальному центру"
+                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("vcenter"))"><svg width="20" height="20" viewBox="0 0 32 14" aria-hidden="true"><path d="M5 0h22v3H5zM1 5h30v4H1zM0 6h1v2H0zM31 6h1v2H31zM8 11h16v3H8z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Выделенные: по нижнему краю"
+                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("bottom"))"><svg width="20" height="20" viewBox="0 0 33 13" aria-hidden="true"><path d="M6 0h21v3H6zM1 5h31v3H1zM0 6h1v1H0zM32 6h1v1H32zM9 10h15v3H9z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Распределить по горизонтали (три объекта и больше)"
+                           Disabled="@(!MultiSelected)" OnClick="DistributeHorizontally"><svg width="20" height="20" viewBox="0 0 34 12" aria-hidden="true"><path d="M0 0h4v12H0zM10 0h4v12H10zM20 0h4v12H20zM30 0h4v12H30z" fill="currentColor"/></svg></MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Распределить по вертикали (три объекта и больше)"
+                           Disabled="@(!MultiSelected)" OnClick="DistributeVertically"><svg width="20" height="20" viewBox="0 0 34 12" aria-hidden="true"><path d="M0 0h4v12H0zM10 0h4v12H10zM20 0h4v12H20zM30 0h4v12H30z" fill="currentColor"/></svg></MudIconButton>
         </MudStack>
     </MudPaper>
 
@@ -1635,6 +1620,40 @@ else
     };
 
     private string SelectedFontFamily => IsTextSelected && FontFieldsAvailable ? Selected!.FontFamily : "";
+
+    /// <summary>Значение нативного select буферов (строка).</summary>
+    private string BufferValue => SelectedBufferId?.ToString() ?? "";
+
+    /// <summary>Текст поля высоты: у текстов Windows — кегль в пунктах; остальным пусто.</summary>
+    private string HeightText => FontFieldsAvailable
+        ? Math.Round((double)Selected!.FontHeightPoints, 2).ToString(System.Globalization.CultureInfo.InvariantCulture)
+        : "";
+
+    private void OnBufferSelectChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        _ = int.TryParse(value, out var id);
+        _ = SelectBufferAsync(id > 0 ? id : null);
+    }
+
+    private async Task OnFontSelectChanged(ChangeEventArgs e)
+    {
+        if (!FontFieldsAvailable) return;
+        var family = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(family)) return;
+        Selected!.FontFamily = family;
+        MarkTextEdit();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void OnHeightChanged(ChangeEventArgs e)
+    {
+        if (!FontFieldsAvailable) return;
+        if (!double.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var points) || points <= 0) return;
+        Selected!.FontHeightPoints = Math.Clamp((float)points, 0.5f, 500f);
+        MarkTextEdit();
+        InvokeAsync(StateHasChanged);
+    }
 
     private string ToggleClass(bool? on) => on == true ? "sync-toggle-on" : "";
 

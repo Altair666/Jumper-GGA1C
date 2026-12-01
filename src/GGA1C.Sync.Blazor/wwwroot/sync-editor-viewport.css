@@ -148,12 +148,36 @@ button.sync-addmenu-item {
 /* П17.4 (1.12): блок управления над редактором — «Лист» и «Текст». */
 .sync-ctrlbar { row-gap: 6px; }
 .sync-ctrlbar-divider { align-self: center; }
-/* Поля верхней панели — одной высоты с кнопками (28px), без своих отступов. */
-.sync-ctrlbar .mud-input-control { height: 28px; margin: 0; }
-.sync-ctrlbar .mud-select { height: 28px; }
-.sync-toolbar-buffer { width: 210px; }
-.sync-toolbar-font { width: 190px; }
-.sync-toolbar-height { width: 110px; }
+/* Поля верхней панели — НАТИВНЫЕ, одной высоты с кнопками (28px). */
+.sync-ctrl-select, .sync-ctrl-number {
+    height: 28px;
+    box-sizing: border-box;
+    padding: 0 6px;
+    border: 1px solid var(--mud-palette-text-secondary, #616161);
+    border-radius: 3px;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    font: 12px Arial, sans-serif;
+    vertical-align: middle;
+}
+.sync-ctrl-select:disabled, .sync-ctrl-number:disabled {
+    opacity: .45;
+    border-color: var(--mud-palette-lines-default, #c9ced3);
+}
+.sync-ctrl-buffer { width: 210px; }
+.sync-ctrl-font { width: 190px; }
+.sync-ctrl-number { width: 110px; }
+.sync-goto-apply {
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid var(--mud-palette-primary);
+    border-radius: 3px;
+    background: var(--mud-palette-primary);
+    color: var(--mud-palette-primary-text);
+    font: 12px Arial, sans-serif;
+    cursor: pointer;
+}
+.sync-goto-apply:disabled { opacity: .45; }
 .sync-record-readout {
     font-family: monospace;
     white-space: nowrap;
