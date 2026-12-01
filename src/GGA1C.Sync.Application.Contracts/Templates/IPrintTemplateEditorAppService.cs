@@ -28,6 +28,13 @@ public interface IPrintTemplateEditorAppService : IApplicationService
     /// <summary>Применить правки и сохранить новую версией файла шаблона.</summary>
     Task<TemplateEditorDto> SaveAsync(TemplateEditorChangesDto input);
 
+    /// <summary>
+    /// Добавить объект кнопкой панели инструментов (П17.4) в точке клика (мм от начала
+    /// подачи) и сохранить новой версией файла. Картинка — с содержимым файла; остальные
+    /// виды создаются с данными по умолчанию, как в GoLabel. Возвращает обновлённую модель.
+    /// </summary>
+    Task<TemplateEditorDto> AddShapeAsync(TemplateEditorAddShapeDto input);
+
     /// <summary>Содержимое текущего файла — для скачивания из редактора.</summary>
     Task<PrintTemplateFileDto> DownloadAsync(int templateId);
 }
@@ -282,6 +289,27 @@ public class TemplateEditorChangesDto
     public string? BindPrinterModelId { get; set; }
     public string? ExpectedFileHash { get; set; }
     public bool PageOnly { get; set; }
+}
+
+/// <summary>Новый объект кнопкой панели инструментов (П17.4). Вид — имена EzpxShapeKinds:
+/// text, windowtext, barcode, line, rect, image. Место клика — мм от начала подачи.</summary>
+public class TemplateEditorAddShapeDto
+{
+    public int TemplateId { get; set; }
+
+    public string Kind { get; set; } = "";
+
+    public float XMm { get; set; }
+
+    public float YMm { get; set; }
+
+    /// <summary>Для картинки (kind=image): содержимое файла base64 и исходное имя;
+    /// у остальных видов null.</summary>
+    public string? FileContentBase64 { get; set; }
+
+    public string? FileName { get; set; }
+
+    public string? ExpectedFileHash { get; set; }
 }
 
 public class TemplateEditorShapeChangeDto

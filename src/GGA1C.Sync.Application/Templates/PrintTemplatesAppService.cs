@@ -85,6 +85,71 @@ public class PrintTemplatesAppService : SyncAppService, IPrintTemplatesAppServic
         return ToDto(template);
     }
 
+    public async Task<PrintTemplateDto> CreateLabelAsync(PrintTemplateCreateDto input)
+    {
+        Validate(input);
+        if (input.Kind == PrintTemplateKind.Pdf)
+        {
+            throw new UserFriendlyException("С нуля создаются только наклейки; PDF приносите готовым файлом.");
+        }
+
+        // Размер страницы: пустое/нулевое — стартовый 50×30 мм, как у нового этикетки GoLabel.
+        float width = Math.Clamp(input.WidthMm > 0 ? input.WidthMm : 50f, 1f, PrintTemplateConsts.MaxPageWidthMm);
+        float height = Math.Clamp(input.HeightMm > 0 ? input.HeightMm : 30f, 1f, 1000f);
+        using var stream = new MemoryStream();
+        EzpxTemplateFactory.Create(width, height).Save(stream);
+        var content = stream.ToArray();
+
+        string fileName = FileNameFor(input.Name);
+        string fileRef;
+        using (var body = new MemoryStream(content, writable: false))
+        {
+            fileRef = await _files.SaveAsync(body, fileName);
+        }
+
+        var template = new PrintTemplate
+        {
+            Name = input.Name.Trim(),
+            Kind = input.Kind,
+            BasePlatformId = input.BasePlatformId,
+            ModificationId = input.ModificationId,
+            FileRef = fileRef,
+            FileName = fileName,
+            Size = content.Length,
+            Sha256 = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant(),
+        };
+        try
+        {
+            await _templates.InsertAsync(template, autoSave: true);
+        }
+        catch
+        {
+            // Строка не записалась — файл-сирота не нужен.
+            await _files.DeleteAsync(fileRef);
+            throw;
+        }
+
+        Logger.LogInformation("Шаблон создан с нуля: {Name} ({Kind}), платформа {Platform}, исполнение {Modification}, {File} {Width}×{Height} мм, {User}",
+            template.Name, template.Kind, template.BasePlatformId, template.ModificationId, template.FileName, width, height, CurrentUser.UserName);
+        return ToDto(template);
+    }
+
+    /// <summary>Имя файла нового шаблона — из названия, без недопустимых для имени файла знаков.</summary>
+    private static string FileNameFor(string name)
+    {
+        var clean = string.Concat(name.Trim().Split(Path.GetInvalidFileNameChars()));
+        if (clean.Length == 0)
+        {
+            clean = "template";
+        }
+        int max = PrintTemplateConsts.MaxFileNameLength - ".ezpx".Length;
+        if (clean.Length > max)
+        {
+            clean = clean[..max];
+        }
+        return clean + ".ezpx";
+    }
+
     public async Task<PrintTemplateDto> UpdateAsync(int id, PrintTemplateEditDto input)
     {
         Validate(input);

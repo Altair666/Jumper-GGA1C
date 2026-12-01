@@ -59,6 +59,53 @@
     </MudCardContent>
 </MudCard>
 
+@* П17.4: новый шаблон с нуля — пустой .ezpx заданного размера, сразу в редактор. *@
+<MudCard Class="mb-4">
+    <MudCardContent>
+        <MudText Typo="Typo.h6" Class="mb-2">Новый шаблон с нуля</MudText>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="4">
+                <MudTextField @bind-Value="NewTplName" Label="Название" T="string" Variant="Variant.Outlined"
+                              Margin="Margin.Dense" MaxLength="@PrintTemplateConsts.MaxNameLength" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect T="PrintTemplateKind" @bind-Value="NewTplKind" Label="Вид" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (var kind in Enum.GetValues<PrintTemplateKind>().Where(k => k != PrintTemplateKind.Pdf))
+                    {
+                        <MudSelectItem Value="@kind">@KindText(kind)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" md="3">
+                <MudAutocomplete T="string" @bind-Text="NewTplPlatformText" Label="Базовая платформа"
+                                 SearchFunc="SearchPlatformsAsync" Clearable="true" ResetValueOnEmptyText="true"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="Название или rowId" />
+            </MudItem>
+            <MudItem xs="6" md="2">
+                <MudNumericField T="int?" @bind-Value="NewTplModification" Label="Исполнение (rowId, необяз.)" Min="1"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+            </MudItem>
+            <MudItem xs="6" md="2">
+                <MudNumericField T="double?" @bind-Value="NewTplWidth" Label="Ширина, мм" Min="1" Max="@PrintTemplateConsts.MaxPageWidthMm"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+            </MudItem>
+            <MudItem xs="6" md="2">
+                <MudNumericField T="double?" @bind-Value="NewTplHeight" Label="Высота, мм" Min="1"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+            </MudItem>
+            <MudItem xs="12" md="8" Class="d-flex align-center">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@Busy"
+                           StartIcon="@Icons.Material.Filled.Add" OnClick="CreateAsync">
+                    Создать и открыть в редакторе
+                </MudButton>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary ml-4">
+                    Объекты добавляются кнопками панели редактора; ширина — до @PrintTemplateConsts.MaxPageWidthMm мм.
+                </MudText>
+            </MudItem>
+        </MudGrid>
+    </MudCardContent>
+</MudCard>
+
 <MudTable Items="@Items" Dense="true" Hover="true" Loading="@Busy">
     <HeaderContent>
         <MudTh>Название</MudTh>
@@ -119,6 +166,19 @@
     private string? PlatformText { get; set; }
 
     private int? NewModification { get; set; }
+
+    // П17.4: новый шаблон с нуля.
+    private string? NewTplName { get; set; }
+
+    private PrintTemplateKind NewTplKind { get; set; } = PrintTemplateKind.ProductLabel;
+
+    private string? NewTplPlatformText { get; set; }
+
+    private int? NewTplModification { get; set; }
+
+    private double? NewTplWidth { get; set; } = 50;
+
+    private double? NewTplHeight { get; set; } = 30;
 
     private PrintTemplateDto? TestPrintFor { get; set; }
 
@@ -211,6 +271,40 @@
             Busy = false;
         }
         await LoadAsync();
+    }
+
+    /// <summary>П17.4: создать пустую наклейку и открыть её в редакторе.</summary>
+    private async Task CreateAsync()
+    {
+        var basePlatformId = ParsePlatformId(NewTplPlatformText);
+        if (string.IsNullOrWhiteSpace(NewTplName) || basePlatformId == null)
+        {
+            await Notify.Error("Сначала укажите название и платформу.");
+            return;
+        }
+        Busy = true;
+        try
+        {
+            var created = await TemplatesService.CreateLabelAsync(new PrintTemplateCreateDto
+            {
+                Name = NewTplName,
+                Kind = NewTplKind,
+                BasePlatformId = basePlatformId.Value,
+                ModificationId = NewTplModification,
+                WidthMm = (float)(NewTplWidth ?? 50),
+                HeightMm = (float)(NewTplHeight ?? 30),
+            });
+            await Notify.Success("Шаблон создан. Открываю редактор.");
+            NavigationManager.NavigateTo($"/templates/{created.Id}/edit");
+        }
+        catch (Exception ex)
+        {
+            await HandleErrorAsync(ex);
+        }
+        finally
+        {
+            Busy = false;
+        }
     }
 
     private async Task DeleteAsync(PrintTemplateDto template)

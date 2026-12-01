@@ -5,6 +5,7 @@
 using System.Xml;
 using System.Xml.Linq;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
+using GGA1C.Sync.Printing.GoLabel.Preview;
 
 namespace GGA1C.Sync.Printing.GoLabel.Ezpx;
 
@@ -444,6 +445,89 @@ public sealed partial class EzpxEditor
 
         Template.Label.Shapes[index].Element!.Remove();
         Template.Label.Shapes.RemoveAt(index);
+    }
+
+    /// <summary>
+    /// Добавить объект (П17.4): готовый элемент EzpxShapeFactory ставится в НАЧАЛО списка
+    /// qlabel — как QLabel.Add у GoLabel (qlabel.Insert(0, obj)): в задании объекты печатаются
+    /// с конца списка, поэтому новый объект печатает последним и лежит верхним слоем, как
+    /// только что вставленный в GoLabel. В модель — тем же читателем, что читает файлы GoLabel.
+    /// Возвращает индекс нового объекта (всегда 0), индексы остальных сдвигаются на +1.
+    /// </summary>
+    public int AddShape(XElement element)
+    {
+        var qlabel = _root.Element("Label")?.Element("qlabel")
+            ?? throw new InvalidOperationException("В шаблоне нет Label/qlabel.");
+        // XElement.Add/Insert молча КЛОНИРУЮТ элемент, у которого уже есть родитель
+        // (LINQ to XML): тогда правки через Element уйдут мимо дерева. Отвязываем —
+        // если элемент свежий из фабрики, это no-op.
+        if (element.Parent != null)
+        {
+            element.Remove();
+        }
+        qlabel.AddFirst(element);
+        var shape = EzpxReader.ReadShape(element);
+        Template.Label.Shapes.Insert(0, shape);
+        return 0;
+    }
+
+    /// <summary>
+    /// Следующий номер объекта: Id в файлах GoLabel не обязан быть уникальным (статический
+    /// счётчик QLabelSDK на сеанс), но новый сдвигаем за максимальный, чтобы ItemLabel
+    /// нового объекта не повторял существующие.
+    /// </summary>
+    public int NextShapeId()
+    {
+        int max = 0;
+        foreach (var shape in Template.Label.Shapes)
+        {
+            if (shape.Element?.Element("Id") is { } id && int.TryParse(id.Value, out var value))
+            {
+                max = Math.Max(max, value);
+            }
+        }
+        return max + 1;
+    }
+
+    /// <summary>
+    /// Рамку нового растрового объекта (WindowText, Image, BarCode) поставить по натуральному
+    /// размеру растра — так делает GoLabel при вставке (рамка = замер рисунка). Пишется во все
+    /// места, как при правке размера: sibling-элементы Width/Height и сам BoundRect.
+    /// Не получилось отрисовать (не тот вид, не Windows) — рамка остаётся оценочной.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void AdjustNewShapeBounds(int index)
+    {
+        if (index < 0 || index >= Template.Label.Shapes.Count)
+        {
+            return;
+        }
+        var shape = Template.Label.Shapes[index];
+        (int Width, int Height)? size = shape switch
+        {
+            EzpxRasterShape raster when shape.TypeName is "WindowText" or "Image"
+                => LabelPreview.RenderShapePng(raster, Template.Setup.Dpi) is { } png ? (png.WidthDots, png.HeightDots) : null,
+            EzpxBarCode barcode
+                => LabelPreview.RenderShapePng(barcode, Template.Setup.Dpi) is { } png ? (png.WidthDots, png.HeightDots) : null,
+            _ => null,
+        };
+        if (size is not { } bounds)
+        {
+            return;
+        }
+
+        var e = shape.Element!;
+        SetChild(e, "BoundRectWidth", (float)bounds.Width);
+        SetChild(e, "BoundRectHeight", (float)bounds.Height);
+        if (shape is EzpxGraphic graphic)
+        {
+            var rect = graphic.BoundRect;
+            rect.Width = bounds.Width;
+            rect.Height = bounds.Height;
+            graphic.BoundRect = rect;
+            SetBoundRectField(e, "Width", bounds.Width);
+            SetBoundRectField(e, "Height", bounds.Height);
+        }
     }
 
     /// <summary>

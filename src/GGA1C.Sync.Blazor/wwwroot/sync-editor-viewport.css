@@ -13,6 +13,27 @@
 #sync-zoom-reset { min-width: 62px; font-variant-numeric: tabular-nums; }
 .sync-editor-body { display: flex; gap: 8px; align-items: stretch; }
 .sync-editor-side { flex: 0 0 320px; min-width: 0; max-height: 80vh; overflow: auto; }
+/* П17.4: панель добавления объектов — узкая колонка слева от канвы, как в GoLabel2. */
+.sync-addbar {
+    flex: 0 0 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 4px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 4px;
+    background: var(--mud-palette-surface);
+    align-self: flex-start;
+}
+.sync-addbar-caption {
+    font-size: 9px;
+    line-height: 1.2;
+    color: var(--mud-palette-text-secondary);
+    margin-bottom: 2px;
+}
+.sync-add-hint { margin: -4px 0 4px; }
+.sync-addbar .mud-icon-button { flex: 0 0 auto; }
 .sync-workspace {
     --sync-ruler-size: 28px;
     display: grid;
@@ -165,4 +186,5 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
     .sync-settings-window { display: flex; flex-direction: column; }
     .sync-settings-window :is(.sync-native-titlebar, .sync-native-tabs, .sync-native-footer) { flex-shrink: 0; }
     .sync-settings-window .sync-native-body { height: auto; flex: 1 1 0; min-height: 0; grid-auto-rows: max-content; }
+    .sync-addbar { flex: none; flex-direction: row; width: 100%; justify-content: flex-start; }
 }

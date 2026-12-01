@@ -82,13 +82,37 @@ public sealed partial class EzplJob
             WriteJobEnd(output);
             return output.ToArray();
         }
-        if (UseNormalPrint())
+        if (UseNormalPrint() && HasPrinterSideSerial())
         {
             throw new NotSupportedException("Ветка PrintNornal GoLabel (счётчики принтера C00) не перенесена.");
         }
         WriteHeader(output);
         WriteLabels(output);
         return output.ToArray();
+    }
+
+    /// <summary>
+    /// Есть ли в шаблоне механика счётчиков/переменных принтера: непустой SerialFormat
+    /// (форматы C00) или ссылки ^C0…/^V0… в данных объектов. «Нормальная» ветка GoLabel
+    /// (GlobalInfo.UseNormalPrint) включается и на шаблоне без этой механики — пустой шаблон
+    /// из П17.4 или только тексты/рамки; там её задание совпадает с обычной сборкой порта,
+    /// поэтому печатаем ею, не отказываясь.
+    /// </summary>
+    private bool HasPrinterSideSerial()
+    {
+        if (Label.SerialFormat.Any(f => !string.IsNullOrWhiteSpace(f)))
+        {
+            return true;
+        }
+        foreach (var shape in Label.Shapes)
+        {
+            string text = shape is EzpxGraphic g ? g.Data : "";
+            if (HasNumberedTag(text, "^C") || HasNumberedTag(text, "^V"))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private byte[] BuildHeaderCore()

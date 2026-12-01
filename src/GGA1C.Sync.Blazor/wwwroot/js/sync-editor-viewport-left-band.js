@@ -388,6 +388,20 @@ export function initEditor(root, dotnetRef) {
             gesture = { id: e.pointerId, point, scrollX: viewport.scrollLeft, scrollY: viewport.scrollTop };
             viewport.classList.add('is-panning');
         } else if (e.button === 0 && !committing) {
+            // П17.4: панель добавления — режим размещения. Следующий клик по канве ставит
+            // новый объект в точку клика: координаты в мм от начала подачи, как рисует канва,
+            // поэтому сдвиг непечатаемой полосы вычитается. Режим одноразовый.
+            const addKind = root.dataset.addMode;
+            if (addKind) {
+                delete root.dataset.addMode;
+                const mm = toDocument(point);
+                if (mm && Number.isFinite(mm.x) && Number.isFinite(mm.y)) {
+                    void invoke('ShapeAddPlaced', addKind, mm.x - nonPrintable(), mm.y);
+                } else {
+                    void invoke('AddPlacementCancelled');
+                }
+                return;
+            }
             // Маркер масштаба ищем во всём стеке под курсором: прозрачные рамки соседей
             // часто лежат поверх маркера, и первый элемент стека — не он.
             const handle = document.elementsFromPoint(point.x, point.y)
@@ -500,7 +514,15 @@ export function initEditor(root, dotnetRef) {
     listen(viewport, 'pointercancel', cancel);
     listen(viewport, 'lostpointercapture', cancel);
     listen(viewport, 'auxclick', e => { if (e.button === 1) e.preventDefault(); });
-    listen(viewport, 'keydown', e => { if (e.key === 'Escape') clearGesture(); });
+    listen(viewport, 'keydown', e => {
+        if (e.key !== 'Escape') return;
+        clearGesture();
+        // П17.4: Esc снимает режим размещения нового объекта — сообщаем странице.
+        if (root.dataset.addMode) {
+            delete root.dataset.addMode;
+            void invoke('AddPlacementCancelled');
+        }
+    });
     listen(window, 'blur', () => { clearGesture(); onLeave(); });
     listen(viewport, 'scroll', () => schedule(true));
     listen(window, 'scroll', () => schedule());
@@ -542,6 +564,14 @@ export function initEditor(root, dotnetRef) {
     updateLayout();
     schedule(true);
     return true;
+}
+
+// П17.4: включить/выключить режим размещения нового объекта на канве. kind — имя вида из
+// EzpxShapeKinds (text/windowtext/barcode/line/rect/image); пустое значение — выключить.
+export function setPlaceMode(root, kind) {
+    if (!root?.isConnected) return;
+    if (kind) root.dataset.addMode = kind;
+    else delete root.dataset.addMode;
 }
 
 export function downloadFile(fileName, base64) {

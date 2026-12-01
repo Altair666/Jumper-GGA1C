@@ -6,6 +6,7 @@
 @using System.Text
 @using System.Text.Json
 @using System.Globalization
+@using Microsoft.AspNetCore.Components.Forms
 @inherits PrinterProfileComponent
 @implements IAsyncDisposable
 @inject IPrintTemplateEditorAppService EditorService
@@ -299,7 +300,44 @@ else
         </MudStack>
     </MudPaper>
 
+    @if (_pendingAddKind != null)
+    {
+        <MudText Typo="Typo.caption" Class="mud-text-secondary sync-add-hint" Role="status">
+            Кликните на наклейке — новый объект встанет в точку клика. Esc — отмена.
+        </MudText>
+    }
+
     <div class="sync-editor-body">
+        @* П17.4: панель добавления объектов — как в GoLabel2, слева от канвы. Кнопка включает
+           режим размещения: следующий клик по наклейке ставит объект в точку клика. *@
+        <div class="sync-addbar" role="toolbar" aria-label="Добавить объект">
+            <span class="sync-addbar-caption">Добавить</span>
+            <MudIconButton Icon="@Icons.Material.Filled.TextFields" Size="Size.Small"
+                           Title="Текст принтера (встроенный шрифт слота, команда)" aria-label="Добавить текст принтера"
+                           Disabled="@Busy" Color='@AddButtonColor("text")' OnClick="@(() => BeginAddShapeAsync("text"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.Title" Size="Size.Small"
+                           Title="Текстовое поле (шрифт Windows, печать растром)" aria-label="Добавить текст Windows"
+                           Disabled="@Busy" Color='@AddButtonColor("windowtext")' OnClick="@(() => BeginAddShapeAsync("windowtext"))" />
+            <MudIconButton Size="Size.Small" Title="Штрихкод Code39 (команда принтера)" aria-label="Добавить штрихкод"
+                           Disabled="@Busy" Color='@AddButtonColor("barcode")' OnClick="@(() => BeginAddShapeAsync("barcode"))">
+                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="currentColor" d="M4 5h2v14H4zM8 5h1v14H8zM11 5h2v14h-2zM15 5h1v14h-1zM18 5h2v14h-2z" />
+                </svg>
+            </MudIconButton>
+            <MudIconButton Icon="@Icons.Material.Filled.HorizontalRule" Size="Size.Small"
+                           Title="Линия" aria-label="Добавить линию"
+                           Disabled="@Busy" Color='@AddButtonColor("line")' OnClick="@(() => BeginAddShapeAsync("line"))" />
+            <MudIconButton Icon="@Icons.Material.Filled.CropSquare" Size="Size.Small"
+                           Title="Рамка (прямоугольник)" aria-label="Добавить рамку"
+                           Disabled="@Busy" Color='@AddButtonColor("rect")' OnClick="@(() => BeginAddShapeAsync("rect"))" />
+            <MudFileUpload T="IBrowserFile" Accept=".png,.jpg,.jpeg,.bmp,.gif" FilesChanged="OnImagePickedAsync" Disabled="@Busy">
+                <CustomContent Context="upload">
+                    <MudIconButton Icon="@Icons.Material.Filled.Image" Size="Size.Small"
+                                   Title="Картинка: выбрать файл, потом кликнуть на канве" aria-label="Добавить картинку"
+                                   Disabled="@Busy" Color='@AddButtonColor("image")' OnClick="@(() => upload.OpenFilePickerAsync())" />
+                </CustomContent>
+            </MudFileUpload>
+        </div>
         <div class="sync-workspace" id="sync-workspace">
             @UnitCycleButton("sync-ruler-corner")
             <svg id="sync-ruler-top" class="sync-ruler sync-ruler-top" aria-hidden="true">
@@ -1112,6 +1150,133 @@ else
         return InvokeAsync(StateHasChanged);
     }
 
+    // ── П17.4: добавление объектов кнопками панели ────────────────────────────
+
+    /// <summary>Вид объекта, ожидающий клика на канве (режим размещения); null — режима нет.
+    /// Для картинки — после выбора файла.</summary>
+    private string? _pendingAddKind;
+
+    private string? _pendingImageBase64;
+
+    private Color AddButtonColor(string kind) => _pendingAddKind == kind ? Color.Primary : Color.Default;
+
+    private async Task BeginAddShapeAsync(string kind)
+    {
+        if (Model == null || Busy || _module == null) return;
+        await ArmPlacementAsync(kind, null);
+    }
+
+    /// <summary>Файл картинки выбран: читаем (до 3 МБ) и включаем режим размещения.</summary>
+    private async Task OnImagePickedAsync(IBrowserFile? file)
+    {
+        if (file == null || Model == null) return;
+        const int maxImageBytes = 3 * 1024 * 1024;
+        if (file.Size > maxImageBytes)
+        {
+            await Notify.Error($"Картинка больше {maxImageBytes / 1024 / 1024} МБ.");
+            return;
+        }
+        Busy = true;
+        try
+        {
+            using var memory = new System.IO.MemoryStream();
+            await using (var stream = file.OpenReadStream(maxImageBytes))
+            {
+                await stream.CopyToAsync(memory);
+            }
+            await ArmPlacementAsync("image", Convert.ToBase64String(memory.ToArray()));
+        }
+        catch (Exception ex)
+        {
+            await Notify.Error(ex.Message);
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task ArmPlacementAsync(string kind, string? imageBase64)
+    {
+        if (_module == null)
+        {
+            await Notify.Error("Модуль редактора не загружен — обновите страницу.");
+            return;
+        }
+        _pendingAddKind = kind;
+        _pendingImageBase64 = imageBase64;
+        try
+        {
+            await _module.InvokeVoidAsync("setPlaceMode", _editorRoot, kind);
+        }
+        catch (JSDisconnectedException)
+        {
+            ClearPendingAdd();
+            return;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void ClearPendingAdd()
+    {
+        _pendingAddKind = null;
+        _pendingImageBase64 = null;
+    }
+
+    /// <summary>Клик на канве в режиме размещения (или Esc) — сервер ставит объект и
+    /// сохраняет новой версией файла. Новый объект встаёт в начало списка (верхний слой,
+    /// как QLabel.Add у GoLabel), индексы остальных сдвигаются на +1.</summary>
+    private async Task OnShapeAddPlaced(string kind, double xMm, double yMm)
+    {
+        if (Model == null) return;
+        var imageBase64 = _pendingImageBase64;
+        ClearPendingAdd();
+        Busy = true;
+        try
+        {
+            Model = await EditorService.AddShapeAsync(new TemplateEditorAddShapeDto
+            {
+                TemplateId = Model.TemplateId,
+                Kind = kind,
+                XMm = (float)xMm,
+                YMm = (float)yMm,
+                FileContentBase64 = imageBase64,
+                ExpectedFileHash = Model.FileHash,
+            });
+            // Несохранённые масштабы кегля остаются привязанными к своим объектам:
+            // их индексы после вставки в начало выросли на +1.
+            if (_fontScales.Count > 0)
+            {
+                var shifted = new Dictionary<int, float>();
+                foreach (var (index, scale) in _fontScales)
+                {
+                    shifted[index + 1] = scale;
+                }
+                _fontScales.Clear();
+                foreach (var kv in shifted)
+                {
+                    _fontScales[kv.Key] = kv.Value;
+                }
+            }
+            SelectedIndex = 0;
+            await Notify.Success("Объект добавлен.");
+        }
+        catch (Exception ex)
+        {
+            await Notify.Error(ex.Message);
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private Task OnAddPlacementCancelled()
+    {
+        ClearPendingAdd();
+        return InvokeAsync(StateHasChanged);
+    }
+
     private sealed class TemplateEditorCallbacks(TemplateEditor page)
     {
         [JSInvokable]
@@ -1123,6 +1288,12 @@ else
         [JSInvokable]
         public Task ShapeResized(int index, double xMm, double yMm, double wMm, double hMm, double scale) =>
             page.OnShapeResized(index, xMm, yMm, wMm, hMm, scale);
+
+        [JSInvokable]
+        public Task ShapeAddPlaced(string kind, double xMm, double yMm) => page.OnShapeAddPlaced(kind, xMm, yMm);
+
+        [JSInvokable]
+        public Task AddPlacementCancelled() => page.OnAddPlacementCancelled();
     }
 
     // ── Единицы и координаты ──────────────────────────────────────────────────

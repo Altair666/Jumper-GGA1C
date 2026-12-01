@@ -187,6 +187,83 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
             """),
     });
 
+    // ── П17.4: новый шаблон с нуля и кнопки добавления объектов ───────────────
+
+    [Fact]
+    public async Task CreateLabel_Starts_Empty_And_Opens_In_Editor()
+    {
+        var created = await _templates.CreateLabelAsync(new PrintTemplateCreateDto
+        {
+            Name = "Новая с нуля", Kind = PrintTemplateKind.ProductLabel, BasePlatformId = 4,
+            WidthMm = 60f, HeightMm = 40f,
+        });
+
+        created.FileName.ShouldBe("Новая с нуля.ezpx");
+        _files.Files.Count.ShouldBe(1);
+        var opened = await _editor.OpenAsync(created.Id);
+        opened.WidthMm.ShouldBe(60f);
+        opened.HeightMm.ShouldBe(40f);
+        opened.Shapes.ShouldBeEmpty();
+        // Пустой шаблон собирает задание (шапка EZPL без объектов) — панель отладки не врёт.
+        opened.EzplOk.ShouldBeTrue(opened.EzplText);
+
+        await Should.ThrowAsync<UserFriendlyException>(() => _templates.CreateLabelAsync(
+            new PrintTemplateCreateDto { Name = "PDF", Kind = PrintTemplateKind.Pdf, BasePlatformId = 4 }));
+    }
+
+    [Fact]
+    public async Task AddShape_Places_At_Click_And_Saves_New_Version()
+    {
+        var template = await UploadEditableLabelAsync();
+        var opened = await _editor.OpenAsync(template.Id);
+        var dpm = opened.DotsPerMm;
+
+        var added = await _editor.AddShapeAsync(new TemplateEditorAddShapeDto
+        {
+            TemplateId = template.Id, Kind = "text", XMm = 8f, YMm = 6f,
+            ExpectedFileHash = opened.FileHash,
+        });
+
+        var shape = added.Shapes.ShouldHaveSingleItem();
+        shape.Index.ShouldBe(0, "новый объект — верхний слой, в начале списка (как QLabel.Add)");
+        shape.TypeName.ShouldBe("Text");
+        shape.Data.ShouldBe("QLabel");
+        shape.X.ShouldBe(8f * dpm, 0.5f);
+        shape.Y.ShouldBe(6f * dpm, 0.5f);
+        added.FileHash.ShouldNotBe(opened.FileHash, "сохранена новая версия файла");
+        _files.Files.Count.ShouldBe(2);
+
+        // Чужая версия файла — отказ, как у правок.
+        await Should.ThrowAsync<UserFriendlyException>(() => _editor.AddShapeAsync(
+            new TemplateEditorAddShapeDto { TemplateId = template.Id, Kind = "text", ExpectedFileHash = opened.FileHash }));
+
+        // Картинка: файл уходит в BitmapCmd, рамка — натуральный размер, растр собирается.
+        var png = TinyPng();
+        var withImage = await _editor.AddShapeAsync(new TemplateEditorAddShapeDto
+        {
+            TemplateId = template.Id, Kind = "image", XMm = 3f, YMm = 3f,
+            FileContentBase64 = png, ExpectedFileHash = added.FileHash,
+        });
+        var image = withImage.Shapes.First(s => s.TypeName == "Image");
+        image.IsRaster.ShouldBeTrue();
+        image.RasterWidthDots.ShouldBe(20);
+        image.RasterHeightDots.ShouldBe(10);
+
+        await Should.ThrowAsync<UserFriendlyException>(() => _editor.AddShapeAsync(
+            new TemplateEditorAddShapeDto { TemplateId = template.Id, Kind = "nonsense", ExpectedFileHash = withImage.FileHash }));
+    }
+
+    private static string TinyPng()
+    {
+        using var bitmap = new System.Drawing.Bitmap(20, 10, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        using var g = System.Drawing.Graphics.FromImage(bitmap);
+        g.Clear(System.Drawing.Color.White);
+        g.FillRectangle(System.Drawing.Brushes.Black, 0, 0, 20, 4);
+        using var stream = new MemoryStream();
+        bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+        return Convert.ToBase64String(stream.ToArray());
+    }
+
     [Fact]
     public void Admin_Only()
     {

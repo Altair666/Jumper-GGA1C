@@ -151,6 +151,15 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             editor.ApplyPrinterConnection(profile.Connection);
         }
 
+        var savedDto = await SaveNewVersionAsync(template, editor);
+        return savedDto;
+    }
+
+    /// <summary>Записать документ редактора новой версией файла шаблона: прежний файл в
+    /// хранилище остаётся, запись шаблона переключается на новую ссылку. Общий хвост
+    /// правки (SaveAsync) и добавления объекта (AddShapeAsync).</summary>
+    private async Task<TemplateEditorDto> SaveNewVersionAsync(PrintTemplate template, EzpxEditor editor)
+    {
         using var saved = new MemoryStream();
         editor.Save(saved);
         var content = PrintTemplatesAppService.StripDatabaseCredentials(saved.ToArray());
@@ -188,6 +197,90 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             FileName = template.FileName,
             Content = PrintTemplatesAppService.StripDatabaseCredentials(file),
         };
+    }
+
+    /// <summary>
+    /// Новый объект кнопкой панели инструментов (П17.4): место — точки от начала подачи,
+    /// картинка — с файлом. Рамку растровых (WindowText, Image, BarCode) ставим по
+    /// натуральному размеру растра, как GoLabel при вставке. Сохраняем новой версией файла.
+    /// </summary>
+    public async Task<TemplateEditorDto> AddShapeAsync(TemplateEditorAddShapeDto input)
+    {
+        if (!EzpxShapeKinds.TryParse(input.Kind, out var kind))
+        {
+            throw new UserFriendlyException("Неизвестный вид объекта: " + input.Kind);
+        }
+        var template = await GetLabelTemplateAsync(input.TemplateId);
+        if (input.ExpectedFileHash is { } expected && !string.Equals(expected, template.Sha256, StringComparison.Ordinal))
+            throw new UserFriendlyException("Файл шаблона изменился. Откройте редактор заново, чтобы не перезаписать чужие правки.");
+        var file = await ReadFileAsync(template);
+        var editor = EzpxEditor.Load(new MemoryStream(file));
+
+        string? imageBase64 = null;
+        if (kind == EzpxShapeKind.Image)
+        {
+            imageBase64 = ValidateImage(input.FileContentBase64);
+        }
+
+        float dpm = editor.Template.Setup.DotsPerMm;
+        var element = EzpxShapeFactory.Create(kind, input.XMm * dpm, input.YMm * dpm,
+            editor.NextShapeId(), imageBase64, input.FileName);
+        int index = editor.AddShape(element);
+        if (kind is EzpxShapeKind.WindowText or EzpxShapeKind.Image or EzpxShapeKind.BarCode)
+        {
+            AdjustNewShapeBounds(editor, index);
+        }
+
+        var dto = await SaveNewVersionAsync(template, editor);
+        Logger.LogInformation(
+            "Объект добавлен: {User} — шаблон {TemplateId} «{Name}», вид {Kind}, № {Index} @ ({X:0.#}, {Y:0.#}) мм",
+            CurrentUser.UserName, template.Id, template.Name, input.Kind, index, input.XMm, input.YMm);
+        return dto;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void AdjustNewShapeBounds(EzpxEditor editor, int index) => editor.AdjustNewShapeBounds(index);
+
+    /// <summary>Картинка объекта: base64, до 3 МБ, читается GDI+ (PNG/JPG/BMP). В base64
+    /// шаблона попадает содержимое файла, как хранит GoLabel (BitmapCmd).</summary>
+    private static string ValidateImage(string? base64)
+    {
+        if (string.IsNullOrWhiteSpace(base64))
+        {
+            throw new UserFriendlyException("Не выбран файл картинки.");
+        }
+        const int maxBytes = 3 * 1024 * 1024;
+        byte[] bytes;
+        try
+        {
+            bytes = Convert.FromBase64String(base64);
+        }
+        catch (FormatException)
+        {
+            throw new UserFriendlyException("Картинка передана не в base64.");
+        }
+        if (bytes.Length == 0 || bytes.Length > maxBytes)
+        {
+            throw new UserFriendlyException($"Картинка пустая или больше {maxBytes / 1024 / 1024} МБ.");
+        }
+        try
+        {
+            using var stream = new MemoryStream(bytes, writable: false);
+            using var bitmap = new System.Drawing.Bitmap(stream);
+            if (bitmap.Width < 1 || bitmap.Height < 1)
+            {
+                throw new UserFriendlyException("Картинка нулевого размера.");
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            throw new UserFriendlyException("Файл не читается как картинка (PNG/JPG/BMP): " + ex.Message);
+        }
+        catch (System.Runtime.InteropServices.ExternalException ex)
+        {
+            throw new UserFriendlyException("Файл не читается как картинка (PNG/JPG/BMP): " + ex.Message);
+        }
+        return base64;
     }
 
     // ── Внутреннее ────────────────────────────────────────────────────────────

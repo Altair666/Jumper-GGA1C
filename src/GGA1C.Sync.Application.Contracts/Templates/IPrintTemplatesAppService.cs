@@ -18,6 +18,10 @@ public interface IPrintTemplatesAppService : IApplicationService
 
     Task<PrintTemplateDto> UploadAsync(PrintTemplateUploadDto input);
 
+    /// <summary>Создать наклейку с нуля (П17.4): пустой .ezpx заданного размера и сразу
+    /// в редактор. Возвращает созданный шаблон.</summary>
+    Task<PrintTemplateDto> CreateLabelAsync(PrintTemplateCreateDto input);
+
     Task<PrintTemplateDto> UpdateAsync(int id, PrintTemplateEditDto input);
 
     Task DeleteAsync(int id);
@@ -55,6 +59,16 @@ public class PrintTemplateUploadDto : PrintTemplateEditDto
 {
     public string FileName { get; set; } = "";
     public byte[] Content { get; set; } = [];
+}
+
+/// <summary>Новый шаблон-наклейка с нуля (П17.4): название, платформа, размер страницы в мм.</summary>
+public class PrintTemplateCreateDto : PrintTemplateEditDto
+{
+    /// <summary>Ширина страницы в мм; 0 — размер по умолчанию (50×30).</summary>
+    public float WidthMm { get; set; }
+
+    /// <summary>Высота страницы в мм; 0 — по умолчанию.</summary>
+    public float HeightMm { get; set; }
 }
 
 public class PrintTemplateFileDto

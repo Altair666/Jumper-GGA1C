@@ -171,7 +171,9 @@ public static class EzpxReader
         return label;
     }
 
-    private static EzpxShape ReadShape(XElement e)
+    /// <summary>Разбор одного GraphicShape — публичный для добавления новых объектов (П17.4):
+    /// EzpxShapeFactory строит элемент, модель под него читается тем же кодом.</summary>
+    public static EzpxShape ReadShape(XElement e)
     {
         string type = (string?)e.Attribute(Xsi + "type") ?? "";
         EzpxShape shape = type switch
