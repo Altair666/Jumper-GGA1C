@@ -430,6 +430,9 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             if (s is EzpxText measureText)
             {
                 dto.TextFrameWidthDots = MeasureTextFrameWidthDots(measureText, dpi);
+                // П17.6: межстрочный шаг блока на единицу кегля — тем же замером, что печать
+                // (LineAdvance); канва рисует шаг строк и ступени масштаба по нему.
+                dto.LineAdvancePerFontUnitDots = PrinterTextMetrics.LineAdvancePerFontUnitDots(measureText, dpi);
             }
 
             if (LabelPreview.RenderShapePng(s, dpi) is { } raster)

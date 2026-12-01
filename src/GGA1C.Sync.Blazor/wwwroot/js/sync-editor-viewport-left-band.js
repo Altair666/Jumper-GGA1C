@@ -157,14 +157,31 @@ export function initEditor(root, dotnetRef) {
         const shapeRect = gesture.group.querySelector('rect:not(.sync-shape-hit)');
         let x, y, w = frame0.w * k, h = frame0.h * k;
         if (text) {
+            // П17.6 (решение пользователя 1.12): кегль меняется ступенями, не плавно.
+            // Текст Windows — 0,25 мм; встроенный шрифт принтера печает (int)FontHeight —
+            // множитель слота целыми (шаг = 1 множитель, текущий — в data-font-mult).
+            // k перезаписывается ступенчатым kq: тот же коэффициент уходит в СОХРАНИТЬ,
+            // межстрочные (dy) растут вместе с кеглем по коэффициенту блока.
+            if (!gesture.font0) {
+                gesture.font0 = Number(text.getAttribute('font-size'));
+                gesture.dys = Array.from(text.querySelectorAll('tspan')).map(ts => Number(ts.getAttribute('dy')));
+                const mult = Number(text.dataset.fontMult);
+                if (mult > 0) gesture.mult0 = mult;
+            }
+            if (gesture.mult0) {
+                const steppedMult = Math.max(1, Math.round(gesture.mult0 * k));
+                k = steppedMult / gesture.mult0;
+            } else {
+                const steppedMm = Math.max(0.25, Math.round(gesture.font0 * k / 0.25) * 0.25);
+                k = steppedMm / gesture.font0;
+            }
+            k = Math.min(k, 50);
+            w = frame0.w * k;
+            h = frame0.h * k;
             // текст держит точку выравнивания — рамка растёт вокруг неё
             if (!gesture.textAnchor) gesture.textAnchor = { x: Number(text.getAttribute('x')), y: Number(text.getAttribute('y')) };
             x = gesture.textAnchor.x + (frame0.x - gesture.textAnchor.x) * k;
             y = gesture.textAnchor.y + (frame0.y - gesture.textAnchor.y) * k;
-            if (!gesture.font0) {
-                gesture.font0 = Number(text.getAttribute('font-size'));
-                gesture.dys = Array.from(text.querySelectorAll('tspan')).map(ts => Number(ts.getAttribute('dy')));
-            }
             text.setAttribute('font-size', (gesture.font0 * k).toFixed(3));
             Array.from(text.querySelectorAll('tspan')).forEach((ts, i) => {
                 if (gesture.dys[i]) ts.setAttribute('dy', (gesture.dys[i] * k).toFixed(3));

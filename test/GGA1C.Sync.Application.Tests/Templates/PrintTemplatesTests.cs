@@ -230,6 +230,9 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
         shape.Data.ShouldBe("QLabel");
         shape.X.ShouldBe(8f * dpm, 0.5f);
         shape.Y.ShouldBe(6f * dpm, 0.5f);
+        // П17.6: межстрочный шаг блока на единицу кегля — замер печати, для нового текста есть.
+        shape.LineAdvancePerFontUnitDots.ShouldNotBeNull();
+        shape.LineAdvancePerFontUnitDots.Value.ShouldBeGreaterThan(0f);
         added.FileHash.ShouldNotBe(opened.FileHash, "сохранена новая версия файла");
         _files.Files.Count.ShouldBe(2);
 

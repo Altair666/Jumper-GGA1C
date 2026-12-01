@@ -1111,6 +1111,9 @@ else
     /// JS отдал итог масштабирования маркером (П17): рамка в мм. У объектов с размерами
     /// меняются X/Y/ширина/высота, у растров — и размеры растра; у «Текста» размеров нет —
     /// масштабируется кегль вокруг точки выравнивания (накопитель уходит в СОХРАНИТЬ).
+    /// П17.6 (решение 1.12): кегль меняется ступенями, не плавно — TrueType шагами 0,25 мм,
+    /// встроенный шрифт принтера целыми множителями слота (печать пишет (int)FontHeight,
+    /// дробный множитель у печатается усечённым — канва показывает то, что напечатается).
     /// </summary>
     private Task OnShapeResized(int index, double xMm, double yMm, double wMm, double hMm, double scale)
     {
@@ -1122,7 +1125,19 @@ else
 
         if (shape.Width == null)
         {
-            var k = (float)Math.Clamp(scale, 0.05, 50);
+            var raw = (float)Math.Clamp(scale, 0.05, 50);
+            float k;
+            if (shape.FontIsBuiltIn)
+            {
+                var mult = Math.Max(1f, shape.FontHeightPoints);
+                k = (float)(Math.Max(1, Math.Round(mult * raw, MidpointRounding.AwayFromZero)) / mult);
+            }
+            else
+            {
+                var mm0 = FontSizeMm(shape);
+                var stepped = Math.Max(0.25, Math.Round(mm0 * raw / 0.25, MidpointRounding.AwayFromZero) * 0.25);
+                k = (float)(stepped / mm0);
+            }
             shape.FontHeightPoints = Math.Clamp(shape.FontHeightPoints * k, 0.5f, 500f);
             _fontScales[index] = _fontScales.GetValueOrDefault(index) * k;
         }
@@ -1368,11 +1383,26 @@ else
         // кодом, что печать (PrinterTextWidth — приходит в TextFrameWidthDots); нет замера —
         // грубая оценка по числу знаков (раньше из-за неё рамки были длиннее текста).
         var lines = TextLines(shape.Data);
-        double height = FontSizeMm(shape) * Math.Max(1, lines.Length) * 1.2;
+        // П17.6: высота блока — из межстрочного шага блока (тот же замер, что печать):
+        // 0,9 кегля на базовую строку и 0,3 на нижний выносной.
+        double height = FontSizeMm(shape) * 0.9 + (Math.Max(1, lines.Length) - 1) * LineAdvanceMm(shape)
+            + FontSizeMm(shape) * 0.3;
         double width = shape.TextFrameWidthDots is { } dots
             ? Math.Max(2, dots / Model!.DotsPerMm)
             : Math.Max(8, (lines.Length == 0 ? 0 : lines.Max(l => l.Length)) * FontSizeMm(shape) * 0.62);
         return (width, height);
+    }
+
+    /// <summary>
+    /// П17.6 (решение 1.12): межстрочный шаг блока в мм — тот же замер, что печать
+    /// (замер пришёл в LineAdvancePerFontUnitDots на единицу кегля, канва умножает на
+    /// текущий кегль). Нет замера — 1,2 кегля, как рисовали раньше.
+    /// </summary>
+    private double LineAdvanceMm(TemplateEditorShapeDto shape)
+    {
+        return shape.LineAdvancePerFontUnitDots is { } perUnit
+            ? perUnit * shape.FontHeightPoints / Model!.DotsPerMm
+            : FontSizeMm(shape) * 1.2;
     }
 
     /// <summary>
@@ -1481,13 +1511,16 @@ else
             switch (shape.TypeName)
             {
                 case "Text":
-                    // Многострочный «Текст» GoLabel: строки по \n, шаг ~1.2 размера знака.
-                    // П17: текст Windows рисуется своим семейством из FontCmd (шрифт хранилища
-                    // подключён @font-face выше); встроенный шрифт принтера — экранной Arial,
-                    // как в предпросмотре GoLabel (IBfonts, QLabelSDK/Text.cs:3114–3155).
-                    // Выравнивание блока (TextAlign): x — точка выравнивания, как в команде AT
-                    // (для центра — середина строки, для правого — правый край; см. БАГ-3).
-                    // Переменные ^FNN показывают значения выбранного буфера (DisplayData).
+                    // Многострочный «Текст» GoLabel: строки по \n. П17: текст Windows рисуется
+                    // своим семейством из FontCmd (шрифт хранилища подключён @font-face выше);
+                    // встроенный шрифт принтера — экранной Arial, как в предпросмотре GoLabel
+                    // (IBfonts, QLabelSDK/Text.cs:3114–3155). Выравнивание блока (TextAlign):
+                    // x — точка выравнивания, как в команде AT (для центра — середина строки,
+                    // для правого — правый край; см. БАГ-3). Переменные ^FNN показывают
+                    // значения выбранного буфера (DisplayData).
+                    // П17.6: межстрочный шаг — из блока (LineAdvance печати), не 1,2 кегля;
+                    // data-font-mult — множитель слота у встроенного шрифта, по нему JS
+                    // масштабирует целыми множителями (печать пишет (int)FontHeight).
                     var textLines = TextLines(DisplayData(shape));
                     var textAnchor = shape.TextAlign switch
                     {
@@ -1496,14 +1529,18 @@ else
                         _ => "",
                     };
                     var textAnchorAttr = textAnchor == "" ? "" : $" text-anchor=\"{textAnchor}\"";
+                    var fontMultAttr = shape.FontIsBuiltIn
+                        ? $" data-font-mult=\"{Fmt(shape.FontHeightPoints)}\""
+                        : "";
+                    var lineAdvanceMm = LineAdvanceMm(shape);
                     var textSvg = new StringBuilder(
                         $"<text x=\"{Fmt((float)x)}\" y=\"{Fmt((float)y)}\" font-family=\"{CanvasFamilyOf(shape)}\" " +
-                        $"font-size=\"{Fmt((float)FontSizeMm(shape))}\"{textAnchorAttr}{CanvasFontExtras(shape)} opacity=\"{opacity:0.##}\">");
+                        $"font-size=\"{Fmt((float)FontSizeMm(shape))}\"{textAnchorAttr}{CanvasFontExtras(shape)}{fontMultAttr} opacity=\"{opacity:0.##}\">");
                     for (int li = 0; li < textLines.Length; li++)
                     {
                         string dy = li == 0
                             ? Fmt((float)(FontSizeMm(shape) * 0.9))
-                            : Fmt((float)(FontSizeMm(shape) * 1.2));
+                            : Fmt((float)lineAdvanceMm);
                         textSvg.Append($"<tspan x=\"{Fmt((float)x)}\" dy=\"{dy}\">{Esc(textLines[li])}</tspan>");
                     }
                     textSvg.Append("</text>");
