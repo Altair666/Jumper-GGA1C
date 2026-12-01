@@ -93,6 +93,18 @@
 .sync-ctrlbar .mud-icon-button .mud-ripple {
     border-radius: 3px !important;
 }
+/* Содержимое кнопки — строго по центру 28×28: label MudBlazor растянут на
+   всю кнопку и сам центрирует svg (не полагаемся на inherit-цепочку). */
+.sync-ctrlbar .mud-icon-button .mud-icon-button-label {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+}
 .sync-toggle-on.mud-icon-button {
     background: rgba(25, 118, 210, 0.16);
     color: var(--mud-palette-primary);
