@@ -53,6 +53,10 @@
     border-color: var(--mud-palette-text-secondary, #616161);
 }
 .sync-addbar .mud-icon-button:disabled { opacity: .45; }
+/* Единый размер КАДРА глифов левой панели в одном месте (20×20): перекрывает и
+   MudBlazor-механику 1em/1.25rem, и raw-атрибуты width/height. Стрелки «выборки» —
+   отдельные кнопки, правило их не задевает. */
+.sync-addbar .mud-icon-button svg { width: 20px; height: 20px; }
 .sync-addbar .mud-icon-button.mud-primary-text {
     color: var(--mud-palette-primary);
     border-color: var(--mud-palette-primary);
