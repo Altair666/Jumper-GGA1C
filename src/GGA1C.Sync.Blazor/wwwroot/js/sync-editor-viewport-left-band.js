@@ -534,11 +534,13 @@ export function initEditor(root, dotnetRef) {
     listen(viewport, 'keydown', e => {
         if (e.key !== 'Escape') return;
         clearGesture();
-        // П17.4: Esc снимает режим размещения нового объекта — сообщаем странице.
-        if (root.dataset.addMode) {
-            delete root.dataset.addMode;
-            void invoke('AddPlacementCancelled');
-        }
+    });
+    // П17.4 (1.12): Esc снимает режим вставки, где бы ни был фокус (после клика по кнопке
+    // панели фокус остаётся на ней, до viewport'а событие не доходит).
+    listen(window, 'keydown', e => {
+        if (e.key !== 'Escape' || !root.dataset.addMode) return;
+        delete root.dataset.addMode;
+        void invoke('AddPlacementCancelled');
     });
     listen(window, 'blur', () => { clearGesture(); onLeave(); });
     listen(viewport, 'scroll', () => schedule(true));

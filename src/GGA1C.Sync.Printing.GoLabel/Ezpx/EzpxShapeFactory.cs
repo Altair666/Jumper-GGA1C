@@ -27,13 +27,19 @@ public enum EzpxShapeKind
     /// <summary>Рамка (команда R, QRectangle).</summary>
     Rectangle,
 
+    /// <summary>Закрашенный прямоугольник — линия с заливкой (команда L, lineShape FillRect).</summary>
+    RectangleFill,
+
+    /// <summary>Эллипс (растр Q, как рисует GoLabel).</summary>
+    Ellipse,
+
     /// <summary>Картинка (растр Q, Image с BitmapCmd).</summary>
     Image,
 }
 
 public static class EzpxShapeKinds
 {
-    /// <summary>Имена видов для DTO и JS: text, windowtext, barcode, line, rect, image.</summary>
+    /// <summary>Имена видов для DTO и JS: text, windowtext, barcode, line, rect, rectfill, ellipse, image.</summary>
     public static bool TryParse(string? value, out EzpxShapeKind kind)
     {
         switch (value?.Trim().ToLowerInvariant())
@@ -43,6 +49,8 @@ public static class EzpxShapeKinds
             case "barcode": kind = EzpxShapeKind.BarCode; return true;
             case "line": kind = EzpxShapeKind.Line; return true;
             case "rect": kind = EzpxShapeKind.Rectangle; return true;
+            case "rectfill": kind = EzpxShapeKind.RectangleFill; return true;
+            case "ellipse": kind = EzpxShapeKind.Ellipse; return true;
             case "image": kind = EzpxShapeKind.Image; return true;
             default: kind = default; return false;
         }
@@ -80,6 +88,8 @@ public static class EzpxShapeFactory
             EzpxShapeKind.BarCode => BarCode(xDots, yDots, id),
             EzpxShapeKind.Line => Line(xDots, yDots, id),
             EzpxShapeKind.Rectangle => Rectangle(xDots, yDots, id),
+            EzpxShapeKind.RectangleFill => RectangleFill(xDots, yDots, id),
+            EzpxShapeKind.Ellipse => Ellipse(xDots, yDots, id),
             EzpxShapeKind.Image => Image(xDots, yDots, id, imageBase64
                 ?? throw new ArgumentException("Для картинки нужен файл (base64).", nameof(imageBase64)),
                 imageFileName),
@@ -287,6 +297,29 @@ public static class EzpxShapeFactory
             new XElement("HStroke", 1),
             new XElement("VStroke", 1),
             new XElement("Width", 80));
+
+    /// <summary>Закрашенный прямоугольник: Line с lineShape=FillRect 80×40 — печатается
+    /// командой L с заливкой, как «закрашенный прямоугольник» GoLabel.</summary>
+    private static XElement RectangleFill(float x, float y, int id) =>
+        Shape("Line", "L", x, y, id, $"L{id}",
+            new XElement("lineShape", "FillRect"),
+            new XElement("Height", 40),
+            new XElement("Operation", 111),
+            new XElement("Width", 80));
+
+    /// <summary>Эллипс 80×40 — по схеме эталона GoLabel: заливка выключена, контур в точку,
+    /// сплошная линия; рисуется растром Q тем же кодом, что печать (EllipseBitmap).</summary>
+    private static XElement Ellipse(float x, float y, int id)
+    {
+        var shape = Shape("Ellipse", "E", x, y, id, $"E{id}",
+            new XElement("DashStyle", "Solid"),
+            new XElement("Height", 40),
+            new XElement("Stroke", 1),
+            new XElement("Width", 80));
+        // Общий заголовок ставит bFill="true"; SetAttributeValue перезаписывает на эталонное.
+        shape.SetAttributeValue("bFill", false);
+        return shape;
+    }
 
     /// <summary>Image: картинка из файла (BitmapCmd, base64); рамка — натуральный размер
     /// (точки = пиксели, как вставляет GoLabel), поэтому читаем размер файла здесь.

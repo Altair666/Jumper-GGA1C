@@ -72,6 +72,8 @@ public class EzpxShapeFactoryTests
         EzpxShapeKind.BarCode => "BarCode",
         EzpxShapeKind.Line => "Line",
         EzpxShapeKind.Rectangle => "QRectangle",
+        EzpxShapeKind.RectangleFill => "Line",
+        EzpxShapeKind.Ellipse => "Ellipse",
         EzpxShapeKind.Image => "Image",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
@@ -137,6 +139,30 @@ public class EzpxShapeFactoryTests
     }
 
     [Fact]
+    public void Закрашенный_прямоугольник_это_линия_с_заливкой()
+    {
+        var line = Assert.IsType<EzpxLine>(ReadBack(EzpxShapeKind.RectangleFill).Label.Shapes.Single());
+        line.LineShape.ShouldBe(LineShape.FillRect, "команда L печатает заливку всей площади");
+        line.Width.ShouldBe(80f);
+        line.Height.ShouldBe(40f);
+    }
+
+    [Fact]
+    public void Эллипс_читается_и_рисуется_растром()
+    {
+        var template = ReadBack(EzpxShapeKind.Ellipse);
+        var shape = Assert.IsType<EzpxRasterShape>(template.Label.Shapes.Single());
+
+        shape.TypeName.ShouldBe("Ellipse");
+        shape.Width.ShouldBe(80f);
+        shape.Height.ShouldBe(40f);
+        var raster = LabelPreview.RenderShapePng(shape, 203f);
+        raster.ShouldNotBeNull("тот же код, что печать — EllipseBitmap");
+        raster.Value.WidthDots.ShouldBe(80);
+        raster.Value.HeightDots.ShouldBe(40);
+    }
+
+    [Fact]
     public void Картинка_с_BitmapCmd_читается_и_рисуется()
     {
         var template = ReadBack(EzpxShapeKind.Image);
@@ -166,6 +192,8 @@ public class EzpxShapeFactoryTests
     [InlineData(EzpxShapeKind.BarCode)]
     [InlineData(EzpxShapeKind.Line)]
     [InlineData(EzpxShapeKind.Rectangle)]
+    [InlineData(EzpxShapeKind.RectangleFill)]
+    [InlineData(EzpxShapeKind.Ellipse)]
     [InlineData(EzpxShapeKind.Image)]
     public void Добавление_и_правки_через_EzpxEditor(EzpxShapeKind kind)
     {
@@ -219,6 +247,34 @@ public class EzpxShapeFactoryTests
         doc.Root!.Descendants("Id").Single().Value = "41";
         var editor = EzpxEditor.Load(new MemoryStream(BytesOf(doc), writable: false));
         editor.NextShapeId().ShouldBe(42);
+    }
+
+    // ── Свойства текстового блока (верхняя панель П17.4) ─────────────────────
+
+    [Fact]
+    public void Правка_свойств_текста_меняет_атрибуты_и_FontCmd()
+    {
+        var editor = EzpxEditor.Load(new MemoryStream(BytesOf(EmptyDocument()), writable: false));
+        int index = editor.AddShape(EzpxShapeFactory.Create(EzpxShapeKind.Text, 10f, 10f, editor.NextShapeId()));
+
+        editor.Apply([new EzpxShapeEdit(index,
+            TextAlign: "Center", Bold: true, FontFamily: "Impact", FontHeightPoints: 24f)]);
+        using var saved = new MemoryStream();
+        editor.Save(saved);
+
+        var text = Assert.IsType<EzpxText>(
+            EzpxReader.Load(new MemoryStream(saved.ToArray(), writable: false)).Label.Shapes.Single());
+        text.TextAlign.ShouldBe(TextAlignment.Center);
+        text.FontFamily.ShouldBe("Impact");
+        text.FontHeight.ShouldBe(24f);
+        text.Bold.ShouldBeTrue("стиль живёт в FontCmd и модельном поле одинаково");
+        text.Italic.ShouldBeFalse();
+        // FontCmd: семейство, прежний размер из FontCmd, буквы стиля — как читает GoLabel.
+        var doc = XDocument.Load(new MemoryStream(saved.ToArray(), writable: false));
+        var cmd = (string?)doc.Descendants().First(e =>
+            (string?)e.Attribute(XName.Get("type", "http://www.w3.org/2001/XMLSchema-instance")) == "Text")
+            .Attribute("FontCmd");
+        cmd.ShouldBe("Impact,18,B");
     }
 
     // ── Пустой шаблон с нуля ──────────────────────────────────────────────────

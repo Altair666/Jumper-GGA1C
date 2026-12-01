@@ -340,6 +340,26 @@ public class TemplateEditorShapeChangeDto
     /// null — не менять. Только для «Текста» — у него размеров нет, масштаб меняет шрифт.</summary>
     public float? FontScale { get; set; }
 
+    /// <summary>Выравнивание строк блока: Left/Center/Right (П17.4, верхняя панель);
+    /// null — не менять. Только для «Текста».</summary>
+    public string? TextAlign { get; set; }
+
+    /// <summary>Полужирный (флаг стиля FontCmd); null — не менять. Только для «Текста».</summary>
+    public bool? Bold { get; set; }
+
+    /// <summary>Курсив; null — не менять. Только для «Текста».</summary>
+    public bool? Italic { get; set; }
+
+    /// <summary>Подчёркнутый; null — не менять. Только для «Текста».</summary>
+    public bool? Underline { get; set; }
+
+    /// <summary>Семейство шрифта (FontCmd, тексты Windows); null — не менять. Только для «Текста».</summary>
+    public string? FontFamily { get; set; }
+
+    /// <summary>Высота шрифта в пунктах (FontHeight, тексты Windows); null — не менять.
+    /// Только для «Текста».</summary>
+    public float? FontHeightPoints { get; set; }
+
     /// <summary>Удалить объект. Индексы остальных сдвигаются — правки одного запроса
     /// применяются по порядку, поэтому удаление ставят последним.</summary>
     public bool Remove { get; set; }

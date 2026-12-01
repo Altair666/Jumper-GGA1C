@@ -254,6 +254,23 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
 
         await Should.ThrowAsync<UserFriendlyException>(() => _editor.AddShapeAsync(
             new TemplateEditorAddShapeDto { TemplateId = template.Id, Kind = "nonsense", ExpectedFileHash = withImage.FileHash }));
+
+        // Свойства текста из верхней панели (П17.4): выравнивание и стиль доступны и для
+        // встроенного шрифта (шрифт/кегль — только у текстов Windows, серые здесь).
+        // Вставки шли в начало: image — №0, text — №1.
+        await _editor.SaveAsync(new TemplateEditorChangesDto
+        {
+            TemplateId = template.Id,
+            ExpectedFileHash = withImage.FileHash,
+            Changes =
+            [
+                new TemplateEditorShapeChangeDto { Index = 1, TextAlign = "Center", Bold = true },
+            ],
+        });
+        var reopened = await _editor.OpenAsync(template.Id);
+        var styled = reopened.Shapes.Single(s => s.TypeName == "Text");
+        styled.TextAlign.ShouldBe("Center");
+        styled.Bold.ShouldBeTrue();
     }
 
     private static string TinyPng()

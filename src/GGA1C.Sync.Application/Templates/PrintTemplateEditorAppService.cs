@@ -521,7 +521,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         var ordered = changes.OrderByDescending(c => c.Remove).ThenBy(c => c.Index).ToList();
 
         return ordered.Select(c => new EzpxShapeEdit(
-            c.Index, c.X, c.Y, c.Width, c.Height, c.Data, c.Remove, c.FontScale)).ToArray();
+            c.Index, c.X, c.Y, c.Width, c.Height, c.Data, c.Remove, c.FontScale,
+            c.TextAlign, c.Bold, c.Italic, c.Underline, c.FontFamily, c.FontHeightPoints)).ToArray();
     }
 
     private static (float? Width, float? Height) SizeOf(EzpxShape s) => s switch

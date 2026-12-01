@@ -49,7 +49,13 @@ public sealed record EzpxShapeEdit(
     float? Height = null,
     string? Data = null,
     bool Remove = false,
-    float? FontScale = null);
+    float? FontScale = null,
+    string? TextAlign = null,
+    bool? Bold = null,
+    bool? Italic = null,
+    bool? Underline = null,
+    string? FontFamily = null,
+    float? FontHeightPoints = null);
 
 public sealed partial class EzpxEditor
 {
@@ -115,6 +121,16 @@ public sealed partial class EzpxEditor
             {
                 graphic.Data = data;
                 SetChild(e, "Data", data);
+            }
+
+            // П17.4 (верхняя панель редактора): свойства текстового блока — выравнивание,
+            // стиль, семейство и кегль. Стиль и семейство живут в FontCmd («семейство,размер,
+            // стиль») — переписываем его целиком, кегль и выравнивание — отдельные атрибуты.
+            if (shape is EzpxText textStyle
+                && (edit.TextAlign is not null || edit.Bold is not null || edit.Italic is not null
+                    || edit.Underline is not null || edit.FontFamily is not null || edit.FontHeightPoints is not null))
+            {
+                ApplyTextProperties(textStyle, e, edit);
             }
 
             bool hasRect = shape is EzpxGraphic && e.Element("BoundRect") != null;
@@ -224,6 +240,73 @@ public sealed partial class EzpxEditor
         }
     }
 
+    /// <summary>
+    /// Свойства текстового блока (П17.4, верхняя панель): TextAlign — атрибут; стиль и
+    /// семейство — части FontCmd («семейство,размер,стиль» с буквами B/I/U/S); кегль —
+    /// атрибут FontHeight (и размер в FontCmd, по нему GoLabel меряет строки). Модель
+    /// правится теми же полями, что читает EzpxReader — GoLabel видит то же.
+    /// </summary>
+    private static void ApplyTextProperties(EzpxText text, XElement e, EzpxShapeEdit edit)
+    {
+        bool fontCmdDirty = false;
+        if (edit.TextAlign is { } align && align is "Left" or "Center" or "Right" or "Distributed")
+        {
+            text.TextAlign = System.Enum.Parse<TextAlignment>(align);
+            SetAttr(e, "TextAlign", align);
+        }
+        if (edit.FontHeightPoints is { } height && height is > 0.5f and <= 500f)
+        {
+            text.FontHeight = height;
+            SetAttr(e, "FontHeight", height);
+            fontCmdDirty = true;
+        }
+        if (edit.Bold is { } bold)
+        {
+            text.Bold = bold;
+            fontCmdDirty = true;
+        }
+        if (edit.Italic is { } italic)
+        {
+            text.Italic = italic;
+            fontCmdDirty = true;
+        }
+        if (edit.Underline is { } underline)
+        {
+            text.Underline = underline;
+            fontCmdDirty = true;
+        }
+        if (edit.FontFamily is { } family && family.Trim().Length > 0)
+        {
+            text.FontFamily = family.Trim();
+            fontCmdDirty = true;
+        }
+
+        if (!fontCmdDirty)
+        {
+            return;
+        }
+
+        // Размер в FontCmd: прежний (второй элемент), нет — текущий кегль. У GoLabel строка
+        // замера и командапечати согласованы по этой строке.
+        string sizeText = "18";
+        if ((string?)e.Attribute("FontCmd") is { } existing)
+        {
+            string[] parts = existing.Split(',');
+            if (parts.Length > 1 && float.TryParse(parts[1].Trim(), System.Globalization.CultureInfo.InvariantCulture, out var parsed) && parsed > 0)
+            {
+                sizeText = parts[1].Trim();
+            }
+        }
+        else if (text.FontType == FontSource.TrueType_Font)
+        {
+            sizeText = EzpxXml.Num(text.FontHeight);
+        }
+
+        string style = (text.Bold ? "B" : "") + (text.Italic ? "I" : "") + (text.Underline ? "U" : "") + (text.Strikeout ? "S" : "");
+        string fontCmd = $"{text.FontFamily},{sizeText}" + (style.Length > 0 ? "," + style : "");
+        SetAttr(e, "FontCmd", fontCmd);
+    }
+
     private static void SetRectField(XElement e, string field, RectF rect)
     {
         if (e.Element("BoundRect") is not { } b)
@@ -255,6 +338,12 @@ public sealed partial class EzpxEditor
     private static void SetAttr(XElement e, string name, float value)
     {
         e.SetAttributeValue(name, value.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Строковый атрибут (TextAlign, FontCmd).</summary>
+    private static void SetAttr(XElement e, string name, string value)
+    {
+        e.SetAttributeValue(name, value);
     }
 
     private static void SetChild(XElement parent, string name, float value)
