@@ -366,36 +366,50 @@ else
             <MudText Typo="Typo.caption" Class="sync-record-readout">@RecordReadout</MudText>
             <MudDivider Vertical="true" Class="mx-1 sync-ctrlbar-divider" />
             @* Выравнивание относительно страницы — каждый выделенный объект. *@
-            <MudIconButton Icon="@Icons.Material.Filled.AlignHorizontalLeft" Size="Size.Small" Title="По левому краю страницы"
-                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("left"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.AlignHorizontalCenter" Size="Size.Small" Title="По горизонтальному центру страницы"
-                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("hcenter"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.AlignHorizontalRight" Size="Size.Small" Title="По правому краю страницы"
-                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("right"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.AlignVerticalTop" Size="Size.Small" Title="По верхнему краю страницы"
-                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("top"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.AlignVerticalCenter" Size="Size.Small" Title="По середине страницы"
-                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("vcenter"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.AlignVerticalBottom" Size="Size.Small" Title="По нижнему краю страницы"
-                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("bottom"))" />
+            <MudIconButton Size="Size.Small" Title="По левому краю страницы">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="5" y="9.5" width="6" height="5" fill="currentColor"/></svg>
+                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="По горизонтальному центру страницы">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="9.5" width="6" height="5" fill="currentColor"/></svg>
+                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="По правому краю страницы">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="13" y="9.5" width="6" height="5" fill="currentColor"/></svg>
+                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="По верхнему краю страницы">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="5" width="6" height="5" fill="currentColor"/></svg>
+                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="По середине страницы">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="9.5" width="6" height="5" fill="currentColor"/></svg>
+                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="По нижнему краю страницы">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="14" width="6" height="5" fill="currentColor"/></svg>
+                       </MudIconButton>
             <MudDivider Vertical="true" Class="mx-1 sync-ctrlbar-divider" />
             @* Выравнивание между выделенными (второй объект — Ctrl+клик) и распределение (3+). *@
-            <MudIconButton Icon="@Icons.Material.Filled.AlignHorizontalLeft" Size="Size.Small" Title="Выделенные: по левому краю (Ctrl+клик — добавить второй)"
-                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("left"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.AlignHorizontalCenter" Size="Size.Small" Title="Выделенные: по горизонтальному центру"
-                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("hcenter"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.AlignHorizontalRight" Size="Size.Small" Title="Выделенные: по правому краю"
-                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("right"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.AlignVerticalTop" Size="Size.Small" Title="Выделенные: по верхнему краю"
-                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("top"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.AlignVerticalCenter" Size="Size.Small" Title="Выделенные: по вертикальному центру"
-                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("vcenter"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.AlignVerticalBottom" Size="Size.Small" Title="Выделенные: по нижнему краю"
-                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("bottom"))" />
-            <MudIconButton Icon="@Icons.Material.Filled.HorizontalDistribute" Size="Size.Small" Title="Распределить по горизонтали (три объекта и больше)"
-                           Disabled="@(!MultiSelected)" OnClick="DistributeHorizontally" />
-            <MudIconButton Icon="@Icons.Material.Filled.VerticalDistribute" Size="Size.Small" Title="Распределить по вертикали (три объекта и больше)"
-                           Disabled="@(!MultiSelected)" OnClick="DistributeVertically" />
+            <MudIconButton Size="Size.Small" Title="Выделенные: по левому краю (Ctrl+клик — добавить второй)">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="7" height="4" fill="currentColor"/><rect x="4" y="13" width="10" height="4" fill="currentColor"/></svg>
+                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Выделенные: по горизонтальному центру">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="7" width="6" height="4" fill="currentColor"/><rect x="7" y="13" width="10" height="4" fill="currentColor"/></svg>
+                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Выделенные: по правому краю">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="13" y="7" width="7" height="4" fill="currentColor"/><rect x="10" y="13" width="10" height="4" fill="currentColor"/></svg>
+                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Выделенные: по верхнему краю">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="7" fill="currentColor"/><rect x="14" y="4" width="4" height="10" fill="currentColor"/></svg>
+                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Выделенные: по вертикальному центру">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="9" width="4" height="6" fill="currentColor"/><rect x="14" y="8" width="4" height="8" fill="currentColor"/></svg>
+                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Выделенные: по нижнему краю">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="13" width="4" height="7" fill="currentColor"/><rect x="14" y="10" width="4" height="10" fill="currentColor"/></svg>
+                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Распределить по горизонтали (три объекта и больше)">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="9" width="4" height="6" fill="currentColor"/><rect x="10" y="9" width="4" height="6" fill="currentColor"/><rect x="18" y="9" width="4" height="6" fill="currentColor"/></svg>
+                       </MudIconButton>
+            <MudIconButton Size="Size.Small" Title="Распределить по вертикали (три объекта и больше)">
+                           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="4" fill="currentColor"/><rect x="9" y="10" width="6" height="4" fill="currentColor"/><rect x="9" y="18" width="6" height="4" fill="currentColor"/></svg>
+                       </MudIconButton>
         </MudStack>
     </MudPaper>
 

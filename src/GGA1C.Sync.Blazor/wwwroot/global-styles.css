@@ -531,7 +531,11 @@
 .sync-native-preview { min-width: 0; padding: 10px 16px 6px 28px; border-left: 1px solid #77858e; background: #fafafa; }
 .sync-native-preview label { margin: 0 0 7px; }
 .sync-native-preview select, .sync-native-preview input { display: block; margin-top: 2px; }
-.sync-preview-save { display: block; width: 28px; height: 28px; margin: -36px 0 8px auto; border: 1px solid #777; background: #fff; font-size: 17px; cursor: pointer; }
+.sync-preview-delete { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid #777; background: #fff; cursor: pointer; }
+.sync-preview-save { display: grid; place-items: center; width: 28px; height: 28px; margin: -36px 0 8px auto; border: 1px solid #777; background: #fff; cursor: pointer; }
+.sync-preview-save:not(:disabled) { color: #2e7d32; }
+.sync-preview-delete:not(:disabled) { color: #c62828; }
+.sync-preview-save:disabled, .sync-preview-delete:disabled { color: #b9bfc4; cursor: not-allowed; }
 .sync-preview-caption { margin: 12px 0 6px; font-size: 12px; }
 .sync-native-label-preview { width: 252px; height: 176px; max-width: 100%; margin: 0 auto 12px; display: grid; place-items: center; background: #fff; }
 .sync-native-label-preview::after { content: ""; display: block; width: 128px; height: 106px; border: 1px solid #111; outline: 2px solid #a11; background: #fff; }

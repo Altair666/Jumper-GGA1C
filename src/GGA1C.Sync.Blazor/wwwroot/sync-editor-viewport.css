@@ -25,9 +25,8 @@
     border-radius: 4px;
     background: var(--mud-palette-surface);
     align-self: stretch;
-    max-height: 100%;
-    overflow-y: auto;
-    overflow-x: hidden;
+    align-items: stretch;
+    overflow: visible;
 }
 .sync-addbar-sep {
     width: 70%;
@@ -37,15 +36,33 @@
 }
 .sync-add-hint { margin: -4px 0 4px; }
 .sync-addbar .mud-icon-button { flex: 0 0 auto; }
-/* П17.4 (1.12): все кнопки управления — квадратные с небольшим скруглением и яркими
-   рамками (круглые MudBlazor-кнопки плохо видны на панели). */
-.sync-addbar .mud-icon-button,
+/* П17.4 (1.12, правки): в левой панели ячейки ВСЕ одной ширины 46×28 — блок без
+   «выборки» того же размера, что блок со стрелкой; иконки идут в колонку по левому
+   краю (у блока без стрелки иконка смещена налево). Рамки нет, пока мышь не наведена
+   и кнопка не активна. Кнопки верхней панели — с постоянной яркой рамкой. */
+.sync-addbar .mud-icon-button {
+    width: 46px;
+    height: 28px;
+    justify-content: flex-start;
+    padding-left: 7px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: transparent;
+}
+.sync-addbar .mud-icon-button:hover:not(:disabled) {
+    border-color: var(--mud-palette-text-secondary, #616161);
+}
+.sync-addbar .mud-icon-button:disabled { opacity: .45; }
+.sync-addbar .mud-icon-button.mud-primary-text {
+    color: var(--mud-palette-primary);
+    border-color: var(--mud-palette-primary);
+    background: rgba(25, 118, 210, 0.10);
+}
 .sync-ctrlbar .mud-icon-button {
     border-radius: 3px;
     border: 1px solid var(--mud-palette-text-secondary, #616161);
     background: var(--mud-palette-surface);
 }
-.sync-addbar .mud-icon-button:disabled,
 .sync-ctrlbar .mud-icon-button:disabled {
     border-color: var(--mud-palette-lines-default, #c9ced3);
     opacity: .5;
@@ -56,19 +73,31 @@
     border-color: var(--mud-palette-primary);
 }
 /* Кнопка «выборка» рядом с основной: тонкий блок со стрелкой вниз. */
-.sync-split { position: relative; display: inline-flex; align-items: stretch; gap: 1px; }
-.sync-split .mud-icon-button { border-radius: 3px 0 0 3px; }
+.sync-split { position: relative; display: flex; width: 46px; height: 28px; }
+.sync-split > .mud-icon-button {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    padding-left: 7px;
+    justify-content: flex-start;
+    border-radius: 3px 0 0 3px;
+}
 .sync-split-arrow {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    padding: 0 1px;
-    border: 1px solid var(--mud-palette-text-secondary, #616161);
+    flex: 0 0 17px;
+    width: 17px;
+    padding: 0;
+    border: 1px solid transparent;
     border-radius: 0 3px 3px 0;
-    background: var(--mud-palette-surface);
+    background: transparent;
     color: var(--mud-palette-text-primary);
     cursor: pointer;
+}
+.sync-split:hover > .mud-icon-button:not(:disabled),
+.sync-split:hover .sync-split-arrow {
+    border-color: var(--mud-palette-text-secondary, #616161);
 }
 .sync-split-arrow:hover { background: var(--mud-palette-action-default-hover); }
 /* Выпадающий список подтипов — правее кнопки. */
@@ -76,7 +105,7 @@
     position: absolute;
     left: calc(100% + 4px);
     top: 0;
-    z-index: 40;
+    z-index: 60;
     min-width: 230px;
     padding: 3px;
     background: var(--mud-palette-surface);
@@ -103,9 +132,12 @@
 /* П17.4 (1.12): блок управления над редактором — «Лист» и «Текст». */
 .sync-ctrlbar { row-gap: 6px; }
 .sync-ctrlbar-divider { align-self: center; }
-.sync-toolbar-buffer { min-width: 150px; }
-.sync-toolbar-font { min-width: 130px; }
-.sync-toolbar-height { min-width: 100px; }
+/* Поля верхней панели — одной высоты с кнопками (28px), без своих отступов. */
+.sync-ctrlbar .mud-input-control { height: 28px; margin: 0; }
+.sync-ctrlbar .mud-select { height: 28px; }
+.sync-toolbar-buffer { width: 210px; }
+.sync-toolbar-font { width: 190px; }
+.sync-toolbar-height { width: 110px; }
 .sync-record-readout {
     font-family: monospace;
     white-space: nowrap;
