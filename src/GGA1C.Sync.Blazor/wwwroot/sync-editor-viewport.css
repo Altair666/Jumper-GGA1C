@@ -66,14 +66,32 @@
     border-color: var(--mud-palette-primary);
     background: rgba(25, 118, 210, 0.10);
 }
+/* Кнопки управления верхней панели — КВАДРАТНЫЕ 28×28 (один размер, по высоте
+   равны полям шрифта/высоты/буфера), рамка видна всегда. Специфичность и
+   !important — против встроенных padding:12px / border-radius:50% MudBlazor,
+   которые перебивали форму кнопок. */
+.sync-ctrlbar .mud-button-root.mud-icon-button,
 .sync-ctrlbar .mud-icon-button {
-    border-radius: 3px;
-    border: 1px solid var(--mud-palette-text-secondary, #616161);
-    background: var(--mud-palette-surface);
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px;
+    padding: 0 !important;
+    border-radius: 3px !important;
+    border: 1px solid var(--mud-palette-text-secondary, #616161) !important;
+    background: var(--mud-palette-surface) !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
 }
+.sync-ctrlbar .mud-button-root.mud-icon-button:disabled,
 .sync-ctrlbar .mud-icon-button:disabled {
-    border-color: var(--mud-palette-lines-default, #c9ced3);
+    border-color: var(--mud-palette-lines-default, #c9ced3) !important;
     opacity: .5;
+}
+/* Круговой ripple-подсвет внутри квадратной кнопки — квадрат. */
+.sync-ctrlbar .mud-icon-button .mud-ripple {
+    border-radius: 3px !important;
 }
 .sync-toggle-on.mud-icon-button {
     background: rgba(25, 118, 210, 0.16);
