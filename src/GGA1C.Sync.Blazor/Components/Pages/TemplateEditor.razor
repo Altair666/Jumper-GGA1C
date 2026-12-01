@@ -1266,7 +1266,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=p174");
+            "import", "./js/sync-editor-viewport-left-band.js?v=zero-scroll");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
@@ -1832,6 +1832,7 @@ else
             ShiftTextEditsAfterInsert();
             SelectedIndex = 0;
             SelectedIndexes = [0];
+            await Notify.Success("Объект добавлен.");
         }
         catch (Exception ex)
         {
@@ -1840,9 +1841,6 @@ else
         finally
         {
             Busy = false;
-            // П17.4 (1.12): колбэк из JS сам рендер не запускает — без этого объект
-            // появлялся только после следующего клика.
-            await InvokeAsync(StateHasChanged);
         }
     }
 
