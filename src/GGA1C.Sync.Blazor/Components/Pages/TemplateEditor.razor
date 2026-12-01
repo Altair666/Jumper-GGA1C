@@ -449,7 +449,7 @@ else
                 {
                     <div class="sync-addmenu" @onclick:stopPropagation="true">
                         <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
-                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14" y="3" width="7" height="7" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="14" width="7" height="7" fill="none" stroke="currentColor" stroke-width="2"/><rect x="15" y="15" width="3" height="3" fill="currentColor"/><rect x="19" y="19" width="2" height="2" fill="currentColor"/></svg>
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14" y="4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="14" width="6" height="6" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14" y="14" width="6" height="6" fill="none" stroke="currentColor" stroke-width="2"/><rect x="6.5" y="6.5" width="3" height="3" fill="currentColor"/><rect x="16.5" y="6.5" width="3" height="3" fill="currentColor"/><rect x="6.5" y="16.5" width="3" height="3" fill="currentColor"/><rect x="16.5" y="16.5" width="3" height="3" fill="currentColor"/></svg>
                             <span>QR-код — печать не перенесена (П2/П5)</span>
                         </button>
                         <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
@@ -1832,7 +1832,6 @@ else
             ShiftTextEditsAfterInsert();
             SelectedIndex = 0;
             SelectedIndexes = [0];
-            await Notify.Success("Объект добавлен.");
         }
         catch (Exception ex)
         {
@@ -1841,6 +1840,9 @@ else
         finally
         {
             Busy = false;
+            // П17.4: колбэк приходит из JS — Blazor сам рендер не запускает; без явной
+            // перерисовки объект появлялся только после следующего клика.
+            await InvokeAsync(StateHasChanged);
         }
     }
 
