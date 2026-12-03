@@ -105,6 +105,11 @@
     margin: 0;
     padding: 0;
 }
+/* Inline SVG в ChildContent MudIconButton обёрнут в MudTypography.
+   Блок вместо строчного SVG убирает зазор под базовой линией. */
+.sync-ctrlbar .mud-icon-button > .mud-typography > svg {
+    display: block;
+}
 .sync-toggle-on.mud-icon-button {
     background: rgba(25, 118, 210, 0.16);
     color: var(--mud-palette-primary);
