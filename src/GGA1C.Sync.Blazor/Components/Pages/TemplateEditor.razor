@@ -1273,7 +1273,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=shape-gestures");
+            "import", "./js/sync-editor-viewport-left-band.js?v=fixed-contours");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
@@ -2075,6 +2075,13 @@ else
             string hit = $"<rect x=\"{Fmt((float)frameX)}\" y=\"{Fmt((float)frameY)}\" width=\"{Fmt((float)w)}\" " +
                          $"height=\"{Fmt((float)h)}\" class=\"sync-shape-hit\" />";
 
+            if (shape.EllipsePaint is { } ellipse)
+            {
+                AppendEllipseContour(svg, shape.Index, ellipse, frameX, frameY, w, h, dpm, opacity);
+                svg.Append(hit).Append("</g>");
+                continue;
+            }
+
             if (shape.IsRaster && shape.RasterPngBase64 != null)
             {
                 svg.Append($"<image href=\"data:image/png;base64,{shape.RasterPngBase64}\" x=\"{Fmt((float)frameX)}\" " +
@@ -2133,9 +2140,14 @@ else
                     break;
 
                 case "QRectangle":
-                    svg.Append($"<rect x=\"{Fmt((float)x)}\" y=\"{Fmt((float)y)}\" width=\"{Fmt((float)w)}\" " +
-                               $"height=\"{Fmt((float)h)}\" fill=\"none\" stroke=\"black\" " +
-                               $"stroke-width=\"{Fmt(StrokeMm(shape))}\" opacity=\"{opacity:0.##}\"/>");
+                    var horizontal = Math.Max(0d, shape.RectangleHStrokeDots) / dpm;
+                    var vertical = Math.Max(0d, shape.RectangleVStrokeDots) / dpm;
+                    var border = RectangleBand(x, y, w, horizontal)
+                        + RectangleBand(x, y + h - horizontal, w, horizontal)
+                        + RectangleBand(x, y, vertical, h)
+                        + RectangleBand(x + w - vertical, y, vertical, h);
+                    svg.Append($"<path data-contour=\"rectangle\" data-horizontal=\"{GeometryNumber(horizontal)}\" " +
+                               $"data-vertical=\"{GeometryNumber(vertical)}\" d=\"{border}\" fill=\"black\" opacity=\"{opacity:0.##}\"/>");
                     break;
 
                 case "Line":
@@ -2175,8 +2187,42 @@ else
         return svg.ToString();
     }
 
-    private float StrokeMm(TemplateEditorShapeDto shape) =>
-        shape.Height == null ? 0.13f : Math.Clamp(shape.Height.Value, 1, 8) / Model!.DotsPerMm;
+    private static string RectangleBand(double x, double y, double w, double h) => w > 0 && h > 0
+        ? $"M{GeometryNumber(x)} {GeometryNumber(y)}h{GeometryNumber(w)}v{GeometryNumber(h)}h{GeometryNumber(-w)}z "
+        : "";
+
+    private static void AppendEllipseContour(StringBuilder svg, int index, TemplateEditorEllipsePaintDto paint,
+        double x, double y, double w, double h, double dpm, double opacity)
+    {
+        var inset = Math.Max(0d, paint.StrokeDots) / dpm;
+        // Нулевое перо GDI — один пиксель растра, то есть одна физическая точка принтера.
+        var pen = paint.DrawStroke ? (paint.StrokeDots == 0 ? 1 / dpm : inset) : 0;
+        var rx = Math.Max(0, (w - inset) / 2);
+        var ry = Math.Max(0, (h - inset) / 2);
+        var cx = x + w / 2;
+        var cy = y + h / 2;
+        var arc = $"A{GeometryNumber(rx)} {GeometryNumber(ry)} 0 1 1";
+        // Вырожденная ось — отрезок (или точка) с круглым торцом вместо уменьшения пера.
+        var path = rx > 0 && ry > 0
+            ? $"M{GeometryNumber(cx + rx)} {GeometryNumber(cy)}{arc} {GeometryNumber(cx - rx)} {GeometryNumber(cy)}{arc} {GeometryNumber(cx + rx)} {GeometryNumber(cy)}Z"
+            : $"M{GeometryNumber(cx - rx)} {GeometryNumber(cy - ry)}L{GeometryNumber(cx + rx)} {GeometryNumber(cy + ry)}";
+        var fill = "none";
+        if (paint.HatchPngBase64 is { } hatch)
+        {
+            var id = $"sync-ellipse-hatch-{index}";
+            var tile = GeometryNumber(8 / dpm);
+            svg.Append($"<defs><pattern id=\"{id}\" data-contour-hatch=\"true\" patternUnits=\"userSpaceOnUse\" " +
+                       $"x=\"{GeometryNumber(x)}\" y=\"{GeometryNumber(y)}\" width=\"{tile}\" height=\"{tile}\">" +
+                       $"<image href=\"data:image/png;base64,{hatch}\" width=\"{tile}\" height=\"{tile}\"/></pattern></defs>");
+            fill = $"url(#{id})";
+        }
+        var dash = paint.DashPattern.Length == 0 ? ""
+            : $" stroke-dasharray=\"{string.Join(" ", paint.DashPattern.Select(length => GeometryNumber(length * pen)))}\"";
+        var cap = rx > 0 && ry > 0 ? "butt" : "round";
+        svg.Append($"<path data-contour=\"ellipse\" data-inset=\"{GeometryNumber(inset)}\" d=\"{path}\" fill=\"{fill}\" " +
+                   $"stroke=\"{(pen > 0 ? "black" : "none")}\" stroke-width=\"{GeometryNumber(pen)}\" " +
+                   $"stroke-linecap=\"{cap}\"{dash} opacity=\"{opacity:0.##}\"/>");
+    }
 
     // ── Действия ──────────────────────────────────────────────────────────────
 

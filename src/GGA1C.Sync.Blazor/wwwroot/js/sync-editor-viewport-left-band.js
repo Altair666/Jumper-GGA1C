@@ -2,6 +2,8 @@ import './page-setup.js';
 import { rulerTicks } from './sync-editor-ruler.js';
 import { frameGeometry, HANDLE_PX, pickResizeHandle, placementFrame, resizeCursor, resizeFrame, resizeHandles, scaleAt } from './sync-editor-geometry.js';
 
+import { ellipseContour, rectangleContour, resizedContourBox } from './sync-editor-contour.js';
+
 const editors = new WeakMap();
 const ns = 'http://www.w3.org/2000/svg';
 const labels = new Intl.NumberFormat('ru-RU', { useGrouping: false, maximumFractionDigits: 8 });
@@ -183,6 +185,40 @@ export function initEditor(root, dotnetRef) {
         updateCursor(hovered);
     }
 
+    function beginContourGeometry(group) {
+        const path = group.querySelector('path[data-contour]');
+        if (!path) return null;
+        const hit = group.querySelector('.sync-shape-hit');
+        const hatch = group.querySelector('[data-contour-hatch]');
+        const nodes = [[path, ['d', 'stroke-linecap']], [hit, ['x', 'y', 'width', 'height']]];
+        if (hatch) nodes.push([hatch, ['x', 'y']]);
+        const original = nodes.map(([node, attrs]) => [node, attrs.map(name => [name, node.getAttribute(name)])]);
+        return {
+            update(box) {
+                for (const [name, value] of Object.entries({ x: box.x, y: box.y, width: box.w, height: box.h })) {
+                    hit.setAttribute(name, value);
+                }
+                if (path.dataset.contour === 'ellipse') {
+                    const { d, cap } = ellipseContour(box, Number(path.dataset.inset));
+                    path.setAttribute('d', d);
+                    path.setAttribute('stroke-linecap', cap);
+                    if (hatch) {
+                        hatch.setAttribute('x', box.x);
+                        hatch.setAttribute('y', box.y);
+                    }
+                } else {
+                    path.setAttribute('d', rectangleContour(box, Number(path.dataset.horizontal), Number(path.dataset.vertical)));
+                }
+            },
+            restore() {
+                for (const [node, attrs] of original) for (const [name, value] of attrs) {
+                    if (value === null) node.removeAttribute(name);
+                    else node.setAttribute(name, value);
+                }
+            },
+        };
+    }
+
     function beginResize(group, frame, handle, point, id) {
         const artworkMatrix = artwork.getScreenCTM();
         if (!invertible(artworkMatrix)) return null;
@@ -203,7 +239,7 @@ export function initEditor(root, dotnetRef) {
         });
         const origin = transformPoint(toArtwork.inverse(), { x: Number(group.dataset.x), y: Number(group.dataset.y) });
         return { id, point, group, resize: handle, frame0, toArtwork, screenToLocal, anchors, minimum, step,
-            start: transformPoint(screenToLocal, point), origin,
+            contour: beginContourGeometry(group), start: transformPoint(screenToLocal, point), origin,
             cursor: resizeCursor(frame.geometry, handle), kind: frame.kind, moved: false };
     }
 
@@ -214,10 +250,14 @@ export function initEditor(root, dotnetRef) {
         const result = resizeFrame(frame0, gesture.resize, delta, kind, { shift, alt, minimum, step });
         result.anchor = transformPoint(screenToLocal, anchors[alt ? 1 : 0]);
         const { anchor, kx, ky } = result;
-        // SVGMatrix.scale() is uniform in Chromium. Build the two-axis affine explicitly.
-        const localScale = new DOMMatrix([kx, 0, 0, ky, anchor.x * (1 - kx), anchor.y * (1 - ky)]);
-        const matrix = new DOMMatrix([toArtwork.a, toArtwork.b, toArtwork.c, toArtwork.d, toArtwork.e, toArtwork.f]);
-        group.setAttribute('transform', matrixString(matrix.multiply(localScale).multiply(matrix.inverse())));
+        if (gesture.contour) {
+            gesture.contour.update(resizedContourBox(frame0, result));
+        } else {
+            // SVGMatrix.scale() is uniform in Chromium. Build the two-axis affine explicitly.
+            const localScale = new DOMMatrix([kx, 0, 0, ky, anchor.x * (1 - kx), anchor.y * (1 - ky)]);
+            const matrix = new DOMMatrix([toArtwork.a, toArtwork.b, toArtwork.c, toArtwork.d, toArtwork.e, toArtwork.f]);
+            group.setAttribute('transform', matrixString(matrix.multiply(localScale).multiply(matrix.inverse())));
+        }
         const { x, y } = transformPoint(toArtwork, scaleAt(gesture.origin, result));
         gesture.result = { x, y, kx, ky };
     }
@@ -435,7 +475,10 @@ export function initEditor(root, dotnetRef) {
         const current = gesture;
         if (!current) return;
         gesture = null;
-        if (current.group && !keepPreview) restoreGroup(current.group);
+        if (current.group && !keepPreview) {
+            current.contour?.restore();
+            restoreGroup(current.group);
+        }
         if (current.place && !keepPreview) placementOverlay.replaceChildren();
         schedule();
         viewport.classList.remove('is-panning');
@@ -550,13 +593,13 @@ export function initEditor(root, dotnetRef) {
             return;
         }
         if (gesture.resize) {
-            const { group, result } = gesture;
+            const { group, result, contour } = gesture;
             const index = Number(group.dataset.shapeIndex);
             clearGesture(!!result);
             if (!result) { void invoke('ShapeClicked', index, false); return; }
             committing = true;
             void invoke('ShapeResized', index, result.x, result.y, result.kx, result.ky)
-                .finally(() => { restoreGroup(group); committing = false; schedule(); });
+                .finally(() => { contour?.restore(); restoreGroup(group); committing = false; schedule(); });
             return;
         }
         const { group, start, moved } = gesture;

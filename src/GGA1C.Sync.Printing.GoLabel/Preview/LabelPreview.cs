@@ -12,6 +12,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.Versioning;
+using System.Xml;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
 using GGA1C.Sync.Printing.GoLabel.Raster;
 
@@ -21,6 +22,37 @@ namespace GGA1C.Sync.Printing.GoLabel.Preview;
 public static class LabelPreview
 {
     private static readonly Color Paper = Color.White;
+
+    /// <summary>Векторный контур канвы и нативная плитка заливки (8×8 точек GDI+).
+    /// Путь печати по-прежнему рисует полный растр через EllipseBitmap.</summary>
+    public static (float StrokeDots, bool DrawStroke, float[] Dashes, byte[]? HatchPng) ReadEllipsePaint(EzpxRasterShape shape)
+    {
+        var e = shape.Element!;
+        float stroke = XmlConvert.ToSingle(e.Element("Stroke")?.Value ?? "0");
+        bool outline = (string?)e.Attribute("bStroke") is not { } s || XmlConvert.ToBoolean(s);
+        var dash = Enum.Parse<DashStyle>(e.Element("DashStyle")?.Value ?? "Solid");
+        float[] dashes = dash switch
+        {
+            DashStyle.Dash => [3, 1],
+            DashStyle.Dot => [1, 1],
+            DashStyle.DashDot => [3, 1, 1, 1],
+            DashStyle.DashDotDot => [3, 1, 1, 1, 1, 1],
+            _ => [],
+        };
+        if ((string?)e.Attribute("bFill") is { } f && !XmlConvert.ToBoolean(f))
+            return (stroke, outline, dashes, null);
+
+        var style = Enum.Parse<HatchStyle>((string?)e.Attribute("Style") ?? "Cross");
+        uint background = e.Element("iBackground_color") is { } bg ? XmlConvert.ToUInt32(bg.Value) : uint.MaxValue;
+        using var tile = new Bitmap(8, 8, PixelFormat.Format24bppRgb);
+        using (var graphics = Graphics.FromImage(tile))
+        using (var brush = new HatchBrush(style, Color.Black, background != 0 ? Color.White : Color.Black))
+            graphics.FillRectangle(brush, 0, 0, 8, 8);
+        tile.MakeTransparent(Color.White);
+        using var stream = new MemoryStream();
+        tile.Save(stream, ImageFormat.Png);
+        return (stroke, outline, dashes, stream.ToArray());
+    }
 
     public static Bitmap Render(EzpxTemplate template)
     {

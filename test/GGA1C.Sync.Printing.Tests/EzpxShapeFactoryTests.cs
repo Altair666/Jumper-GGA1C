@@ -148,6 +148,43 @@ public class EzpxShapeFactoryTests
         after.OffsetXDots.ShouldNotBe(0d);
     }
 
+    [Theory]
+    [InlineData(2f, 3f)]
+    [InlineData(111.25f, 34.75f)]
+    [InlineData(1500f, 1200f)]
+    public void ResizingKeepsPhysicalContourFieldsVerbatim(float width, float height)
+    {
+        var (rectDoc, rect) = BuildDocument(EzpxShapeKind.Rectangle);
+        var (_, ellipse) = BuildDocument(EzpxShapeKind.Ellipse);
+        rect.SetElementValue("HStroke", "4.0");
+        rect.SetElementValue("VStroke", "8.0");
+        ellipse.SetElementValue("Stroke", "16.0");
+        ellipse.SetElementValue("DashStyle", "DashDot");
+        ellipse.SetAttributeValue("bFill", true);
+        rect.Parent!.Add(ellipse);
+        var editor = EzpxEditor.Load(new MemoryStream(BytesOf(rectDoc)));
+        editor.Apply([new EzpxShapeEdit(0, Width: width, Height: height), new EzpxShapeEdit(1, Width: width, Height: height)]);
+        using var saved = new MemoryStream();
+        editor.Save(saved);
+        saved.Position = 0;
+        var shapes = EzpxReader.Load(saved).Label.Shapes;
+        var rectangle = Assert.IsType<EzpxRectangle>(shapes[0]);
+        var oval = Assert.IsType<EzpxRasterShape>(shapes[1]);
+        (rectangle.Width, rectangle.Height).ShouldBe((width, height));
+        (oval.Width, oval.Height).ShouldBe((width, height));
+        rectangle.Element!.Element("HStroke")!.Value.ShouldBe("4.0");
+        rectangle.Element!.Element("VStroke")!.Value.ShouldBe("8.0");
+        oval.Element!.Element("Stroke")!.Value.ShouldBe("16.0");
+        var contour = LabelPreview.ReadEllipsePaint(oval);
+        contour.StrokeDots.ShouldBe(16f);
+        contour.DrawStroke.ShouldBeTrue();
+        contour.Dashes.ShouldBe([3f, 1f, 1f, 1f]);
+        using var tileStream = new MemoryStream(contour.HatchPng!);
+        using var tile = new Bitmap(tileStream);
+        (tile.Width, tile.Height).ShouldBe((8, 8));
+        LabelPreview.RenderShapePng(oval, 203f).ShouldNotBeNull();
+    }
+
     private static XDocument EmptyDocument()
     {
         return new XDocument(new XElement("PrintJob",

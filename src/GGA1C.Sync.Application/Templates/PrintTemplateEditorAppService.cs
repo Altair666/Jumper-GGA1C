@@ -451,6 +451,23 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 dto.LineAdvancePerFontUnitDots = PrinterTextMetrics.LineAdvancePerFontUnitDots(measureText, dpi);
             }
 
+            if (s is EzpxRectangle rect)
+            {
+                dto.RectangleHStrokeDots = rect.HStroke;
+                dto.RectangleVStrokeDots = rect.VStroke;
+            }
+            else if (s is EzpxRasterShape { TypeName: "Ellipse" } ellipse)
+            {
+                var paint = LabelPreview.ReadEllipsePaint(ellipse);
+                dto.EllipsePaint = new TemplateEditorEllipsePaintDto
+                {
+                    StrokeDots = paint.StrokeDots,
+                    DrawStroke = paint.DrawStroke,
+                    DashPattern = paint.Dashes,
+                    HatchPngBase64 = paint.HatchPng is { } tile ? Convert.ToBase64String(tile) : null,
+                };
+            }
+
             if (LabelPreview.RenderShapePng(s, dpi) is { } raster)
             {
                 dto.IsRaster = true;

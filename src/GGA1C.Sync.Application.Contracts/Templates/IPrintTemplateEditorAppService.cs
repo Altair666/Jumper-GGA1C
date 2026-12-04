@@ -231,6 +231,13 @@ public class TemplateEditorShapeDto
 
     public string ResizeMode { get; set; } = "none";
 
+    /// <summary>Физические толщины сторон QRectangle в точках, не размеры блока.</summary>
+    public float RectangleHStrokeDots { get; set; }
+    public float RectangleVStrokeDots { get; set; }
+
+    /// <summary>Стиль эллипса для геометрического предпросмотра, не для записи EZPX.</summary>
+    public TemplateEditorEllipsePaintDto? EllipsePaint { get; set; }
+
     /// <summary>
     /// Высота знака «текста принтера» в пунктах (FontHeight шаблона). В предпросмотре GoLabel
     /// она рисуется как FontHeight × Dpi/72 точек (Text.Draw, QLabelSDK/Text.cs:2860), в мм это
@@ -285,6 +292,14 @@ public class TemplateEditorShapeDto
     public bool Italic { get; set; }
 
     public bool Underline { get; set; }
+}
+
+public class TemplateEditorEllipsePaintDto
+{
+    public float StrokeDots { get; set; }
+    public bool DrawStroke { get; set; }
+    public float[] DashPattern { get; set; } = [];
+    public string? HatchPngBase64 { get; set; }
 }
 
 /// <summary>Шрифт хранилища для @font-face канвы (П17): семейство и имя файла в /fonts/file/…</summary>
