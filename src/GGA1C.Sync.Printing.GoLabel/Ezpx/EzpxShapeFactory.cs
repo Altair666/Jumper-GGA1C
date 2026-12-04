@@ -97,6 +97,25 @@ public static class EzpxShapeFactory
         };
     }
 
+    /// <summary>Размеры, заданные протяжкой, в родных полях фигуры EZPX.</summary>
+    public static void SetDrawnSize(XElement shape, EzpxShapeKind kind, float width, float height, bool verticalLine = false)
+    {
+        if (kind is not (EzpxShapeKind.Rectangle or EzpxShapeKind.RectangleFill or EzpxShapeKind.Ellipse or EzpxShapeKind.Line))
+            throw new ArgumentException("У этого вида объекта нет размещения протяжкой.");
+        if (!float.IsFinite(width) || !float.IsFinite(height) || width < 1.99f || height < 1.99f
+            || width > 32767 || height > 32767 || (kind == EzpxShapeKind.Ellipse && width * height > 16_000_000))
+            throw new ArgumentException("Недопустимый размер фигуры.");
+
+        if (kind == EzpxShapeKind.Line)
+        {
+            shape.SetElementValue("lineShape", verticalLine ? "VLine" : "HLine");
+            if (verticalLine) width = 8;
+            else height = 8;
+        }
+        shape.SetElementValue("Width", EzpxXml.Num(width));
+        shape.SetElementValue("Height", EzpxXml.Num(height));
+    }
+
     // ── Общие части — как в файлах GoLabel ────────────────────────────────────
 
     private static XElement Shape(string type, string name, float x, float y, int id, string itemLabel,

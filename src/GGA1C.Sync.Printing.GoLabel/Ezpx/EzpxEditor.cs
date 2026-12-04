@@ -133,40 +133,52 @@ public sealed partial class EzpxEditor
                 ApplyTextProperties(textStyle, e, edit);
             }
 
-            bool hasRect = shape is EzpxGraphic && e.Element("BoundRect") != null;
-
+            if (shape is EzpxGraphic graphicShape && e.Element("BoundRect") != null)
+            {
+                var rect = graphicShape.BoundRect;
+                if (shape.TypeName == "WindowText")
+                {
+                    // У повёрнутого Windows-текста точка отрисовки рассчитывается из BoundRect.
+                    // Сохраняем его смещение от X/Y при перемещении и масштабируем при resize.
+                    float k = edit.FontScale ?? 1f;
+                    if (edit.X is { } textX) rect.X = textX + (rect.X - shape.X) * k;
+                    if (edit.Y is { } textY) rect.Y = textY + (rect.Y - shape.Y) * k;
+                }
+                else
+                {
+                    if (edit.X is { } rectX) rect.X = rectX;
+                    if (edit.Y is { } rectY) rect.Y = rectY;
+                }
+                graphicShape.BoundRect = rect;
+                if (edit.X.HasValue) SetBoundRectField(e, "X", rect.X);
+                if (edit.Y.HasValue) SetBoundRectField(e, "Y", rect.Y);
+            }
             if (edit.X is { } x)
             {
                 shape.X = x;
                 SetAttr(e, "X", x);
-                if (hasRect)
-                {
-                    SetRectField(e, "X", ((EzpxGraphic)shape).BoundRect with { X = x });
-                }
             }
-
             if (edit.Y is { } y)
             {
                 shape.Y = y;
                 SetAttr(e, "Y", y);
-                if (hasRect)
-                {
-                    SetRectField(e, "Y", ((EzpxGraphic)shape).BoundRect with { Y = y });
-                }
             }
 
             switch (shape)
             {
                 case EzpxRasterShape raster:
                     ApplySizeToRaster(raster, e, edit);
+                    if (raster.TypeName == "WindowText" && edit.FontScale is { } rasterScale)
+                        ScaleWindowTextFont(e, rasterScale);
                     break;
                 case EzpxBarCode barcode:
                     ApplySizeToBarCode(barcode, e, edit);
                     break;
                 case EzpxText text when edit.FontScale is { } scale:
-                    // Масштаб мышью: у «Текста» размеров нет, кегль умножается; точка
-                    // выравнивания (X/Y) остаётся на месте.
-                    text.FontHeight = Math.Clamp(text.FontHeight * scale, 0.5f, 500f);
+                    // У «Текста» нет отдельного размера. Если панель уже передала итоговый
+                    // кегль, применяем накопленный масштаб только к ширине знака.
+                    if (edit.FontHeightPoints is null)
+                        text.FontHeight = Math.Clamp(text.FontHeight * scale, 0.5f, 500f);
                     text.FontWidth = Math.Clamp(text.FontWidth * scale, 0.5f, 500f);
                     SetAttr(e, "FontHeight", text.FontHeight);
                     SetAttr(e, "FontWidth", text.FontWidth);
@@ -201,6 +213,32 @@ public sealed partial class EzpxEditor
 
     private static void ApplySizeToRaster(EzpxRasterShape raster, XElement e, EzpxShapeEdit edit)
     {
+        if (raster.TypeName is "Image" or "Ellipse")
+        {
+            var currentW = raster.IsGraphic ? raster.BoundRect.Width : raster.Width;
+            var currentH = raster.IsGraphic ? raster.BoundRect.Height : raster.Height;
+            var nextW = edit.Width ?? currentW;
+            var nextH = edit.Height ?? currentH;
+            if ((nextW != currentW || nextH != currentH) && (!float.IsFinite(nextW) || !float.IsFinite(nextH)
+                || nextW < 1 || nextH < 1 || nextW > 32767 || nextH > 32767 || nextW * nextH > 16_000_000))
+                throw new ArgumentException("Недопустимый размер растра.");
+        }
+
+        if (!raster.IsGraphic)
+        {
+            if (edit.Width is { } wDots)
+            {
+                raster.Width = wDots;
+                SetChild(e, "Width", wDots);
+            }
+            if (edit.Height is { } hDots)
+            {
+                raster.Height = hDots;
+                SetChild(e, "Height", hDots);
+            }
+            return;
+        }
+
         var rect = raster.BoundRect;
         if (edit.Width is { } w)
         {
@@ -224,6 +262,17 @@ public sealed partial class EzpxEditor
             SetChild(e, "BoundRectHeight", height);
             SetBoundRectField(e, "Height", height);
         }
+    }
+
+    private static void ScaleWindowTextFont(XElement element, float scale)
+    {
+        var cmd = (string?)element.Attribute("FontCmd") ?? "Microsoft Sans Serif,24";
+        var head = cmd.TrimEnd('\r', '\n');
+        var fields = head.Split(',');
+        if (fields.Length < 2) return;
+        var points = XmlConvert.ToSingle(fields[1].Trim());
+        fields[1] = EzpxXml.Num(Math.Clamp(points * scale, 0.5f, 500f));
+        element.SetAttributeValue("FontCmd", string.Join(',', fields) + cmd[head.Length..]);
     }
 
     private static void ApplySizeToBarCode(EzpxBarCode barcode, XElement e, EzpxShapeEdit edit)
@@ -305,23 +354,6 @@ public sealed partial class EzpxEditor
         string style = (text.Bold ? "B" : "") + (text.Italic ? "I" : "") + (text.Underline ? "U" : "") + (text.Strikeout ? "S" : "");
         string fontCmd = $"{text.FontFamily},{sizeText}" + (style.Length > 0 ? "," + style : "");
         SetAttr(e, "FontCmd", fontCmd);
-    }
-
-    private static void SetRectField(XElement e, string field, RectF rect)
-    {
-        if (e.Element("BoundRect") is not { } b)
-        {
-            return;
-        }
-        float value = field switch
-        {
-            "X" => rect.X,
-            "Y" => rect.Y,
-            "Width" => rect.Width,
-            "Height" => rect.Height,
-            _ => throw new ArgumentOutOfRangeException(nameof(field), field, null),
-        };
-        SetChild(b, field, value);
     }
 
     private static void SetBoundRectField(XElement e, string field, float value)

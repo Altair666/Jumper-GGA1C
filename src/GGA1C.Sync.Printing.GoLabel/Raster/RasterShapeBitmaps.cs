@@ -33,18 +33,22 @@ internal static class RasterShapeBitmaps
         }
         if ((e.Element("DitherType")?.Value ?? "Default") != "Default"
             || XmlConvert.ToSingle(e.Element("Angle")?.Value ?? "0") != 0f
-            || (e.Element("RotationFlip")?.Value ?? "RotateNoneFlipNone") != "RotateNoneFlipNone"
             || Bool(e.Element("Binverse"))
             || Bool(e.Element("FixedAspectRatio")))
         {
             throw new NotSupportedException("Картинка с поворотом, инверсией, сохранением пропорций или растрированием не перенесена.");
         }
+        if (!Enum.TryParse<RotateFlipType>(e.Element("RotationFlip")?.Value ?? "RotateNoneFlipNone", out var flip)
+            || !Enum.IsDefined(flip))
+            throw new NotSupportedException("Неизвестный RotationFlip картинки.");
         string base64 = e.Element("BitmapCmd")?.Value ?? throw new InvalidOperationException("У картинки нет BitmapCmd.");
 
         using var stream = new MemoryStream(Convert.FromBase64String(base64));
         using var image = new Bitmap(stream);
         // RotateImage(angle 0): new Bitmap(image) — копия 32 бит ARGB; затем MakeTransparent(White).
         using var current = new Bitmap(image);
+        // GoLabel отражает/поворачивает сам Bitmap, а результат рисует в прежнем BoundRect.
+        if (flip != RotateFlipType.RotateNoneFlipNone) current.RotateFlip(flip);
         current.MakeTransparent(Color.White);
 
         var rect = shape.BoundRect;

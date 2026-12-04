@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { frameGeometry, pickResizeHandle, placementFrame, resizeCursor, resizeFrame, resizeHandles, scaleAt } from '../../src/GGA1C.Sync.Blazor/wwwroot/js/sync-editor-geometry.js';
+
+const rect = { x: 7, y: 11, w: 42, h: 26 };
+const identities = { nw: 'se', n: 's', ne: 'sw', e: 'w', se: 'nw', s: 'n', sw: 'ne', w: 'e' };
+const original = frameGeometry(rect, point => point);
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
+const pointNear = (a, b) => { near(a.x, b.x); near(a.y, b.y); };
+
+test('all visible handles follow their axes and preserve the original opposite anchor', () => {
+    for (const [flipX, flipY] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        for (const angle of [0, Math.PI / 2, Math.PI * .83]) {
+            for (const zoom of [1.25, 4, 6]) {
+                const project = ({ x, y }) => ({
+                    x: 300 + zoom * (x * flipX * Math.cos(angle) - y * flipY * Math.sin(angle)),
+                    y: 200 + zoom * (x * flipX * Math.sin(angle) + y * flipY * Math.cos(angle)),
+                });
+                const visible = frameGeometry(rect, project);
+                pointNear(visible.center, project(original.center));
+                const { left, right, top, bottom } = visible.bounds;
+                const points = Object.values(visible.points);
+                assert.equal(left, Math.min(...points.map(p => p.x)));
+                assert.equal(right, Math.max(...points.map(p => p.x)));
+                assert.equal(top, Math.min(...points.map(p => p.y)));
+                assert.equal(bottom, Math.max(...points.map(p => p.y)));
+                for (const [handle, opposite] of Object.entries(identities)) {
+                    const picked = pickResizeHandle(visible, 'free', visible.points[handle]);
+                    assert.equal(picked, handle);
+                    const start = original.points[picked];
+                    const result = resizeFrame(rect, picked, { x: 4, y: 5 }, 'free', { minimum: .25 });
+                    const actual = project(scaleAt(start, result));
+                    pointNear(actual, project({ x: start.x + ('ns'.includes(handle) ? 0 : 4), y: start.y + ('we'.includes(handle) ? 0 : 5) }));
+                    pointNear(project(scaleAt(original.points[opposite], result)), visible.points[opposite]);
+                }
+            }
+        }
+    }
+});
+
+test('Alt keeps the center, Shift only affects corners, and crossing never inverts a figure', () => {
+    const result = resizeFrame(rect, 'nw', { x: -9, y: -3 }, 'free', { minimum: .25, shift: true, alt: true });
+    pointNear(result.anchor, original.center);
+    near(result.kx, result.ky);
+    const side = resizeFrame(rect, 'e', { x: 9, y: 90 }, 'free', { minimum: .25, shift: true, alt: true });
+    near(side.kx, (42 + 18) / 42);
+    assert.equal(side.ky, 1);
+    const crossed = resizeFrame(rect, 'se', { x: -90, y: -100 }, 'free', { minimum: .25 });
+    near(rect.w * crossed.kx, .25);
+    near(rect.h * crossed.ky, .25);
+    const stepped = resizeFrame(rect, 'se', { x: 10, y: 7 }, 'text', { minimum: .25, step: k => Math.round(k * 4) / 4 });
+    assert.equal(stepped.kx, 1.25);
+    assert.equal(stepped.ky, 1.25);
+});
+
+test('narrow frames omit overlapping handles and constrained shapes do not expose sides', () => {
+    const tiny = frameGeometry(rect, ({ x, y }) => ({ x: x / 5, y: y / 5 }));
+    assert.deepEqual(resizeHandles(tiny, 'free'), []);
+    assert.equal(pickResizeHandle(tiny, 'free', tiny.center), null);
+    assert.deepEqual(resizeHandles(original, 'uniform'), ['nw', 'ne', 'se', 'sw']);
+    assert.deepEqual(resizeHandles(original, 'line-x'), ['w', 'e']);
+    assert.deepEqual(resizeHandles(original, 'line-y'), ['n', 's']);
+    assert.equal(pickResizeHandle(original, 'uniform', original.points.e), null);
+    assert.equal(pickResizeHandle(original, 'free', { x: rect.x + 11, y: rect.y - 2 }), 'n');
+    assert.equal(resizeCursor(original, 'e'), 'ew-resize');
+    assert.equal(resizeCursor(frameGeometry(rect, ({ x, y }) => ({ x: -y, y: x })), 'e'), 'ns-resize');
+    assert.equal(resizeCursor(frameGeometry(rect, ({ x, y }) => ({ x: -x, y })), 'nw'), 'nesw-resize');
+});
+
+test('placement produces native axis-aligned extents in every quadrant and about the center', () => {
+    const origin = { x: 10, y: 20 };
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+        const p = { x: origin.x + sx * 9, y: origin.y + sy * 5 };
+        assert.deepEqual(placementFrame('rect', origin, p, {}), {
+            x: Math.min(origin.x, p.x), y: Math.min(origin.y, p.y), w: 9, h: 5, vertical: false,
+        });
+        assert.deepEqual(placementFrame('ellipse', origin, p, { shift: true, alt: true }), {
+            x: 1, y: 11, w: 18, h: 18, vertical: false,
+        });
+    }
+    assert.deepEqual(placementFrame('line', origin, { x: 9, y: 24 }, { alt: true, lineThickness: 1 }), {
+        x: 9.5, y: 16, w: 1, h: 8, vertical: true,
+    });
+    assert.deepEqual(placementFrame('line', origin, { x: 17, y: 21 }, { lineThickness: 1 }), {
+        x: 10, y: 20, w: 7, h: 1, vertical: false,
+    });
+});

@@ -224,6 +224,13 @@ public class TemplateEditorShapeDto
 
     public int RasterHeightDots { get; set; }
 
+    /// <summary>Смещение левого верхнего угла PNG от точки X/Y EZPX.</summary>
+    public double RasterOffsetXDots { get; set; }
+
+    public double RasterOffsetYDots { get; set; }
+
+    public string ResizeMode { get; set; } = "none";
+
     /// <summary>
     /// Высота знака «текста принтера» в пунктах (FontHeight шаблона). В предпросмотре GoLabel
     /// она рисуется как FontHeight × Dpi/72 точек (Text.Draw, QLabelSDK/Text.cs:2860), в мм это
@@ -311,6 +318,13 @@ public class TemplateEditorAddShapeDto
     public float XMm { get; set; }
 
     public float YMm { get; set; }
+
+    /// <summary>Размеры, заданные протяжкой. При обычном клике оба значения null.</summary>
+    public float? WidthMm { get; set; }
+
+    public float? HeightMm { get; set; }
+
+    public bool VerticalLine { get; set; }
 
     /// <summary>Для картинки (kind=image): содержимое файла base64 и исходное имя;
     /// у остальных видов null.</summary>

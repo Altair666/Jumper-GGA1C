@@ -268,7 +268,8 @@ else
 
 
     <div @ref="_editorRoot" data-unit="@UnitShort(Unit)" data-units-per-mm="@GeometryNumber(UnitsPerMm)"
-         data-settings-open="@(SettingsOpen ? "true" : "false")" @onclick="CloseOverlays">
+         data-settings-open="@(SettingsOpen ? "true" : "false")" data-dots-per-mm="@GeometryNumber(Model.DotsPerMm)"
+         data-cursor-mode="@(_crosshairCursor ? "crosshair" : "arrow")" @onclick="CloseOverlays">
     <MudPaper Class="pa-2 mb-2" Elevation="1">
         <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center" Class="sync-editor-toolbar">
             <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Title="К шаблонам"
@@ -406,9 +407,30 @@ else
            «Курсор» — отмена). Виды, которые порт печати не переносит (П2/П5), и мастера
            переменных (П17.7) — серые с пояснением. *@
         <div class="sync-addbar" role="toolbar" aria-label="Добавить объект">
-            <MudIconButton Icon="@Icons.Material.Filled.NearMe" Size="Size.Small"
-                           Title="Курсор — стандартный режим (отменяет вставку и выделение; то же, что Esc)"
-                           aria-label="Курсор" Disabled="@Busy" OnClick="CancelAddModeAsync" />
+            <div class="sync-split">
+                <MudIconButton Icon="@(_crosshairCursor ? Icons.Material.Filled.Add : Icons.Material.Filled.NearMe)" Size="Size.Small"
+                               Title="Курсор — отменить вставку и снять выделение" aria-label="Курсор"
+                               Disabled="@Busy" OnClick="CancelAddModeAsync" />
+                <button type="button" class="sync-split-arrow" aria-label="Режим курсора" aria-expanded="@(_addMenu == "cursor" ? "true" : "false")"
+                        disabled="@Busy" @onclick:stopPropagation="true" @onclick='@(() => ToggleAddMenu("cursor"))'>
+                    <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6z" fill="currentColor"/></svg>
+                </button>
+                @if (_addMenu == "cursor")
+                {
+                    <div class="sync-addmenu" @onclick:stopPropagation="true">
+                        <button type="button" class="sync-addmenu-item" aria-pressed="@(!_crosshairCursor ? "true" : "false")"
+                                @onclick="@(() => SetCursorModeAsync(false))">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4 5 10l6 2 2 7z" fill="currentColor"/></svg>
+                            <span>Стрелка</span>
+                        </button>
+                        <button type="button" class="sync-addmenu-item" aria-pressed="@(_crosshairCursor ? "true" : "false")"
+                                @onclick="@(() => SetCursorModeAsync(true))">
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z" fill="currentColor"/></svg>
+                            <span>Перекрестье</span>
+                        </button>
+                    </div>
+                }
+            </div>
             <div class="sync-addbar-sep" />
             <MudIconButton Icon="@Icons.Material.Filled.TextFields" Size="Size.Small"
                            Title="Текст принтера (встроенный шрифт слота, команда)" aria-label="Добавить текст принтера"
@@ -680,7 +702,7 @@ else
     @if (_pendingAddKind != null)
     {
         <MudText Typo="Typo.caption" Class="mud-text-secondary sync-add-hint" Role="status">
-            Кликните на наклейке — новый объект встанет в точку клика. Esc или «Курсор» — отмена.
+            Щёлкните в рабочей области или протяните фигуру мышью. Esc или «Курсор» — отмена.
         </MudText>
     }
 
@@ -1251,11 +1273,14 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=zero-scroll");
+            "import", "./js/sync-editor-viewport-left-band.js?v=shape-gestures");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
-        if (!_editorInitialized || CanvasOptionsKey is not { } key) return;
+        if (!_editorInitialized) return;
+        _crosshairCursor = await _module.InvokeAsync<bool>("getCursorMode");
+        if (_crosshairCursor) StateHasChanged();
+        if (CanvasOptionsKey is not { } key) return;
         try
         {
             var json = await JsRuntime.InvokeAsync<string?>("localStorage.getItem", key);
@@ -1385,50 +1410,40 @@ else
         return InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>
-    /// JS отдал итог масштабирования маркером (П17): рамка в мм. У объектов с размерами
-    /// меняются X/Y/ширина/высота, у растров — и размеры растра; у «Текста» размеров нет —
-    /// масштабируется кегль вокруг точки выравнивания (накопитель уходит в СОХРАНИТЬ).
-    /// П17.6 (решение 1.12): кегль меняется ступенями, не плавно — TrueType шагами 0,25 мм,
-    /// встроенный шрифт принтера целыми множителями слота (печать пишет (int)FontHeight,
-    /// дробный множитель у печатается усечённым — канва показывает то, что напечатается).
-    /// </summary>
-    private Task OnShapeResized(int index, double xMm, double yMm, double wMm, double hMm, double scale)
+    /// <summary>Якорь и масштаб вычислены в JS из исходной экранной матрицы.
+    /// Двигаем и точку поворота/выравнивания, иначе рамка прыгнет после перерисовки.</summary>
+    private Task OnShapeResized(int index, double xMm, double yMm, double kx, double ky)
     {
         var shape = Model?.Shapes.FirstOrDefault(s => s.Index == index);
-        if (shape == null || Model == null || wMm <= 0 || hMm <= 0)
+        if (shape == null || Model == null || shape.ResizeMode == "none"
+            || !double.IsFinite(xMm) || !double.IsFinite(yMm)
+            || !double.IsFinite(kx) || !double.IsFinite(ky) || kx <= 0 || ky <= 0)
         {
             return Task.CompletedTask;
         }
 
-        if (shape.Width == null)
+        shape.X = (float)(xMm * Model.DotsPerMm);
+        shape.Y = (float)(yMm * Model.DotsPerMm);
+        if (shape.ResizeMode == "text")
         {
-            var raw = (float)Math.Clamp(scale, 0.05, 50);
-            float k;
-            if (shape.FontIsBuiltIn)
-            {
-                var mult = Math.Max(1f, shape.FontHeightPoints);
-                k = (float)(Math.Max(1, Math.Round(mult * raw, MidpointRounding.AwayFromZero)) / mult);
-            }
-            else
-            {
-                var mm0 = FontSizeMm(shape);
-                var stepped = Math.Max(0.25, Math.Round(mm0 * raw / 0.25, MidpointRounding.AwayFromZero) * 0.25);
-                k = (float)(stepped / mm0);
-            }
-            shape.FontHeightPoints = Math.Clamp(shape.FontHeightPoints * k, 0.5f, 500f);
-            _fontScales[index] = _fontScales.GetValueOrDefault(index) * k;
+            var original = shape.FontHeightPoints;
+            shape.FontHeightPoints = Math.Clamp(original * (float)kx, 0.5f, 500f);
+            if (original > 0)
+                _fontScales[index] = _fontScales.GetValueOrDefault(index, 1f) * shape.FontHeightPoints / original;
         }
-        else
+        else if (shape.Width is { } width && shape.Height is { } height)
         {
-            shape.X = (float)Math.Max(0, xMm * Model.DotsPerMm);
-            shape.Y = (float)(yMm * Model.DotsPerMm);
-            shape.Width = (float)Math.Max(2, wMm * Model.DotsPerMm);
-            shape.Height = (float)Math.Max(2, hMm * Model.DotsPerMm);
+            // Width штатного штрихкода — ширина модуля, а не всего растра.
+            shape.Width = (float)(width * kx);
+            shape.Height = (float)(height * ky);
+            if (shape.TypeName == "WindowText")
+                _fontScales[index] = _fontScales.GetValueOrDefault(index, 1f) * (float)kx;
             if (shape.IsRaster)
             {
-                shape.RasterWidthDots = (int)Math.Round(shape.Width.Value);
-                shape.RasterHeightDots = (int)Math.Round(shape.Height.Value);
+                shape.RasterWidthDots = Math.Max(1, (int)Math.Round(shape.RasterWidthDots * kx));
+                shape.RasterHeightDots = Math.Max(1, (int)Math.Round(shape.RasterHeightDots * ky));
+                shape.RasterOffsetXDots *= kx;
+                shape.RasterOffsetYDots *= ky;
             }
         }
 
@@ -1458,114 +1473,89 @@ else
         return InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>
-    /// Рамка объекта в мм (та же, что на канве: у «Текста» — по выравниванию и базовой
-    /// строке) — основа выравнивания относительно страницы и между выделенными.
-    /// </summary>
-    private (double Left, double Top, double Width, double Height) FrameMm(TemplateEditorShapeDto shape)
+    private sealed record VisualFrame(int Index, double Left, double Right, double Top, double Bottom)
     {
-        var (width, height) = BboxMm(shape);
-        double x = shape.X / Model!.DotsPerMm;
-        double y = shape.Y / Model.DotsPerMm;
-        double left = shape.TypeName == "Text"
-            ? shape.TextAlign switch { "Center" => x - width / 2, "Right" => x - width, _ => x }
-            : x;
-        double top = shape.TypeName == "Text" ? y - FontSizeMm(shape) * 0.9 : y;
-        return (left, top, width, height);
+        public double CenterX => (Left + Right) / 2;
+        public double CenterY => (Top + Bottom) / 2;
     }
 
-    /// <summary>Сдвинуть объект так, чтобы его рамка оказалась в заданной точке (мм).</summary>
-    private void MoveFrameTo(TemplateEditorShapeDto shape, double? left, double? top)
+    private async Task<VisualFrame[]> SelectedVisualFramesAsync()
     {
-        var frame = FrameMm(shape);
-        if (left is { } targetLeft)
-        {
-            shape.X = (float)((shape.X / Model!.DotsPerMm + targetLeft - frame.Left) * Model.DotsPerMm);
-        }
-        if (top is { } targetTop)
-        {
-            shape.Y = (float)((shape.Y / Model!.DotsPerMm + targetTop - frame.Top) * Model.DotsPerMm);
-        }
+        if (_module is null || Model is null || Busy || SelectedIndexes.Count == 0) return [];
+        return await _module.InvokeAsync<VisualFrame[]>("visualFramesMm", _editorRoot, SelectedIndexes.ToArray());
     }
 
-    private IEnumerable<TemplateEditorShapeDto> SelectedShapes =>
-        SelectedIndexes.Select(index => Model!.Shapes.FirstOrDefault(s => s.Index == index))
-            .Where(s => s != null).Cast<TemplateEditorShapeDto>();
-
-    /// <summary>Выровнять выделенные относительно страницы (П17.4, 1.12).</summary>
-    private void AlignToPage(string mode)
+    private void ShiftShape(VisualFrame frame, double dx, double dy)
     {
-        if (Model == null || !AnySelected) return;
-        foreach (var shape in SelectedShapes.ToList())
+        if (Model?.Shapes.FirstOrDefault(s => s.Index == frame.Index) is not { } shape) return;
+        shape.X += (float)(dx * Model.DotsPerMm);
+        shape.Y += (float)(dy * Model.DotsPerMm);
+    }
+
+    private async Task AlignToPage(string mode)
+    {
+        var model = Model;
+        var frames = await SelectedVisualFramesAsync();
+        if (model is null || Model != model) return;
+        foreach (var frame in frames)
         {
-            var (_, _, width, height) = FrameMm(shape);
             switch (mode)
             {
-                case "left": MoveFrameTo(shape, 0, null); break;
-                case "hcenter": MoveFrameTo(shape, (Model.WidthMm - width) / 2, null); break;
-                case "right": MoveFrameTo(shape, Model.WidthMm - width, null); break;
-                case "top": MoveFrameTo(shape, null, 0); break;
-                case "vcenter": MoveFrameTo(shape, null, (Model.HeightMm - height) / 2); break;
-                case "bottom": MoveFrameTo(shape, null, Model.HeightMm - height); break;
+                case "left": ShiftShape(frame, -frame.Left, 0); break;
+                case "hcenter": ShiftShape(frame, model.WidthMm / 2d - frame.CenterX, 0); break;
+                case "right": ShiftShape(frame, model.WidthMm - frame.Right, 0); break;
+                case "top": ShiftShape(frame, 0, -frame.Top); break;
+                case "vcenter": ShiftShape(frame, 0, model.HeightMm / 2d - frame.CenterY); break;
+                case "bottom": ShiftShape(frame, 0, model.HeightMm - frame.Bottom); break;
             }
         }
-        InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>Выровнять выделенные (ровно два) друг по другу: края группы — по крайнему.</summary>
-    private void AlignTogether(string mode)
+    private async Task AlignTogether(string mode)
     {
-        if (Model == null || !PairSelected) return;
-        var shapes = SelectedShapes.ToList();
-        var frames = shapes.Select(FrameMm).ToList();
-        for (int i = 0; i < shapes.Count; i++)
+        var model = Model;
+        var frames = await SelectedVisualFramesAsync();
+        if (frames.Length != 2 || Model != model) return;
+        var target = mode switch
         {
-            var shape = shapes[i];
-            var frame = frames[i];
+            "left" => frames.Min(f => f.Left),
+            "hcenter" => frames.Average(f => f.CenterX),
+            "right" => frames.Max(f => f.Right),
+            "top" => frames.Min(f => f.Top),
+            "vcenter" => frames.Average(f => f.CenterY),
+            "bottom" => frames.Max(f => f.Bottom),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
+        };
+        foreach (var frame in frames)
+        {
             switch (mode)
             {
-                case "left": MoveFrameTo(shape, frames.Min(f => f.Left), null); break;
-                case "hcenter": MoveFrameTo(shape, frames.Average(f => f.Left + f.Width / 2) - frame.Width / 2, null); break;
-                case "right": MoveFrameTo(shape, frames.Max(f => f.Left + f.Width) - frame.Width, null); break;
-                case "top": MoveFrameTo(shape, null, frames.Min(f => f.Top)); break;
-                case "vcenter": MoveFrameTo(shape, null, frames.Average(f => f.Top + f.Height / 2) - frame.Height / 2); break;
-                case "bottom": MoveFrameTo(shape, null, frames.Max(f => f.Top + f.Height) - frame.Height); break;
+                case "left": ShiftShape(frame, target - frame.Left, 0); break;
+                case "hcenter": ShiftShape(frame, target - frame.CenterX, 0); break;
+                case "right": ShiftShape(frame, target - frame.Right, 0); break;
+                case "top": ShiftShape(frame, 0, target - frame.Top); break;
+                case "vcenter": ShiftShape(frame, 0, target - frame.CenterY); break;
+                case "bottom": ShiftShape(frame, 0, target - frame.Bottom); break;
             }
         }
-        InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>Распределить выделенные (три и больше) по центрам между крайними (П17.4).</summary>
-    private void DistributeHorizontally()
-    {
-        if (Model == null || !MultiSelected) return;
-        var items = SelectedShapes.Select(s => (Shape: s, Frame: FrameMm(s)))
-            .OrderBy(item => item.Frame.Left + item.Frame.Width / 2).ToList();
-        double firstCenter = items[0].Frame.Left + items[0].Frame.Width / 2;
-        double lastCenter = items[^1].Frame.Left + items[^1].Frame.Width / 2;
-        for (int i = 1; i < items.Count - 1; i++)
-        {
-            var (shape, frame) = items[i];
-            double share = (double)i / (items.Count - 1);
-            MoveFrameTo(shape, firstCenter + (lastCenter - firstCenter) * share - frame.Width / 2, null);
-        }
-        InvokeAsync(StateHasChanged);
-    }
+    private Task DistributeHorizontally() => DistributeAsync(f => f.CenterX, horizontal: true);
 
-    private void DistributeVertically()
+    private Task DistributeVertically() => DistributeAsync(f => f.CenterY, horizontal: false);
+
+    private async Task DistributeAsync(Func<VisualFrame, double> center, bool horizontal)
     {
-        if (Model == null || !MultiSelected) return;
-        var items = SelectedShapes.Select(s => (Shape: s, Frame: FrameMm(s)))
-            .OrderBy(item => item.Frame.Top + item.Frame.Height / 2).ToList();
-        double firstCenter = items[0].Frame.Top + items[0].Frame.Height / 2;
-        double lastCenter = items[^1].Frame.Top + items[^1].Frame.Height / 2;
-        for (int i = 1; i < items.Count - 1; i++)
+        var model = Model;
+        var frames = (await SelectedVisualFramesAsync()).OrderBy(center).ToArray();
+        if (frames.Length < 3 || Model != model) return;
+        var first = center(frames[0]);
+        var step = (center(frames[^1]) - first) / (frames.Length - 1);
+        for (int i = 1; i < frames.Length - 1; i++)
         {
-            var (shape, frame) = items[i];
-            double share = (double)i / (items.Count - 1);
-            MoveFrameTo(shape, null, firstCenter + (lastCenter - firstCenter) * share - frame.Height / 2);
+            var delta = first + i * step - center(frames[i]);
+            ShiftShape(frames[i], horizontal ? delta : 0, horizontal ? 0 : delta);
         }
-        InvokeAsync(StateHasChanged);
     }
 
     // ── П17.4: добавление объектов кнопками панели ────────────────────────────
@@ -1738,6 +1728,14 @@ else
 
     /// <summary>Открытое подменю панели вставки (barcode/shape); null — закрыто.</summary>
     private string? _addMenu;
+    private bool _crosshairCursor;
+
+    private async Task SetCursorModeAsync(bool crosshair)
+    {
+        _addMenu = null;
+        _crosshairCursor = crosshair;
+        if (_module is not null) await _module.InvokeVoidAsync("saveCursorMode", crosshair);
+    }
 
     private void ToggleAddMenu(string name) => _addMenu = _addMenu == name ? null : name;
 
@@ -1813,10 +1811,10 @@ else
         _pendingImageBase64 = null;
     }
 
-    /// <summary>Клик на канве в режиме размещения (или Esc) — сервер ставит объект и
+    /// <summary>Клик или завершение протяжки — сервер ставит объект и
     /// сохраняет новой версией файла. Новый объект встаёт в начало списка (верхний слой,
     /// как QLabel.Add у GoLabel), индексы остальных сдвигаются на +1.</summary>
-    private async Task OnShapeAddPlaced(string kind, double xMm, double yMm)
+    private async Task OnShapeAddPlaced(string kind, double xMm, double yMm, double? wMm, double? hMm, bool verticalLine)
     {
         if (Model == null) return;
         var imageBase64 = _pendingImageBase64;
@@ -1830,6 +1828,9 @@ else
                 Kind = kind,
                 XMm = (float)xMm,
                 YMm = (float)yMm,
+                WidthMm = (float?)wMm,
+                HeightMm = (float?)hMm,
+                VerticalLine = verticalLine,
                 FileContentBase64 = imageBase64,
                 ExpectedFileHash = Model.FileHash,
             });
@@ -1880,11 +1881,12 @@ else
         public Task ShapeClicked(int? index, bool additive) => page.OnShapeClicked(index, additive);
 
         [JSInvokable]
-        public Task ShapeResized(int index, double xMm, double yMm, double wMm, double hMm, double scale) =>
-            page.OnShapeResized(index, xMm, yMm, wMm, hMm, scale);
+        public Task ShapeResized(int index, double xMm, double yMm, double kx, double ky) =>
+            page.OnShapeResized(index, xMm, yMm, kx, ky);
 
         [JSInvokable]
-        public Task ShapeAddPlaced(string kind, double xMm, double yMm) => page.OnShapeAddPlaced(kind, xMm, yMm);
+        public Task ShapeAddPlaced(string kind, double xMm, double yMm, double? wMm, double? hMm, bool verticalLine) =>
+            page.OnShapeAddPlaced(kind, xMm, yMm, wMm, hMm, verticalLine);
 
         [JSInvokable]
         public Task AddPlacementCancelled() => page.OnAddPlacementCancelled();
@@ -1921,7 +1923,7 @@ else
 
     private static string GeometryNumber(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 
-    private static string Fmt(float mm) => mm.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Fmt(float mm) => mm.ToString("0.######", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// П17: показ данных текста/штрихкода с подстановкой значений выбранного буфера.
@@ -1950,8 +1952,9 @@ else
             data, @"\^F(\d{2})", m => Field(int.Parse(m.Groups[1].Value)) ?? m.Value);
     }
 
-    private (double Width, double Height) BboxMm(TemplateEditorShapeDto shape)    {
-        if (shape.IsRaster)
+    private (double Width, double Height) BboxMm(TemplateEditorShapeDto shape)
+    {
+        if (shape.IsRaster && shape.TypeName is not ("Image" or "Ellipse"))
         {
             return (shape.RasterWidthDots / Model!.DotsPerMm, shape.RasterHeightDots / Model!.DotsPerMm);
         }
@@ -2061,20 +2064,21 @@ else
             // оставалась бы на месте «выровнено влево». У остальных объектов x — левый край.
             var frameX = shape.TypeName == "Text"
                 ? shape.TextAlign switch { "Center" => x - w / 2, "Right" => x - w, _ => x }
-                : x;
+                : x + shape.RasterOffsetXDots / dpm;
+            var frameY = y + shape.RasterOffsetYDots / dpm;
 
             // Группа с прозрачным «хитом» на всю площадь: рамки с fill=none сами мышь
             // не ловят, а JS-перетаскиванию (П12.4) нужен цельный клик по объекту.
             var selection = SelectedIndexes.Contains(shape.Index) ? " is-selected" : "";
             svg.Append($"<g data-shape-index=\"{shape.Index}\" data-x=\"{GeometryNumber(x)}\" " +
-                       $"data-y=\"{GeometryNumber(y)}\" class=\"sync-shape{selection}\">");
-            string hit = $"<rect x=\"{Fmt((float)frameX)}\" y=\"{Fmt((float)y)}\" width=\"{Fmt((float)w)}\" " +
+                       $"data-y=\"{GeometryNumber(y)}\" data-resize=\"{shape.ResizeMode}\" class=\"sync-shape{selection}\">");
+            string hit = $"<rect x=\"{Fmt((float)frameX)}\" y=\"{Fmt((float)frameY)}\" width=\"{Fmt((float)w)}\" " +
                          $"height=\"{Fmt((float)h)}\" class=\"sync-shape-hit\" />";
 
             if (shape.IsRaster && shape.RasterPngBase64 != null)
             {
-                svg.Append($"<image href=\"data:image/png;base64,{shape.RasterPngBase64}\" x=\"{Fmt((float)x)}\" " +
-                           $"y=\"{Fmt((float)y)}\" width=\"{Fmt((float)w)}\" height=\"{Fmt((float)h)}\" " +
+                svg.Append($"<image href=\"data:image/png;base64,{shape.RasterPngBase64}\" x=\"{Fmt((float)frameX)}\" " +
+                           $"y=\"{Fmt((float)frameY)}\" width=\"{Fmt((float)w)}\" height=\"{Fmt((float)h)}\" " +
                            $"preserveAspectRatio=\"none\" opacity=\"{opacity:0.##}\"/>");
                 svg.Append(hit).Append("</g>");
                 continue;

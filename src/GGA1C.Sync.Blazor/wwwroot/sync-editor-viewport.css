@@ -298,7 +298,10 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
     overflow-anchor: none;
     overscroll-behavior: contain;
     background: #f3f4f6;
-    cursor: crosshair;
+    cursor: var(--sync-resize-cursor, default);
+}
+[data-cursor-mode="crosshair"] .sync-viewport {
+    cursor: var(--sync-resize-cursor, crosshair);
 }
 .sync-viewport:focus-visible { outline: 1px solid var(--mud-palette-primary); outline-offset: -1px; }
 .sync-canvas-stage {
@@ -351,24 +354,25 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
     grid-template-rows: minmax(0, 1fr);
     margin: 0;
 }
-.sync-shape { cursor: move; }
+.sync-shape { cursor: var(--sync-resize-cursor, move); }
 .sync-shape-hit { fill: transparent; pointer-events: all; }
-.sync-resize-handle {
-    fill: #ffffff;
-    stroke: #1976d2;
-    stroke-width: 1.5;
-    vector-effect: non-scaling-stroke;
-    pointer-events: all;
-}
-.sync-resize-handle[data-handle="nw"], .sync-resize-handle[data-handle="se"] { cursor: nwse-resize; }
-.sync-resize-handle[data-handle="ne"], .sync-resize-handle[data-handle="sw"] { cursor: nesw-resize; }
-.sync-shape.is-selected .sync-shape-hit,
-.sync-shape.is-dragging .sync-shape-hit {
+.sync-selection-overlay, .sync-placement-overlay { pointer-events: none; }
+.sync-resize-handle { fill: #fff; stroke: #1976d2; stroke-width: 1; }
+.sync-selection-frame, .sync-shape.is-dragging .sync-shape-hit {
+    fill: none;
     stroke: #1976d2;
     stroke-width: 1.5;
     stroke-dasharray: 5 3;
     vector-effect: non-scaling-stroke;
 }
+.sync-selection-pivot { fill: #ffdf65; stroke: #714d00; stroke-width: 1; stroke-linecap: round; }
+.sync-placement-overlay > * {
+    fill: none;
+    stroke: #1976d2;
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+}
+.sync-placement-overlay > .is-filled { fill: #1976d2; fill-opacity: .3; }
 .sync-viewport.is-panning, .sync-viewport.is-panning .sync-shape { cursor: grabbing; }
 .sync-crosshair { grid-area: 2 / 2; z-index: 1; pointer-events: none; }
 .sync-cross, .sync-ruler-marker { stroke: #d72749; stroke-width: 1; }

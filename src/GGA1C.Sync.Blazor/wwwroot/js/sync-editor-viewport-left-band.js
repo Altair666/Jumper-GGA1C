@@ -1,5 +1,6 @@
 import './page-setup.js';
 import { rulerTicks } from './sync-editor-ruler.js';
+import { frameGeometry, HANDLE_PX, pickResizeHandle, placementFrame, resizeCursor, resizeFrame, resizeHandles, scaleAt } from './sync-editor-geometry.js';
 
 const editors = new WeakMap();
 const ns = 'http://www.w3.org/2000/svg';
@@ -59,6 +60,58 @@ function drawRuler(svg, horizontal, origin, scale, length, unit, minimum = 0) {
     svg.firstElementChild.replaceChildren(fragment);
 }
 
+function svgElement(tag, attributes) {
+    const element = document.createElementNS(ns, tag);
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+    return element;
+}
+
+const transformPoint = (matrix, point) => new DOMPoint(point.x, point.y).matrixTransform(matrix);
+const matrixString = m => `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`;
+const invertible = m => m && Number.isFinite(m.a * m.d - m.b * m.c) && m.a * m.d !== m.b * m.c;
+
+function visualFrame(group) {
+    const hit = group.querySelector('.sync-shape-hit');
+    const matrix = hit?.parentElement.getScreenCTM();
+    if (!invertible(matrix)) return null;
+    const read = attr => Number(hit.getAttribute(attr));
+    let rect = { x: read('x'), y: read('y'), w: read('width'), h: read('height') };
+    const text = group.dataset.resize === 'text' ? group.querySelector('text') : null;
+    if (text) {
+        const box = text.getBBox();
+        if (box.width > 0 && box.height > 0) {
+            rect = { x: box.x, y: box.y, w: box.width, h: box.height };
+        }
+    }
+    if (rect.w <= 0 || rect.h <= 0 || !Object.values(rect).every(Number.isFinite)) return null;
+    return { rect, matrix, kind: group.dataset.resize ?? 'none' };
+}
+
+// Alignment reads the same local box as the visible handles and center. Return artwork mm.
+export function visualFramesMm(root, indexes) {
+    const artwork = root?.querySelector('.sync-canvas-objects');
+    const matrix = artwork?.getScreenCTM();
+    if (!invertible(matrix)) return [];
+    const inverse = matrix.inverse();
+    const wanted = new Set(indexes);
+    return Array.from(artwork.querySelectorAll('g.sync-shape')).flatMap(group => {
+        const index = Number(group.dataset.shapeIndex);
+        if (!wanted.has(index)) return [];
+        const frame = visualFrame(group);
+        if (!frame) return [];
+        const toArtwork = inverse.multiply(frame.matrix);
+        return [{ index, ...frameGeometry(frame.rect, p => transformPoint(toArtwork, p)).bounds }];
+    });
+}
+
+const cursorKey = 'sync-label-editor-cursor';
+export function getCursorMode() {
+    try { return sessionStorage.getItem(cursorKey) === 'crosshair'; } catch { return false; }
+}
+export function saveCursorMode(crosshair) {
+    try { sessionStorage.setItem(cursorKey, crosshair ? 'crosshair' : 'arrow'); } catch { /* optional browser storage */ }
+}
+
 export function initEditor(root, dotnetRef) {
     if (!root?.isConnected) return false;
     editors.get(root)?.();
@@ -80,142 +133,125 @@ export function initEditor(root, dotnetRef) {
     const events = new AbortController();
     const listen = (target, type, handler, options) => target.addEventListener(type, handler, { signal: events.signal, ...options });
     let zoom = 1, frame = 0, dirty = true, pointer = null, gesture = null, committing = false;
-    let handles = null;
-    const HANDLE_PX = 9;
+    const selectionOverlay = svgElement('g', { class: 'sync-selection-overlay', 'aria-hidden': 'true' });
+    const placementOverlay = svgElement('g', { class: 'sync-placement-overlay', 'aria-hidden': 'true' });
+    svg.append(placementOverlay, selectionOverlay);
 
-    // П17: маркеры масштаба на рамке выделенного объекта. Крепятся туда же, где рамка
-    // (hit.parent): у повёрнутых объектов это внутренняя группа с поворотом — иначе маркеры
-    // остаются на месте неповернутого текста (замечено пользователем на блоках 1/3/8/6).
-    function refreshHandles() {
-        // Маркеры масштаба — только при одном выделенном: при мультивыборе (П17.4,
-        // выравнивание) рамки растяжения не имеют смысла и только мешают.
-        const selectedList = svg.querySelectorAll('g.sync-shape.is-selected');
-        const selected = selectedList.length === 1 ? selectedList[0] : null;
-        const hit = selected?.querySelector('rect.sync-shape-hit');
-        if (!selected || !hit) {
-            handles?.remove();
-            handles = null;
-            return;
-        }
-        const parent = hit.parentElement;
-        const corners = ['nw', 'ne', 'sw', 'se'];
-        // Blazor перерисовывает объекты innerHTML'ом: старая группа маркеров остаётся
-        // оторванной от DOM — пересоздаём, если группа не на странице или маркеры потеряны.
-        if (!handles || !handles.isConnected
-            || corners.some(c => !handles.querySelector(`[data-handle="${c}"]`))) {
-            handles?.remove();
-            handles = document.createElementNS(ns, 'g');
-            handles.setAttribute('id', 'sync-resize-handles');
-            for (const corner of corners) {
-                const handle = document.createElementNS(ns, 'rect');
-                handle.setAttribute('data-handle', corner);
-                handle.setAttribute('class', 'sync-resize-handle');
-                handles.append(handle);
-            }
-            parent.append(handles);
-        } else if (handles.parentElement !== parent) {
-            parent.append(handles);
-        }
-        const scale = svg.getScreenCTM()?.a || 1;
-        const size = HANDLE_PX / scale;
-        const x = Number(hit.getAttribute('x')), y = Number(hit.getAttribute('y'));
-        const w = Number(hit.getAttribute('width')), h = Number(hit.getAttribute('height'));
-        const spots = { nw: [x, y], ne: [x + w, y], sw: [x, y + h], se: [x + w, y + h] };
-        for (const [corner, [cx, cy]] of Object.entries(spots)) {
-            const element = handles.querySelector(`[data-handle="${corner}"]`);
-            element.setAttribute('x', (cx - size / 2).toFixed(3));
-            element.setAttribute('y', (cy - size / 2).toFixed(3));
-            element.setAttribute('width', size.toFixed(3));
-            element.setAttribute('height', size.toFixed(3));
-        }
+    const selection = () => [...artwork.querySelectorAll('g.sync-shape.is-selected')];
+    const screenFrame = group => {
+        const frame = visualFrame(group);
+        return frame && { ...frame, geometry: frameGeometry(frame.rect, p => transformPoint(frame.matrix, p)) };
+    };
+
+    function updateCursor(name) {
+        if (name) viewport.style.setProperty('--sync-resize-cursor', name);
+        else viewport.style.removeProperty('--sync-resize-cursor');
     }
 
-    // Живой предпросмотр масштабирования: рамка, картинка/прямоугольник — по рамке,
-    // текст — кегль И межстрочные вместе (иначе после отпускания строки «разъезжаются» —
-    // замечено пользователем 30.11). Для повёрнутых объектов курсор переводится в локальные
-    // оси объекта (иначе при 180° рамка сначала сжимается, потом растёт).
-    function resizeTo(mm) {
-        const { hit, frame0, resize } = gesture;
-        let px = mm.x, py = mm.y;
-        const inner = gesture.group.querySelector('g[transform^="rotate"]');
-        if (inner) {
-            const m = inner.getAttribute('transform').match(/rotate\((-?[\d.]+)(?: ([-\d.]+) ([-\d.]+))?\)/);
-            if (m) {
-                const angle = -Number(m[1]) * Math.PI / 180;
-                const pivX = m[2] !== undefined ? Number(m[2]) : 0;
-                const pivY = m[3] !== undefined ? Number(m[3]) : 0;
-                const dx = px - pivX, dy = py - pivY;
-                px = pivX + dx * Math.cos(angle) - dy * Math.sin(angle);
-                py = pivY + dx * Math.sin(angle) + dy * Math.cos(angle);
+    function refreshSelection(matrix) {
+        if (!invertible(matrix)) return;
+        const selected = selection();
+        const nodes = [];
+        let hovered = null;
+        for (const group of selected) {
+            const frame = screenFrame(group);
+            if (!frame) continue;
+            const { geometry, kind } = frame;
+            const { points, center } = geometry;
+            nodes.push(svgElement('polygon', {
+                class: 'sync-selection-frame', points: ['nw', 'ne', 'se', 'sw'].map(k => `${points[k].x},${points[k].y}`).join(' '),
+            }));
+            // Sizes stay in CSS pixels while points follow the transformed frame.
+            const pivot = svgElement('g', { class: 'sync-selection-pivot', transform: `translate(${center.x} ${center.y})` });
+            pivot.append(svgElement('circle', { r: 2.5 }), svgElement('path', { d: 'M-4 0H4 M0 -4V4' }));
+            nodes.push(pivot);
+            if (selected.length !== 1) continue;
+            for (const handle of resizeHandles(geometry, kind)) {
+                const p = points[handle];
+                nodes.push(svgElement('rect', { class: 'sync-resize-handle', 'data-handle': handle,
+                    x: p.x - HANDLE_PX / 2, y: p.y - HANDLE_PX / 2, width: HANDLE_PX, height: HANDLE_PX }));
+            }
+            const overViewport = contains(viewport.getBoundingClientRect(), pointer, viewport.clientWidth, viewport.clientHeight);
+            if (gesture?.resize) hovered = gesture.cursor;
+            else if (!gesture && !paused() && !root.dataset.addMode && overViewport) {
+                const handle = pickResizeHandle(geometry, kind, pointer);
+                if (handle) hovered = resizeCursor(geometry, handle);
             }
         }
-        const anchorX = resize.includes('w') ? frame0.x + frame0.w : frame0.x;
-        const anchorY = resize.includes('n') ? frame0.y + frame0.h : frame0.y;
-        const kx = frame0.w > 0 ? Math.abs(px - anchorX) / frame0.w : 1;
-        const ky = frame0.h > 0 ? Math.abs(py - anchorY) / frame0.h : 1;
-        let k = Math.max(Math.max(kx, ky), 2 / Math.max(frame0.w, frame0.h, 1));
-        k = Math.min(k, 60);
-        const text = gesture.group.querySelector('text');
-        const image = gesture.group.querySelector('image');
-        const shapeRect = gesture.group.querySelector('rect:not(.sync-shape-hit)');
-        let x, y, w = frame0.w * k, h = frame0.h * k;
-        if (text) {
-            // П17.6 (решение пользователя 1.12): кегль меняется ступенями, не плавно.
-            // Текст Windows — 0,25 мм; встроенный шрифт принтера печает (int)FontHeight —
-            // множитель слота целыми (шаг = 1 множитель, текущий — в data-font-mult).
-            // k перезаписывается ступенчатым kq: тот же коэффициент уходит в СОХРАНИТЬ,
-            // межстрочные (dy) растут вместе с кеглем по коэффициенту блока.
-            if (!gesture.font0) {
-                gesture.font0 = Number(text.getAttribute('font-size'));
-                gesture.dys = Array.from(text.querySelectorAll('tspan')).map(ts => Number(ts.getAttribute('dy')));
-                const mult = Number(text.dataset.fontMult);
-                if (mult > 0) gesture.mult0 = mult;
-            }
-            if (gesture.mult0) {
-                const steppedMult = Math.max(1, Math.round(gesture.mult0 * k));
-                k = steppedMult / gesture.mult0;
-            } else {
-                const steppedMm = Math.max(0.25, Math.round(gesture.font0 * k / 0.25) * 0.25);
-                k = steppedMm / gesture.font0;
-            }
-            k = Math.min(k, 50);
-            w = frame0.w * k;
-            h = frame0.h * k;
-            // текст держит точку выравнивания — рамка растёт вокруг неё
-            if (!gesture.textAnchor) gesture.textAnchor = { x: Number(text.getAttribute('x')), y: Number(text.getAttribute('y')) };
-            x = gesture.textAnchor.x + (frame0.x - gesture.textAnchor.x) * k;
-            y = gesture.textAnchor.y + (frame0.y - gesture.textAnchor.y) * k;
-            text.setAttribute('font-size', (gesture.font0 * k).toFixed(3));
-            Array.from(text.querySelectorAll('tspan')).forEach((ts, i) => {
-                if (gesture.dys[i]) ts.setAttribute('dy', (gesture.dys[i] * k).toFixed(3));
-            });
-        } else {
-            x = resize.includes('w') ? anchorX - w : anchorX;
-            y = resize.includes('n') ? anchorY - h : anchorY;
-            if (image) {
-                image.setAttribute('x', x.toFixed(3));
-                image.setAttribute('y', y.toFixed(3));
-            } else if (shapeRect) {
-                shapeRect.setAttribute('x', x.toFixed(3));
-                shapeRect.setAttribute('y', y.toFixed(3));
-            }
-            if (image || shapeRect) {
-                const target = image || shapeRect;
-                target.setAttribute('width', w.toFixed(3));
-                target.setAttribute('height', h.toFixed(3));
-            }
+        selectionOverlay.setAttribute('transform', matrixString(matrix.inverse()));
+        selectionOverlay.replaceChildren(...nodes);
+        updateCursor(hovered);
+    }
+
+    function beginResize(group, frame, handle, point, id) {
+        const artworkMatrix = artwork.getScreenCTM();
+        if (!invertible(artworkMatrix)) return null;
+        const screenToLocal = frame.matrix.inverse();
+        const toArtwork = artworkMatrix.inverse().multiply(frame.matrix);
+        const font = frame.kind === 'text' ? group.querySelector('text') : null;
+        const size = Number(font?.getAttribute('font-size'));
+        const multiplier = Number(font?.dataset.fontMult);
+        const step = size > 0 ? k => multiplier > 0
+            ? Math.max(1, Math.round(multiplier * k)) / multiplier
+            : Math.max(.25, Math.round(size * k / .25) * .25) / size : null;
+        const minimum = 2 / Number(root.dataset.dotsPerMm);
+        const frame0 = frame.rect;
+        // Freeze both anchors at pointerdown: every preview uses the same original matrix.
+        const anchors = [false, true].map(alt => {
+            const { anchor } = resizeFrame(frame0, handle, { x: 0, y: 0 }, frame.kind, { alt, minimum });
+            return transformPoint(frame.matrix, anchor);
+        });
+        const origin = transformPoint(toArtwork.inverse(), { x: Number(group.dataset.x), y: Number(group.dataset.y) });
+        return { id, point, group, resize: handle, frame0, toArtwork, screenToLocal, anchors, minimum, step,
+            start: transformPoint(screenToLocal, point), origin,
+            cursor: resizeCursor(frame.geometry, handle), kind: frame.kind, moved: false };
+    }
+
+    function resizeTo(point, { shiftKey: shift, altKey: alt }) {
+        const { group, frame0, start, screenToLocal, toArtwork, anchors, kind, step, minimum } = gesture;
+        const local = transformPoint(screenToLocal, point);
+        const delta = { x: local.x - start.x, y: local.y - start.y };
+        const result = resizeFrame(frame0, gesture.resize, delta, kind, { shift, alt, minimum, step });
+        result.anchor = transformPoint(screenToLocal, anchors[alt ? 1 : 0]);
+        const { anchor, kx, ky } = result;
+        // SVGMatrix.scale() is uniform in Chromium. Build the two-axis affine explicitly.
+        const localScale = new DOMMatrix([kx, 0, 0, ky, anchor.x * (1 - kx), anchor.y * (1 - ky)]);
+        const matrix = new DOMMatrix([toArtwork.a, toArtwork.b, toArtwork.c, toArtwork.d, toArtwork.e, toArtwork.f]);
+        group.setAttribute('transform', matrixString(matrix.multiply(localScale).multiply(matrix.inverse())));
+        const { x, y } = transformPoint(toArtwork, scaleAt(gesture.origin, result));
+        gesture.result = { x, y, kx, ky };
+    }
+
+    const drawKinds = new Set(['rect', 'rectfill', 'ellipse', 'line']);
+
+    function updatePlacement(point, { shiftKey: shift, altKey: alt }) {
+        const local = toArtwork(point);
+        if (!local) return;
+        const dotsPerMm = Number(root.dataset.dotsPerMm);
+        const outline = placementFrame(gesture.place, gesture.start, local, { shift, alt, lineThickness: 8 / dotsPerMm });
+        const minimum = 2 / dotsPerMm;
+        if (outline.w < minimum) {
+            if (alt && gesture.place !== 'line') outline.x -= (minimum - outline.w) / 2;
+            outline.w = minimum;
         }
-        gesture.k = k;
-        gesture.frame = { x, y, w, h };
-        hit.setAttribute('x', x.toFixed(3));
-        hit.setAttribute('y', y.toFixed(3));
-        hit.setAttribute('width', w.toFixed(3));
-        hit.setAttribute('height', h.toFixed(3));
+        if (outline.h < minimum) {
+            if (alt && gesture.place !== 'line') outline.y -= (minimum - outline.h) / 2;
+            outline.h = minimum;
+        }
+        const attrs = gesture.place === 'ellipse'
+            ? { cx: outline.x + outline.w / 2, cy: outline.y + outline.h / 2, rx: outline.w / 2, ry: outline.h / 2 }
+            : { x: outline.x, y: outline.y, width: outline.w, height: outline.h };
+        placementOverlay.setAttribute('transform', artwork.getAttribute('transform') ?? '');
+        placementOverlay.replaceChildren(svgElement(gesture.place === 'ellipse' ? 'ellipse' : 'rect', {
+            ...attrs, class: gesture.place === 'rectfill' || gesture.place === 'line' ? 'is-filled' : '',
+        }));
+        gesture.result = outline;
     }
 
     // SVG user units are millimetres. The browser matrix accounts for fractional layout,
     // scrolling and viewBox, so there is no second calculation of the origin.
-    const toDocument = (point, matrix = svg.getScreenCTM()) => point && matrix ? point.matrixTransform(matrix.inverse()) : null;
+    const toDocument = (point, matrix = svg.getScreenCTM()) => point && invertible(matrix) ? transformPoint(matrix.inverse(), point) : null;
+    const toArtwork = point => toDocument(point, artwork.getScreenCTM());
     const position = e => new DOMPoint(e.clientX, e.clientY);
     const paused = () => root.dataset.settingsOpen === 'true';
     const hide = (...elements) => elements.forEach(element => element.setAttribute('visibility', 'hidden'));
@@ -234,15 +270,18 @@ export function initEditor(root, dotnetRef) {
             showPosition('—');
             return;
         }
+        const crosshair = overViewport && root.dataset.cursorMode === 'crosshair';
         if (showX) {
             const x = pointer.x - view.left;
-            line(crossX, x, 0, x, height);
+            if (crosshair) line(crossX, x, 0, x, height);
+            else hide(crossX);
             if (mm.x >= -nonPrintable()) line(markerX, x, 0, x, topBox.height);
             else hide(markerX);
         } else hide(crossX, markerX);
         if (showY) {
             const y = pointer.y - view.top;
-            line(crossY, 0, y, width, y);
+            if (crosshair) line(crossY, 0, y, width, y);
+            else hide(crossY);
             if (mm.y >= 0) line(markerY, 0, y, leftBox.width, y);
             else hide(markerY);
         } else hide(crossY, markerY);
@@ -265,14 +304,14 @@ export function initEditor(root, dotnetRef) {
         }
         drawPointer(matrix, view, width, height);
         fitFrames();
-        refreshHandles();
+        refreshSelection(matrix);
     }
 
     // П17 (замечание пользователя: «рамки длиннее текста, пустое место»): рамка текста
     // подгоняется по фактическому bbox текста в локальных координатах группы — точно обнимает
     // и повёрнутые блоки, при любом шрифте из хранилища. Растры не трогаем: их рамка точна.
     function fitFrames() {
-        for (const g of svg.querySelectorAll('g.sync-shape')) {
+        for (const g of artwork.querySelectorAll('g.sync-shape[data-resize="text"]')) {
             const hit = g.querySelector('rect.sync-shape-hit');
             const text = g.querySelector('text');
             if (!hit || !text || g.querySelector('image')) continue;
@@ -397,6 +436,8 @@ export function initEditor(root, dotnetRef) {
         if (!current) return;
         gesture = null;
         if (current.group && !keepPreview) restoreGroup(current.group);
+        if (current.place && !keepPreview) placementOverlay.replaceChildren();
+        schedule();
         viewport.classList.remove('is-panning');
         if (viewport.hasPointerCapture(current.id)) viewport.releasePointerCapture(current.id);
     }
@@ -408,36 +449,34 @@ export function initEditor(root, dotnetRef) {
             gesture = { id: e.pointerId, point, scrollX: viewport.scrollLeft, scrollY: viewport.scrollTop };
             viewport.classList.add('is-panning');
         } else if (e.button === 0 && !committing) {
-            // П17.4: панель добавления — режим размещения. Следующий клик по канве ставит
-            // новый объект в точку клика: координаты в мм от начала подачи, как рисует канва,
-            // поэтому сдвиг непечатаемой полосы вычитается. Режим одноразовый.
             const addKind = root.dataset.addMode;
             if (addKind) {
-                delete root.dataset.addMode;
-                const mm = toDocument(point);
-                if (mm && Number.isFinite(mm.x) && Number.isFinite(mm.y)) {
-                    void invoke('ShapeAddPlaced', addKind, mm.x - nonPrintable(), mm.y);
-                } else {
-                    void invoke('AddPlacementCancelled');
-                }
-                return;
-            }
-            // Маркер масштаба ищем во всём стеке под курсором: прозрачные рамки соседей
-            // часто лежат поверх маркера, и первый элемент стека — не он.
-            const handle = document.elementsFromPoint(point.x, point.y)
-                .find(el => el.classList?.contains('sync-resize-handle'));
-            if (handle) {
-                const group = handle.closest('g[data-shape-index]');
-                const hit = group?.querySelector('rect.sync-shape-hit');
-                if (group && hit) {
-                    gesture = { id: e.pointerId, point, resize: handle.dataset.handle, group, hit,
-                        frame0: { x: Number(hit.getAttribute('x')), y: Number(hit.getAttribute('y')),
-                                  w: Number(hit.getAttribute('width')), h: Number(hit.getAttribute('height')) },
-                        moved: false };
+                const mm = toArtwork(point);
+                if (!mm) return;
+                if (drawKinds.has(addKind)) {
+                    gesture = { id: e.pointerId, point, place: addKind, start: mm, moved: false };
                     viewport.focus({ preventScroll: true });
                     viewport.setPointerCapture(e.pointerId);
                     e.preventDefault();
-                    return;
+                } else {
+                    commitPlacement(addKind, mm);
+                }
+                return;
+            }
+            const selected = selection();
+            if (selected.length === 1) {
+                const group = selected[0];
+                const frame = screenFrame(group);
+                const handle = frame && pickResizeHandle(frame.geometry, frame.kind, point);
+                if (handle) {
+                    gesture = beginResize(group, frame, handle, point, e.pointerId);
+                    if (gesture) {
+                        viewport.focus({ preventScroll: true });
+                        viewport.setPointerCapture(e.pointerId);
+                        schedule();
+                        e.preventDefault();
+                        return;
+                    }
                 }
             }
             let group = pickGroup(point);
@@ -461,7 +500,7 @@ export function initEditor(root, dotnetRef) {
                     group = current;
                 }
             }
-            const start = toDocument(point);
+            const start = toArtwork(point);
             if (!start) return;
             gesture = { id: e.pointerId, point, group, start, moved: false };
         } else return;
@@ -475,12 +514,13 @@ export function initEditor(root, dotnetRef) {
         pointer = position(e);
         schedule();
         if (gesture?.id !== e.pointerId) return;
-        if (gesture.resize) {
-            if (!gesture.group.isConnected) { clearGesture(); return; }
+        if (gesture.resize || gesture.place) {
+            if ((gesture.group && !gesture.group.isConnected)
+                || (gesture.place && root.dataset.addMode !== gesture.place)) { clearGesture(); return; }
             gesture.moved ||= Math.hypot(pointer.x - gesture.point.x, pointer.y - gesture.point.y) >= 3;
             if (gesture.moved) {
-                const mm = toDocument(pointer);
-                if (mm) resizeTo(mm);
+                if (gesture.resize) resizeTo(pointer, e);
+                else updatePlacement(pointer, e);
             }
             return;
         }
@@ -492,7 +532,7 @@ export function initEditor(root, dotnetRef) {
         if (!gesture.group.isConnected) { clearGesture(); return; }
         gesture.moved ||= Math.hypot(pointer.x - gesture.point.x, pointer.y - gesture.point.y) >= 3;
         if (!gesture.moved) return;
-        const mm = toDocument(pointer);
+        const mm = toArtwork(pointer);
         if (mm) {
             gesture.group.classList.add('is-dragging');
             gesture.group.setAttribute('transform', `translate(${mm.x - gesture.start.x} ${mm.y - gesture.start.y})`);
@@ -503,27 +543,42 @@ export function initEditor(root, dotnetRef) {
         if (gesture?.id !== e.pointerId) return;
         move(e);
         if (!gesture) return;
+        if (gesture.place) {
+            const { place, start, result } = gesture;
+            clearGesture(!!result);
+            commitPlacement(place, start, result);
+            return;
+        }
         if (gesture.resize) {
-            const { group, moved } = gesture;
+            const { group, result } = gesture;
             const index = Number(group.dataset.shapeIndex);
-            const final = moved ? gesture.frame : null;
-            const scale = moved ? gesture.k : null;
-            clearGesture(true);
-            if (!final) { void invoke('ShapeClicked', index, false); return; }
+            clearGesture(!!result);
+            if (!result) { void invoke('ShapeClicked', index, false); return; }
             committing = true;
-            void invoke('ShapeResized', index, final.x, final.y, final.w, final.h, scale)
-                .finally(() => { committing = false; });
+            void invoke('ShapeResized', index, result.x, result.y, result.kx, result.ky)
+                .finally(() => { restoreGroup(group); committing = false; schedule(); });
             return;
         }
         const { group, start, moved } = gesture;
         if (!group) { clearGesture(); return; }
         const index = Number(group.dataset.shapeIndex);
-        const mm = moved ? toDocument(position(e)) : null;
+        const mm = moved ? toArtwork(position(e)) : null;
         clearGesture(!!mm);
         if (!mm) { void invoke('ShapeClicked', index, false); return; }
         committing = true;
         void invoke('ShapeDragged', index, Number(group.dataset.x) + mm.x - start.x, Number(group.dataset.y) + mm.y - start.y)
             .finally(() => { restoreGroup(group); committing = false; });
+    }
+
+    function commitPlacement(kind, start, rect) {
+        delete root.dataset.addMode;
+        committing = true;
+        void invoke('ShapeAddPlaced', kind, rect?.x ?? start.x, rect?.y ?? start.y,
+            rect?.w ?? null, rect?.h ?? null, rect?.vertical ?? false).finally(() => {
+            placementOverlay.replaceChildren();
+            committing = false;
+            schedule();
+        });
     }
 
     function onLeave() { pointer = null; schedule(); }
@@ -540,17 +595,26 @@ export function initEditor(root, dotnetRef) {
     listen(viewport, 'pointercancel', cancel);
     listen(viewport, 'lostpointercapture', cancel);
     listen(viewport, 'auxclick', e => { if (e.button === 1) e.preventDefault(); });
-    listen(viewport, 'keydown', e => {
-        if (e.key !== 'Escape') return;
-        clearGesture();
-    });
-    // П17.4 (1.12): Esc снимает режим вставки, где бы ни был фокус (после клика по кнопке
-    // панели фокус остаётся на ней, до viewport'а событие не доходит).
+    // A key press/release recomputes from the current pointer even if it did not move.
+    function updateModifiers(e) {
+        if (!gesture || (!gesture.resize && !gesture.place) || (e.key !== 'Shift' && e.key !== 'Alt')) return;
+        if (e.key === 'Alt') e.preventDefault();
+        if (!pointer || !gesture.moved) return;
+        if (gesture.resize) resizeTo(pointer, e);
+        else if (gesture.place) updatePlacement(pointer, e);
+        schedule();
+    }
     listen(window, 'keydown', e => {
-        if (e.key !== 'Escape' || !root.dataset.addMode) return;
-        delete root.dataset.addMode;
-        void invoke('AddPlacementCancelled');
+        if (e.key === 'Escape') {
+            clearGesture();
+            if (root.dataset.addMode) {
+                delete root.dataset.addMode;
+                void invoke('AddPlacementCancelled');
+            }
+        } else updateModifiers(e);
     });
+    listen(window, 'keyup', updateModifiers);
+    if (document.fonts) listen(document.fonts, 'loadingdone', () => schedule());
     listen(window, 'blur', () => { clearGesture(); onLeave(); });
     listen(viewport, 'scroll', () => schedule(true));
     listen(window, 'scroll', () => schedule());
@@ -571,10 +635,11 @@ export function initEditor(root, dotnetRef) {
     dimensions.observe(viewport);
     const settings = new MutationObserver(records => {
         if (paused()) { clearGesture(); pointer = null; }
+        if (gesture?.place && root.dataset.addMode !== gesture.place) clearGesture();
         if (records.some(record => record.target === svg || record.target === artwork)) updateLayout();
         schedule(true);
     });
-    settings.observe(root, { attributeFilter: ['data-unit', 'data-units-per-mm', 'data-settings-open'] });
+    settings.observe(root, { attributeFilter: ['data-unit', 'data-units-per-mm', 'data-settings-open', 'data-cursor-mode', 'data-add-mode'] });
     settings.observe(svg, { attributeFilter: ['width', 'height', 'viewBox', 'data-non-printable-mm'] });
     if (artwork) settings.observe(artwork, { childList: true });
     const lifecycle = new MutationObserver(() => { if (!root.isConnected) cleanup(); });
@@ -582,6 +647,9 @@ export function initEditor(root, dotnetRef) {
     function cleanup() {
         events.abort();
         clearGesture();
+        selectionOverlay.remove();
+        placementOverlay.remove();
+        updateCursor(null);
         dimensions.disconnect();
         settings.disconnect();
         lifecycle.disconnect();

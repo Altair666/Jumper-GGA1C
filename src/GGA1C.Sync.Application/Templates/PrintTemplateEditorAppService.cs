@@ -1,4 +1,4 @@
-﻿// Веб-редактор наклеек (П12). Рабочая область — по модели GoLabel: канва в мм от физического
+// Веб-редактор наклеек (П12). Рабочая область — по модели GoLabel: канва в мм от физического
 // размера, зум слайдером, линейки мм/см/дюймы/пиксели, отрисовка вектором в браузере. Сервер
 // отдаёт геометрию и растры объектов тем же кодом, что печать (LabelPreview.RenderShapePng
 // поверх RasterShapeBitmaps), поэтому растровые объекты на канве — ровно то, что уйдёт на
@@ -223,8 +223,23 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         }
 
         float dpm = editor.Template.Setup.DotsPerMm;
-        var element = EzpxShapeFactory.Create(kind, input.XMm * dpm, input.YMm * dpm,
-            editor.NextShapeId(), imageBase64, input.FileName);
+        float x = input.XMm * dpm, y = input.YMm * dpm;
+        if (!float.IsFinite(x) || !float.IsFinite(y))
+            throw new UserFriendlyException("Некорректная позиция фигуры.");
+        var element = EzpxShapeFactory.Create(kind, x, y, editor.NextShapeId(), imageBase64, input.FileName);
+        if (input.WidthMm.HasValue || input.HeightMm.HasValue)
+        {
+            if (input.WidthMm is not { } width || input.HeightMm is not { } height)
+                throw new UserFriendlyException("Для протяжки нужны оба размера фигуры.");
+            try
+            {
+                EzpxShapeFactory.SetDrawnSize(element, kind, width * dpm, height * dpm, input.VerticalLine);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new UserFriendlyException(ex.Message);
+            }
+        }
         int index = editor.AddShape(element);
         if (kind is EzpxShapeKind.WindowText or EzpxShapeKind.Image or EzpxShapeKind.BarCode)
         {
@@ -398,6 +413,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 Y = s.Y,
                 Width = SizeOf(s).Width,
                 Height = SizeOf(s).Height,
+                ResizeMode = ResizeModeOf(s),
                 Data = s is EzpxGraphic g ? g.Data : "",
                 IsPrint = s.IsPrint,
                 FontHeightPoints = s is EzpxText text ? text.FontHeight : 1f,
@@ -441,6 +457,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 dto.RasterPngBase64 = Convert.ToBase64String(raster.Png);
                 dto.RasterWidthDots = raster.WidthDots;
                 dto.RasterHeightDots = raster.HeightDots;
+                dto.RasterOffsetXDots = raster.OffsetXDots;
+                dto.RasterOffsetYDots = raster.OffsetYDots;
             }
 
             return dto;
@@ -525,8 +543,23 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             c.TextAlign, c.Bold, c.Italic, c.Underline, c.FontFamily, c.FontHeightPoints)).ToArray();
     }
 
+    private static string ResizeModeOf(EzpxShape shape) => shape switch
+    {
+        EzpxText => "text",
+        EzpxBarCode => "uniform",
+        EzpxRectangle => "free",
+        EzpxLine { LineShape: LineShape.HLine } => "line-x",
+        EzpxLine { LineShape: LineShape.VLine } => "line-y",
+        EzpxLine { LineShape: LineShape.FillRect } => "free",
+        EzpxRasterShape { TypeName: "Ellipse" } => "free",
+        EzpxRasterShape { TypeName: "Image" } image => (bool?)image.Element?.Element("FixedAspectRatio") == true ? "uniform" : "free",
+        EzpxRasterShape { TypeName: "WindowText" or "WindowTextBox" or "GdiWindowTextBox" } => "uniform",
+        _ => "none",
+    };
+
     private static (float? Width, float? Height) SizeOf(EzpxShape s) => s switch
     {
+        EzpxRasterShape { IsGraphic: false } r => (r.Width, r.Height),
         EzpxRasterShape r => (r.BoundRect.Width, r.BoundRect.Height),
         EzpxBarCode b => (b.Width, b.Height),
         EzpxRectangle rect => (rect.Width, rect.Height),

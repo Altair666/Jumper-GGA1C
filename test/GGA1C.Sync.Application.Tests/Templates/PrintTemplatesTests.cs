@@ -212,6 +212,43 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
     }
 
     [Fact]
+    public async Task DrawnEllipseRoundTripsThroughEditorService()
+    {
+        var template = await _templates.CreateLabelAsync(new PrintTemplateCreateDto
+        {
+            Name = "Drawn ellipse", Kind = PrintTemplateKind.ProductLabel, BasePlatformId = 4,
+            WidthMm = 60f, HeightMm = 40f,
+        });
+        var original = await _editor.OpenAsync(template.Id);
+        var dpm = original.DotsPerMm;
+        var added = await _editor.AddShapeAsync(new TemplateEditorAddShapeDto
+        {
+            TemplateId = template.Id, Kind = "ellipse", ExpectedFileHash = original.FileHash,
+            XMm = 63.5f, YMm = 8.25f, WidthMm = 15.25f, HeightMm = 7.5f,
+        });
+        var ellipse = added.Shapes.ShouldHaveSingleItem();
+        ellipse.ResizeMode.ShouldBe("free");
+        ellipse.IsRaster.ShouldBeTrue();
+        ellipse.X.ShouldBe(63.5f * dpm, 0.001f);
+        ellipse.Width!.Value.ShouldBe(15.25f * dpm, 0.001f);
+        ellipse.Height!.Value.ShouldBe(7.5f * dpm, 0.001f);
+
+        await _editor.SaveAsync(new TemplateEditorChangesDto
+        {
+            TemplateId = template.Id, ExpectedFileHash = added.FileHash,
+            Changes = [new TemplateEditorShapeChangeDto
+            {
+                Index = ellipse.Index, X = ellipse.X - 12.5f,
+                Y = ellipse.Y, Width = ellipse.Width + 12.5f, Height = ellipse.Height,
+            }],
+        });
+        var reopened = (await _editor.OpenAsync(template.Id)).Shapes.ShouldHaveSingleItem();
+        (reopened.X + reopened.Width!.Value).ShouldBe(ellipse.X + ellipse.Width.Value, 0.001f);
+        reopened.Width.Value.ShouldBe(ellipse.Width.Value + 12.5f, 0.001f);
+        reopened.Height!.Value.ShouldBe(ellipse.Height.Value, 0.001f);
+    }
+
+    [Fact]
     public async Task AddShape_Places_At_Click_And_Saves_New_Version()
     {
         var template = await UploadEditableLabelAsync();

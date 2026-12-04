@@ -55,6 +55,99 @@ public class EzpxShapeFactoryTests
         return Convert.ToBase64String(stream.ToArray());
     }
 
+    [Theory]
+    [InlineData(EzpxShapeKind.Rectangle, false, 121.5f, 35.25f)]
+    [InlineData(EzpxShapeKind.RectangleFill, false, 121.5f, 35.25f)]
+    [InlineData(EzpxShapeKind.Ellipse, false, 121.5f, 35.25f)]
+    [InlineData(EzpxShapeKind.Line, false, 121.5f, 8f)]
+    [InlineData(EzpxShapeKind.Line, true, 8f, 35.25f)]
+    public void DrawnSizeUsesNativeFields(EzpxShapeKind kind, bool vertical, float width, float height)
+    {
+        var (doc, e) = BuildDocument(kind);
+        EzpxShapeFactory.SetDrawnSize(e, kind, 121.5f, 35.25f, vertical);
+        var shape = EzpxReader.Load(new MemoryStream(BytesOf(doc))).Label.Shapes.Single();
+        var size = shape switch
+        {
+            EzpxRectangle rect => (rect.Width, rect.Height),
+            EzpxLine line => (line.Width, line.Height),
+            EzpxRasterShape ellipse => (ellipse.Width, ellipse.Height),
+            _ => throw new InvalidOperationException(),
+        };
+        size.ShouldBe((width, height));
+        if (shape is EzpxLine lineShape && kind == EzpxShapeKind.Line)
+            lineShape.LineShape.ShouldBe(vertical ? LineShape.VLine : LineShape.HLine);
+    }
+
+    [Fact]
+    public void ResizedEllipseKeepsNativeSizeAndPositionAfterSave()
+    {
+        var (doc, _) = BuildDocument(EzpxShapeKind.Ellipse);
+        var editor = EzpxEditor.Load(new MemoryStream(BytesOf(doc)));
+        editor.Apply([new EzpxShapeEdit(0, X: -6.25f, Y: 22.75f, Width: 117.5f, Height: 29.5f)]);
+        using var saved = new MemoryStream();
+        editor.Save(saved);
+        saved.Position = 0;
+        var ellipse = Assert.IsType<EzpxRasterShape>(EzpxReader.Load(saved).Label.Shapes.Single());
+        (ellipse.X, ellipse.Y, ellipse.Width, ellipse.Height).ShouldBe((-6.25f, 22.75f, 117.5f, 29.5f));
+        var png = LabelPreview.RenderShapePng(ellipse, 203f)!.Value;
+        (png.WidthDots, png.HeightDots).ShouldBe((117, 29));
+    }
+
+    [Theory]
+    [InlineData("RotateNoneFlipNone", false, false)]
+    [InlineData("RotateNoneFlipX", true, false)]
+    [InlineData("RotateNoneFlipY", false, true)]
+    [InlineData("RotateNoneFlipXY", true, true)]
+    public void ImageFlipSurvivesResizeAndSave(string flip, bool flipX, bool flipY)
+    {
+        var (doc, e) = BuildDocument(EzpxShapeKind.Image);
+        using var source = new Bitmap(24, 20, PixelFormat.Format24bppRgb);
+        using (var graphics = Graphics.FromImage(source))
+        {
+            graphics.Clear(Color.White);
+            graphics.FillRectangle(Brushes.Black, 1, 1, 9, 8);
+        }
+        using var attachment = new MemoryStream();
+        source.Save(attachment, ImageFormat.Png);
+        e.SetElementValue("BitmapCmd", Convert.ToBase64String(attachment.ToArray()));
+        e.SetElementValue("RotationFlip", flip);
+        var editor = EzpxEditor.Load(new MemoryStream(BytesOf(doc)));
+        editor.Apply([new EzpxShapeEdit(0, X: 31.5f, Y: 28.25f, Width: 48.5f, Height: 40.25f)]);
+        using var saved = new MemoryStream();
+        editor.Save(saved);
+        saved.Position = 0;
+        var image = Assert.IsType<EzpxRasterShape>(EzpxReader.Load(saved).Label.Shapes.Single());
+        (image.X, image.Y, image.BoundRect.Width, image.BoundRect.Height).ShouldBe((31.5f, 28.25f, 48.5f, 40.25f));
+        var png = LabelPreview.RenderShapePng(image, 203f)!.Value;
+        using var stream = new MemoryStream(png.Png);
+        using var bitmap = new Bitmap(stream);
+        bitmap.GetPixel(flipX ? 39 : 8, flipY ? 32 : 7).A.ShouldBe((byte)255);
+        bitmap.GetPixel(flipX ? 8 : 39, flipY ? 7 : 32).A.ShouldBe((byte)0);
+    }
+
+    [Fact]
+    public void RotatedWindowTextUsesNativeRasterOffsetAndPersistsFontScale()
+    {
+        var (doc, e) = BuildDocument(EzpxShapeKind.WindowText);
+        e.SetAttributeValue("Direction", "Angle90");
+        e.SetAttributeValue("FontCmd", "Arial,24,B");
+        var editor = EzpxEditor.Load(new MemoryStream(BytesOf(doc)));
+        var shape = Assert.IsType<EzpxRasterShape>(editor.Template.Label.Shapes.Single());
+        var before = LabelPreview.RenderShapePng(shape, 203f)!.Value;
+        before.OffsetXDots.ShouldNotBe(0d);
+        editor.Apply([new EzpxShapeEdit(0, Width: shape.BoundRect.Width * 1.5f,
+            Height: shape.BoundRect.Height * 1.5f, FontScale: 1.5f)]);
+        using var saved = new MemoryStream();
+        editor.Save(saved);
+        saved.Position = 0;
+        var reopened = Assert.IsType<EzpxRasterShape>(EzpxReader.Load(saved).Label.Shapes.Single());
+        reopened.Element!.Attribute("FontCmd")!.Value.ShouldBe("Arial,36,B");
+        var after = LabelPreview.RenderShapePng(reopened, 203f)!.Value;
+        after.WidthDots.ShouldBeGreaterThan(before.WidthDots);
+        after.HeightDots.ShouldBeGreaterThan(before.HeightDots);
+        after.OffsetXDots.ShouldNotBe(0d);
+    }
+
     private static XDocument EmptyDocument()
     {
         return new XDocument(new XElement("PrintJob",
