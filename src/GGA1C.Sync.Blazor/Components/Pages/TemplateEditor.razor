@@ -3,6 +3,7 @@
 @using GGA1C.Sync.Templates
 @using GGA1C.Sync.Printing
 @using GGA1C.Sync.Printing.Profiles
+@using GGA1C.Sync.Printing.GoLabel.Ezpx
 @using System.Text
 @using System.Text.Json
 @using System.Globalization
@@ -269,6 +270,7 @@ else
 
     <div @ref="_editorRoot" data-unit="@UnitShort(Unit)" data-units-per-mm="@GeometryNumber(UnitsPerMm)"
          data-settings-open="@(SettingsOpen ? "true" : "false")" data-dots-per-mm="@GeometryNumber(Model.DotsPerMm)"
+         data-default-stroke-mm="@GeometryNumber(EzpxShapeFactory.DefaultStrokeMm)"
          data-cursor-mode="@(_crosshairCursor ? "crosshair" : "arrow")" @onclick="CloseOverlays">
     <MudPaper Class="pa-2 mb-2" Elevation="1">
         <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center" Class="sync-editor-toolbar">
@@ -1273,7 +1275,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=fixed-contours");
+            "import", "./js/sync-editor-viewport-left-band.js?v=shape-stroke-mm");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);

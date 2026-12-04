@@ -268,7 +268,7 @@ export function initEditor(root, dotnetRef) {
         const local = toArtwork(point);
         if (!local) return;
         const dotsPerMm = Number(root.dataset.dotsPerMm);
-        const outline = placementFrame(gesture.place, gesture.start, local, { shift, alt, lineThickness: 8 / dotsPerMm });
+        const outline = placementFrame(gesture.place, gesture.start, local, { shift, alt, lineThickness: Number(root.dataset.defaultStrokeMm) });
         const minimum = 2 / dotsPerMm;
         if (outline.w < minimum) {
             if (alt && gesture.place !== 'line') outline.x -= (minimum - outline.w) / 2;

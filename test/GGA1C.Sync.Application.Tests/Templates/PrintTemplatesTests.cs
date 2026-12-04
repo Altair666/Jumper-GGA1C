@@ -229,6 +229,7 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
         var ellipse = added.Shapes.ShouldHaveSingleItem();
         ellipse.ResizeMode.ShouldBe("free");
         ellipse.IsRaster.ShouldBeTrue();
+        (ellipse.EllipsePaint!.StrokeDots / dpm).ShouldBe(0.333f, 0.00001f);
         ellipse.X.ShouldBe(63.5f * dpm, 0.001f);
         ellipse.Width!.Value.ShouldBe(15.25f * dpm, 0.001f);
         ellipse.Height!.Value.ShouldBe(7.5f * dpm, 0.001f);
@@ -246,6 +247,7 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
         (reopened.X + reopened.Width!.Value).ShouldBe(ellipse.X + ellipse.Width.Value, 0.001f);
         reopened.Width.Value.ShouldBe(ellipse.Width.Value + 12.5f, 0.001f);
         reopened.Height!.Value.ShouldBe(ellipse.Height.Value, 0.001f);
+        reopened.EllipsePaint!.StrokeDots.ShouldBe(ellipse.EllipsePaint!.StrokeDots);
     }
 
     [Fact]

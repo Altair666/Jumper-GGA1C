@@ -68,28 +68,32 @@ public static class EzpxXml
 
 public static class EzpxShapeFactory
 {
+    public const double DefaultStrokeMm = 0.333;
+
     /// <summary>
     /// Новый объект по виду. Место и размеры — точки принтера; данные — конструкторные
     /// значения GoLabel («QLabel» у текстов, «1234» у штрихкода), картинка — содержимое файла.
     /// <paramref name="id"/> — номер объекта: GoLabel ставит Id сам (ObjectId++), здесь —
     /// следующий за максимальным в файле, чтобы ItemLabel не спорил с существующими.
+    /// <paramref name="dotsPerMm"/> — масштаб шаблона для перевода толщины контура в точки.
     /// <paramref name="imageFileName"/> — исходное имя файла картинки: GoLabel зависает
     /// на предпросмотре/печати картинки с пустым FileName (грабли П17.4, см. docs/printing);
     /// пишем туда имя загрузки — файла по нему на машине печати нет, GoLabel берёт BitmapCmd.
     /// </summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public static XElement Create(EzpxShapeKind kind, float xDots, float yDots, int id,
-        string? imageBase64 = null, string? imageFileName = null)
+        float dotsPerMm, string? imageBase64 = null, string? imageFileName = null)
     {
+        var strokeDots = (float)(DefaultStrokeMm * dotsPerMm);
         return kind switch
         {
             EzpxShapeKind.Text => Text(xDots, yDots, id),
             EzpxShapeKind.WindowText => WindowText(xDots, yDots, id),
             EzpxShapeKind.BarCode => BarCode(xDots, yDots, id),
-            EzpxShapeKind.Line => Line(xDots, yDots, id),
-            EzpxShapeKind.Rectangle => Rectangle(xDots, yDots, id),
+            EzpxShapeKind.Line => Line(xDots, yDots, id, strokeDots),
+            EzpxShapeKind.Rectangle => Rectangle(xDots, yDots, id, strokeDots),
             EzpxShapeKind.RectangleFill => RectangleFill(xDots, yDots, id),
-            EzpxShapeKind.Ellipse => Ellipse(xDots, yDots, id),
+            EzpxShapeKind.Ellipse => Ellipse(xDots, yDots, id, strokeDots),
             EzpxShapeKind.Image => Image(xDots, yDots, id, imageBase64
                 ?? throw new ArgumentException("Для картинки нужен файл (base64).", nameof(imageBase64)),
                 imageFileName),
@@ -108,9 +112,11 @@ public static class EzpxShapeFactory
 
         if (kind == EzpxShapeKind.Line)
         {
+            // У линии толщина хранится как поперечный размер, а протяжка задаёт длину.
+            var thickness = (float)shape.Element((string?)shape.Element("lineShape") == "VLine" ? "Width" : "Height")!;
             shape.SetElementValue("lineShape", verticalLine ? "VLine" : "HLine");
-            if (verticalLine) width = 8;
-            else height = 8;
+            if (verticalLine) width = thickness;
+            else height = thickness;
         }
         shape.SetElementValue("Width", EzpxXml.Num(width));
         shape.SetElementValue("Height", EzpxXml.Num(height));
@@ -301,20 +307,20 @@ public static class EzpxShapeFactory
         return shape;
     }
 
-    /// <summary>Line: горизонтальная линия 80×8 точек (10×1 мм) — старт для растягивания.</summary>
-    private static XElement Line(float x, float y, int id) =>
+    /// <summary>Line: горизонтальная линия длиной 80 точек.</summary>
+    private static XElement Line(float x, float y, int id, float strokeDots) =>
         Shape("Line", "L", x, y, id, $"L{id}",
             new XElement("lineShape", "HLine"),
-            new XElement("Height", 8),
+            new XElement("Height", EzpxXml.Num(strokeDots)),
             new XElement("Operation", 111),
             new XElement("Width", 80));
 
-    /// <summary>QRectangle: рамка 80×40 точек (10×5 мм), толщина сторон по точке.</summary>
-    private static XElement Rectangle(float x, float y, int id) =>
+    /// <summary>QRectangle: рамка 80×40 точек с одинаковой толщиной сторон.</summary>
+    private static XElement Rectangle(float x, float y, int id, float strokeDots) =>
         Shape("QRectangle", "R", x, y, id, $"R{id}",
             new XElement("Height", 40),
-            new XElement("HStroke", 1),
-            new XElement("VStroke", 1),
+            new XElement("HStroke", EzpxXml.Num(strokeDots)),
+            new XElement("VStroke", EzpxXml.Num(strokeDots)),
             new XElement("Width", 80));
 
     /// <summary>Закрашенный прямоугольник: Line с lineShape=FillRect 80×40 — печатается
@@ -326,14 +332,14 @@ public static class EzpxShapeFactory
             new XElement("Operation", 111),
             new XElement("Width", 80));
 
-    /// <summary>Эллипс 80×40 — по схеме эталона GoLabel: заливка выключена, контур в точку,
+    /// <summary>Эллипс 80×40 — по схеме эталона GoLabel: заливка выключена,
     /// сплошная линия; рисуется растром Q тем же кодом, что печать (EllipseBitmap).</summary>
-    private static XElement Ellipse(float x, float y, int id)
+    private static XElement Ellipse(float x, float y, int id, float strokeDots)
     {
         var shape = Shape("Ellipse", "E", x, y, id, $"E{id}",
             new XElement("DashStyle", "Solid"),
             new XElement("Height", 40),
-            new XElement("Stroke", 1),
+            new XElement("Stroke", EzpxXml.Num(strokeDots)),
             new XElement("Width", 80));
         // Общий заголовок ставит bFill="true"; SetAttributeValue перезаписывает на эталонное.
         shape.SetAttributeValue("bFill", false);

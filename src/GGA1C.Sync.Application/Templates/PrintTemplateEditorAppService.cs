@@ -226,7 +226,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         float x = input.XMm * dpm, y = input.YMm * dpm;
         if (!float.IsFinite(x) || !float.IsFinite(y))
             throw new UserFriendlyException("Некорректная позиция фигуры.");
-        var element = EzpxShapeFactory.Create(kind, x, y, editor.NextShapeId(), imageBase64, input.FileName);
+        var element = EzpxShapeFactory.Create(kind, x, y, editor.NextShapeId(), dpm, imageBase64, input.FileName);
         if (input.WidthMm.HasValue || input.HeightMm.HasValue)
         {
             if (input.WidthMm is not { } width || input.HeightMm is not { } height)

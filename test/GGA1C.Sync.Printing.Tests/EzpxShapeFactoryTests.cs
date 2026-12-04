@@ -18,16 +18,16 @@ public class EzpxShapeFactoryTests
 {
     // ── Обвязка: документ с одним созданным объектом ──────────────────────────
 
-    private static (XDocument Doc, XElement Shape) BuildDocument(EzpxShapeKind kind)
+    private static (XDocument Doc, XElement Shape) BuildDocument(EzpxShapeKind kind, int dpi = 203)
     {
         var image = kind == EzpxShapeKind.Image ? TinyPng() : null;
-        var shape = EzpxShapeFactory.Create(kind, 55.5f, 12.25f, 7, image);
+        var shape = EzpxShapeFactory.Create(kind, 55.5f, 12.25f, 7, new EzpxSetup { Dpi = dpi }.DotsPerMm, image);
         var doc = new XDocument(new XElement("PrintJob",
             new XAttribute(XNamespace.Xmlns + "xsi", EzpxXml.Xsi.NamespaceName!),
             new XElement("FormatVersion", 1),
             new XElement("Label", new XElement("qlabel", shape)),
             new XElement("Setup", new XAttribute("LabelWidth", 50f), new XAttribute("LabelLength", 30f),
-                new XElement("Dpi", 203))));
+                new XElement("Dpi", dpi))));
         return (doc, shape);
     }
 
@@ -59,8 +59,8 @@ public class EzpxShapeFactoryTests
     [InlineData(EzpxShapeKind.Rectangle, false, 121.5f, 35.25f)]
     [InlineData(EzpxShapeKind.RectangleFill, false, 121.5f, 35.25f)]
     [InlineData(EzpxShapeKind.Ellipse, false, 121.5f, 35.25f)]
-    [InlineData(EzpxShapeKind.Line, false, 121.5f, 8f)]
-    [InlineData(EzpxShapeKind.Line, true, 8f, 35.25f)]
+    [InlineData(EzpxShapeKind.Line, false, 121.5f, 2.66067f)]
+    [InlineData(EzpxShapeKind.Line, true, 2.66067f, 35.25f)]
     public void DrawnSizeUsesNativeFields(EzpxShapeKind kind, bool vertical, float width, float height)
     {
         var (doc, e) = BuildDocument(kind);
@@ -73,9 +73,53 @@ public class EzpxShapeFactoryTests
             EzpxRasterShape ellipse => (ellipse.Width, ellipse.Height),
             _ => throw new InvalidOperationException(),
         };
-        size.ShouldBe((width, height));
+        size.Item1.ShouldBe(width, 0.00001f);
+        size.Item2.ShouldBe(height, 0.00001f);
         if (shape is EzpxLine lineShape && kind == EzpxShapeKind.Line)
             lineShape.LineShape.ShouldBe(vertical ? LineShape.VLine : LineShape.HLine);
+    }
+
+    [Theory]
+    [InlineData(203, 2.66067f)]
+    [InlineData(300, 3.996f)]
+    [InlineData(600, 7.992f)]
+    public void NewShapeStrokeIsPoint333MillimetresWithClickOrDrag(int dpi, float strokeDots)
+    {
+        var kinds = new[] { EzpxShapeKind.Rectangle, EzpxShapeKind.Ellipse, EzpxShapeKind.Line };
+        foreach (var kind in kinds)
+        {
+            var (doc, e) = BuildDocument(kind, dpi);
+            void AssertStroke(bool vertical)
+            {
+                var shape = EzpxReader.Load(new MemoryStream(BytesOf(doc))).Label.Shapes.Single();
+                switch (shape)
+                {
+                    case EzpxRectangle rect:
+                        rect.HStroke.ShouldBe(strokeDots, 0.00001f);
+                        rect.VStroke.ShouldBe(strokeDots, 0.00001f);
+                        break;
+                    case EzpxRasterShape ellipse:
+                        var paint = LabelPreview.ReadEllipsePaint(ellipse);
+                        paint.StrokeDots.ShouldBe(strokeDots, 0.00001f);
+                        paint.DrawStroke.ShouldBeTrue();
+                        break;
+                    case EzpxLine line:
+                        line.LineShape.ShouldBe(vertical ? LineShape.VLine : LineShape.HLine);
+                        (vertical ? line.Width : line.Height).ShouldBe(strokeDots, 0.00001f);
+                        break;
+                    default:
+                        throw new InvalidOperationException($"Unexpected shape {shape.TypeName}");
+                }
+            }
+            AssertStroke(vertical: false);
+            EzpxShapeFactory.SetDrawnSize(e, kind, 120f, 55f);
+            AssertStroke(vertical: false);
+            if (kind == EzpxShapeKind.Line)
+            {
+                EzpxShapeFactory.SetDrawnSize(e, kind, 120f, 55f, verticalLine: true);
+                AssertStroke(vertical: true);
+            }
+        }
     }
 
     [Fact]
@@ -258,14 +302,14 @@ public class EzpxShapeFactoryTests
         var line = Assert.IsType<EzpxLine>(ReadBack(EzpxShapeKind.Line).Label.Shapes.Single());
         line.LineShape.ShouldBe(LineShape.HLine);
         line.Width.ShouldBe(80f);
-        line.Height.ShouldBe(8f);
+        line.Height.ShouldBe(2.66067f, 0.00001f);
         line.Operation.ShouldBe('o');
 
         var rect = Assert.IsType<EzpxRectangle>(ReadBack(EzpxShapeKind.Rectangle).Label.Shapes.Single());
         rect.Width.ShouldBe(80f);
         rect.Height.ShouldBe(40f);
-        rect.HStroke.ShouldBe(1f);
-        rect.VStroke.ShouldBe(1f);
+        rect.HStroke.ShouldBe(2.66067f, 0.00001f);
+        rect.VStroke.ShouldBe(2.66067f, 0.00001f);
     }
 
     [Fact]
@@ -311,7 +355,7 @@ public class EzpxShapeFactoryTests
     [Fact]
     public void Картинка_без_файла_не_создаётся()
     {
-        Should.Throw<ArgumentException>(() => EzpxShapeFactory.Create(EzpxShapeKind.Image, 1f, 1f, 1));
+        Should.Throw<ArgumentException>(() => EzpxShapeFactory.Create(EzpxShapeKind.Image, 1f, 1f, 1, 7.99f));
     }
 
     // ── Файл фабрики живёт как файл GoLabel: правки и удаление через EzpxEditor ──
@@ -328,7 +372,7 @@ public class EzpxShapeFactoryTests
     public void Добавление_и_правки_через_EzpxEditor(EzpxShapeKind kind)
     {
         var editor = EzpxEditor.Load(new MemoryStream(BytesOf(EmptyDocument()), writable: false));
-        var element = EzpxShapeFactory.Create(kind, 55.5f, 12.25f, editor.NextShapeId(),
+        var element = EzpxShapeFactory.Create(kind, 55.5f, 12.25f, editor.NextShapeId(), editor.Template.Setup.DotsPerMm,
             kind == EzpxShapeKind.Image ? TinyPng() : null);
 
         int index = editor.AddShape(element);
@@ -385,7 +429,7 @@ public class EzpxShapeFactoryTests
     public void Правка_свойств_текста_меняет_атрибуты_и_FontCmd()
     {
         var editor = EzpxEditor.Load(new MemoryStream(BytesOf(EmptyDocument()), writable: false));
-        int index = editor.AddShape(EzpxShapeFactory.Create(EzpxShapeKind.Text, 10f, 10f, editor.NextShapeId()));
+        int index = editor.AddShape(EzpxShapeFactory.Create(EzpxShapeKind.Text, 10f, 10f, editor.NextShapeId(), editor.Template.Setup.DotsPerMm));
 
         editor.Apply([new EzpxShapeEdit(index,
             TextAlign: "Center", Bold: true, FontFamily: "Impact", FontHeightPoints: 24f)]);
@@ -447,7 +491,7 @@ public class EzpxShapeFactoryTests
         }
         var editor = EzpxEditor.Load(new MemoryStream(file, writable: false));
 
-        int index = editor.AddShape(EzpxShapeFactory.Create(EzpxShapeKind.Text, 8f, 8f, editor.NextShapeId()));
+        int index = editor.AddShape(EzpxShapeFactory.Create(EzpxShapeKind.Text, 8f, 8f, editor.NextShapeId(), editor.Template.Setup.DotsPerMm));
         using var saved = new MemoryStream();
         editor.Save(saved);
 
