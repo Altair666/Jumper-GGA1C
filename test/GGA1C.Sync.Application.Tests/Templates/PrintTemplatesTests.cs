@@ -211,6 +211,28 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
             new PrintTemplateCreateDto { Name = "PDF", Kind = PrintTemplateKind.Pdf, BasePlatformId = 4 }));
     }
 
+    [Theory]
+    [InlineData(false, 48f, 48f)]
+    [InlineData(true, 13f, 8f)]
+    public async Task RectangleSizeAndStrokeRoundTripThroughEditorService(bool drawn, float width, float height)
+    {
+        var template = await UploadEditableLabelAsync();
+        var opened = await _editor.OpenAsync(template.Id);
+        var dpm = opened.DotsPerMm;
+        await _editor.AddShapeAsync(new TemplateEditorAddShapeDto
+        {
+            TemplateId = template.Id, Kind = "rect", ExpectedFileHash = opened.FileHash,
+            XMm = 8f, YMm = 6f, WidthMm = drawn ? width : null, HeightMm = drawn ? height : null,
+        });
+
+        var shape = (await _editor.OpenAsync(template.Id)).Shapes.ShouldHaveSingleItem();
+        shape.TypeName.ShouldBe("QRectangle");
+        shape.Width!.Value.ShouldBe(drawn ? width * dpm : width, 0.0001f);
+        shape.Height!.Value.ShouldBe(drawn ? height * dpm : height, 0.0001f);
+        (shape.RectangleHStrokeDots / dpm).ShouldBe(0.333f, 0.00001f);
+        (shape.RectangleVStrokeDots / dpm).ShouldBe(0.333f, 0.00001f);
+    }
+
     [Fact]
     public async Task DrawnEllipseRoundTripsThroughEditorService()
     {

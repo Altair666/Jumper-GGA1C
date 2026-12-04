@@ -306,8 +306,8 @@ public class EzpxShapeFactoryTests
         line.Operation.ShouldBe('o');
 
         var rect = Assert.IsType<EzpxRectangle>(ReadBack(EzpxShapeKind.Rectangle).Label.Shapes.Single());
-        rect.Width.ShouldBe(80f);
-        rect.Height.ShouldBe(40f);
+        rect.Width.ShouldBe(48f);
+        rect.Height.ShouldBe(48f);
         rect.HStroke.ShouldBe(2.66067f, 0.00001f);
         rect.VStroke.ShouldBe(2.66067f, 0.00001f);
     }

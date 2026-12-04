@@ -315,13 +315,13 @@ public static class EzpxShapeFactory
             new XElement("Operation", 111),
             new XElement("Width", 80));
 
-    /// <summary>QRectangle: рамка 80×40 точек с одинаковой толщиной сторон.</summary>
+    /// <summary>QRectangle: рамка 48×48 точек при вставке кликом, как в GoLabel II.</summary>
     private static XElement Rectangle(float x, float y, int id, float strokeDots) =>
         Shape("QRectangle", "R", x, y, id, $"R{id}",
-            new XElement("Height", 40),
+            new XElement("Height", 48),
             new XElement("HStroke", EzpxXml.Num(strokeDots)),
             new XElement("VStroke", EzpxXml.Num(strokeDots)),
-            new XElement("Width", 80));
+            new XElement("Width", 48));
 
     /// <summary>Закрашенный прямоугольник: Line с lineShape=FillRect 80×40 — печатается
     /// командой L с заливкой, как «закрашенный прямоугольник» GoLabel.</summary>
