@@ -131,6 +131,12 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
         Encoding.UTF8.GetString(_files.Files[stored.Key]).ShouldBe(invalid);
 
         await _editor.SaveAsync(new TemplateEditorChangesDto { TemplateId = template.Id });
+        _files.Files.Count.ShouldBe(1);
+        _files.Files[stored.Key].ShouldBe(Encoding.UTF8.GetBytes(invalid));
+        await _editor.SaveAsync(new TemplateEditorChangesDto
+        {
+            TemplateId = template.Id, Setup = new TemplateSetupChangeDto { WidthMm = 103 },
+        });
         var revision = _files.Files.Single(p => p.Key != stored.Key);
         Encoding.UTF8.GetString(revision.Value).ShouldContain("<EncryptPwd>false</EncryptPwd>");
         Encoding.UTF8.GetString(_files.Files[stored.Key]).ShouldBe(invalid);
@@ -174,6 +180,124 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
         (await _editor.SaveAsync(request)).WidthMm.ShouldBe(105);
         _files.Files.Count.ShouldBe(2);
         await Should.ThrowAsync<UserFriendlyException>(() => _editor.SaveAsync(request));
+    }
+
+    [Theory]
+    [InlineData("gkv1-oem-box")]
+    [InlineData("gkv-avto-box")]
+    [InlineData("gkv3-box")]
+    [InlineData("gkv3-vm-box")]
+    [InlineData("test-print-2")]
+    public async Task ObjectSaveWithoutEditsKeepsOriginalBytesAndHash(string sample)
+    {
+        var root = Environment.GetEnvironmentVariable("GGA1C_GOLDEN_DIR") ?? @"C:\GGA1C\golden";
+        var path = Path.Combine(root, sample, "template.ezpx");
+        if (!File.Exists(path)) return;
+        var template = await _templates.UploadAsync(new PrintTemplateUploadDto
+        {
+            Name = "Регрессия исходного формата", Kind = PrintTemplateKind.ProductLabel, BasePlatformId = 4,
+            FileName = "read-only.ezpx", Content = await File.ReadAllBytesAsync(path),
+        });
+        var entry = _files.Files.ShouldHaveSingleItem();
+        var before = entry.Value.ToArray();
+        var editor = await _editor.OpenAsync(template.Id);
+        var saved = await _editor.SaveAsync(new TemplateEditorChangesDto
+        {
+            TemplateId = template.Id, ExpectedFileHash = editor.FileHash,
+        });
+        (await _editor.OpenAsync(template.Id)).FileHash.ShouldBe(editor.FileHash);
+        saved.FileHash.ShouldBe(editor.FileHash);
+        _files.Files.Count.ShouldBe(1);
+        _files.Files[entry.Key].ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task CommonPropertiesSurviveReopenAndLockedPositionCannotBeOverridden()
+    {
+        var template = await UploadEditableLabelAsync();
+        var added = await _editor.AddShapeAsync(new TemplateEditorAddShapeDto
+        {
+            TemplateId = template.Id, Kind = "rect", XMm = 8, YMm = 12,
+        });
+        await _editor.SaveAsync(new TemplateEditorChangesDto
+        {
+            TemplateId = template.Id, ExpectedFileHash = added.FileHash,
+            Changes = [new TemplateEditorShapeChangeDto { Index = 0, ItemLabel = "Рамка для проверки", X = 100.125f, Y = 40,
+                Locked = true, IsPrint = false }],
+        });
+        var editor = await _editor.OpenAsync(template.Id);
+        var shape = editor.Shapes.ShouldHaveSingleItem();
+        shape.ItemLabel.ShouldBe("Рамка для проверки");
+        shape.X.ShouldBe(100.125f);
+        shape.Y.ShouldBe(40);
+        shape.Locked.ShouldBeTrue();
+        shape.IsPrint.ShouldBeFalse();
+        editor.EzplText.ShouldNotContain("R100,40,");
+        await Should.ThrowAsync<UserFriendlyException>(() => _editor.SaveAsync(new TemplateEditorChangesDto
+        {
+            TemplateId = template.Id, ExpectedFileHash = editor.FileHash,
+            Changes = [new TemplateEditorShapeChangeDto { Index = 0, X = 110 }],
+        }));
+        (await _editor.OpenAsync(template.Id)).FileHash.ShouldBe(editor.FileHash);
+    }
+
+    [Fact]
+    public async Task TrialPrintSendsCroppedImageAndOmitsHiddenFrame()
+    {
+        var template = await UploadEditableLabelAsync();
+        var frame = await _editor.AddShapeAsync(new TemplateEditorAddShapeDto
+        {
+            TemplateId = template.Id, Kind = "rect", XMm = 8, YMm = 12,
+        });
+        var image = await _editor.AddShapeAsync(new TemplateEditorAddShapeDto
+        {
+            TemplateId = template.Id, Kind = "image", XMm = 2, YMm = 3,
+            FileContentBase64 = TinyPng(), FileName = "crop.png", ExpectedFileHash = frame.FileHash,
+        });
+        await _editor.SaveAsync(new TemplateEditorChangesDto
+        {
+            TemplateId = template.Id, ExpectedFileHash = image.FileHash,
+            Changes =
+            [
+                new TemplateEditorShapeChangeDto { Index = 0, X = -3, Y = -1 },
+                new TemplateEditorShapeChangeDto { Index = 1, IsPrint = false },
+            ],
+        });
+        var reopened = await _editor.OpenAsync(template.Id);
+        reopened.Shapes[0].X.ShouldBe(-3);
+        reopened.Shapes[0].Y.ShouldBe(-1);
+        reopened.Shapes[1].IsPrint.ShouldBeFalse();
+
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        async Task<byte[]> ReceiveAsync()
+        {
+            using var client = await listener.AcceptTcpClientAsync(deadline.Token);
+            using var buffer = new MemoryStream();
+            await client.GetStream().CopyToAsync(buffer, deadline.Token);
+            return buffer.ToArray();
+        }
+        var received = ReceiveAsync();
+        var printed = await _testPrint.PrintAsync(new TestPrintInput
+        {
+            TemplateId = template.Id, PrinterHost = "127.0.0.1",
+            PrinterPort = ((IPEndPoint)listener.LocalEndpoint).Port,
+        });
+        printed.Sent.ShouldBeTrue(printed.Error);
+        var bytes = await received;
+        TemplateTestPrintAppService.CountLabels(bytes).ShouldBe(1);
+        string printable = Encoding.Latin1.GetString(bytes);
+        printable.ShouldNotContain("\nR");
+        const string header = "Q0,0,3,9\n";
+        int offset = printable.IndexOf(header, StringComparison.Ordinal);
+        offset.ShouldBeGreaterThanOrEqualTo(0);
+        var raster = bytes.Skip(offset + header.Length).Take(27).ToArray();
+        raster.ShouldBe(new byte[]
+        {
+            0xff, 0xff, 0x80, 0xff, 0xff, 0x80, 0xff, 0xff, 0x80,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        });
     }
 
     private Task<PrintTemplateDto> UploadEditableLabelAsync() => _templates.UploadAsync(new PrintTemplateUploadDto

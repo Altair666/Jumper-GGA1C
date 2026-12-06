@@ -198,6 +198,8 @@ public static class EzpxReader
         };
         shape.TypeName = type;
         shape.Element = e;
+        shape.ItemLabel = e.Element("ItemLabel")?.Value ?? "";
+        shape.Locked = Bool(e.Attribute("Locked"), false);
         if (e.Element("Name") is { } name)
         {
             shape.Name = name.Value;

@@ -1,0 +1,52 @@
+@using System.Reflection
+@using Volo.Abp.AspNetCore.Components.Web.MudBlazorBasicTheme.Themes.Basic
+@using Volo.Abp.AspNetCore.Components.Web.Theming.MudBlazor.Components
+@using Volo.Abp.AspNetCore.Components.Web.Theming.MudBlazor.Components.LayoutHooks
+@inherits LayoutComponentBase
+@inject Volo.Abp.Ui.Branding.IBrandingProvider BrandingProvider
+
+@* Штатные компоненты Basic Theme; собственная разметка нужна, чтобы добавить
+   подпись внутрь выдвижной панели, а не поверх содержимого страницы. *@
+<MudThemeProvider />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
+                       aria-label="Боковое меню" aria-controls="sync-sidebar" aria-expanded="@(_drawerOpen ? "true" : "false")"
+                       OnClick="ToggleDrawer" />
+        <MudText Typo="Typo.h6">@BrandingProvider.AppName</MudText>
+        <MudSpacer />
+        <NavToolbar />
+    </MudAppBar>
+
+    <MudDrawer id="sync-sidebar" ClipMode="DrawerClipMode.Always" Elevation="1" Width="300px" @bind-Open="_drawerOpen">
+        <div class="sync-sidebar-content">
+            <div class="sync-sidebar-navigation"><NavMenu /></div>
+            <div class="sync-sidebar-version" aria-label="Версия хаба @Version">@($"v{Version}")</div>
+        </div>
+    </MudDrawer>
+
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.ExtraExtraLarge" Class="pa-4">
+            <PageAlert />
+            <LayoutHook Name="Body.First" Layout="Application" />
+            @Body
+            <LayoutHook Name="Body.Last" Layout="Application" />
+            <DynamicLayoutComponent />
+            <UiMessageAlert />
+            <UiNotificationAlert />
+            <UiPageProgress />
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private static readonly string Version = typeof(Program).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+', 2)[0];
+    private bool _drawerOpen = true;
+
+    private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
+}

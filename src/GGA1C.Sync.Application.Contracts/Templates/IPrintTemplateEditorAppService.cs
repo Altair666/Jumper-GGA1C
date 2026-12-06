@@ -69,6 +69,9 @@ public class TemplateEditorDto
     /// <summary>Настройки страницы (Setup) — как в диалоге GoLabel.</summary>
     public TemplateSetupDto Setup { get; set; } = new();
 
+    public float MaxObjectXDots { get; set; }
+    public float MaxObjectYDots { get; set; }
+
     public List<TemplateEditorShapeDto> Shapes { get; set; } = [];
 
     /// <summary>Шрифты хранилища (П17): канва подключает их через @font-face (/fonts/file/…).</summary>
@@ -188,6 +191,13 @@ public class TemplateSetupDto
 
 public class TemplateEditorShapeDto
 {
+    public string ItemLabel { get; set; } = "";
+    public bool Locked { get; set; }
+    public bool AllowsNegativePosition { get; set; }
+    public bool ShowsData { get; set; }
+    public bool HasLinkedData { get; set; }
+    public string? LinkedDisplayData { get; set; }
+
     /// <summary>Позиция в списке объектов — ключ правок.</summary>
     public int Index { get; set; }
 
@@ -352,6 +362,10 @@ public class TemplateEditorAddShapeDto
 
 public class TemplateEditorShapeChangeDto
 {
+    public string? ItemLabel { get; set; }
+    public bool? Locked { get; set; }
+    public bool? IsPrint { get; set; }
+
     public int Index { get; set; }
 
     public float? X { get; set; }

@@ -65,7 +65,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
     public async Task<TemplatePreviewDto> RenderPreviewAsync(TemplateEditorChangesDto input)
     {
         var (editor, _) = await LoadEditableAsync(input.TemplateId);
-        editor.Apply(ToEdits(input.Changes));
+        editor.Apply(ToEdits(input.Changes), previewData: true);
 
         // Растры обновляем только тем объектам, чьи данные правили: у остальных картинка
         // не зависит от правки.
@@ -103,13 +103,20 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         }
         if (input.PageOnly && input.Changes.Count != 0)
             throw new UserFriendlyException("Сохранение страницы не принимает правки объектов.");
-        if (input.PageOnly && input.Setup is null && input.PrinterChanges.Count == 0 && input.BindPrinterModelId is null)
+        if (input.Changes.Count == 0 && input.Setup is null && input.PrinterChanges.Count == 0 && input.BindPrinterModelId is null)
         {
             var unchanged = ToDto(template, editor, file);
             unchanged.Fonts = await ListEditorFontsAsync();
             return unchanged;
         }
-        editor.Apply(ToEdits(input.Changes));
+        try
+        {
+            editor.Apply(ToEdits(input.Changes), validatePanelPosition: true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Xml.XmlException)
+        {
+            throw new UserFriendlyException(ex.Message);
+        }
 
         // Настройки страницы — до сохранения: размер канвы в ответе пересчитается сам.
         if (input.Setup != null)
@@ -145,7 +152,14 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             if (printer != PrinterCatalog.Zx430i) throw new UserFriendlyException("Настройки пока не реализованы.");
             editor.ApplyPrinterSettings(input.PrinterChanges);
         }
-        if (printer == PrinterCatalog.Zx430i)
+        if (!editor.HasXmlChanges)
+        {
+            var unchanged = ToDto(template, editor, file);
+            unchanged.Fonts = await ListEditorFontsAsync();
+            return unchanged;
+        }
+        if (printer == PrinterCatalog.Zx430i && (input.PageOnly || input.Setup != null
+            || input.PrinterChanges.Count != 0 || input.BindPrinterModelId != null))
         {
             var profile = await _profiles.ReadAsync(CurrentTenant.Id, printer);
             editor.ApplyPrinterConnection(profile.Connection);
@@ -409,7 +423,14 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             {
                 Index = index,
                 TypeName = s.TypeName,
-                KindCaption = KindCaption(s),                X = s.X,
+                KindCaption = KindCaption(s),
+                ItemLabel = s.ItemLabel,
+                Locked = s.Locked,
+                AllowsNegativePosition = EzpxObjectProperties.AllowsNegativePosition(s),
+                ShowsData = EzpxObjectProperties.CanHaveTextData(s),
+                HasLinkedData = s is EzpxGraphic source && EzpxObjectProperties.HasLinkedData(source),
+                LinkedDisplayData = (string?)s.Element?.Element("DispData"),
+                X = s.X,
                 Y = s.Y,
                 Width = SizeOf(s).Width,
                 Height = SizeOf(s).Height,
@@ -509,6 +530,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             WidthMm = parsed.Setup.LabelWidth,
             HeightMm = parsed.Setup.MediaLengthToMm(parsed.Setup.LabelLength),
             DotsPerMm = parsed.Setup.DotsPerMm,
+            MaxObjectXDots = EzpxObjectProperties.PositionMaximum(parsed.Setup, horizontal: true),
+            MaxObjectYDots = EzpxObjectProperties.PositionMaximum(parsed.Setup, horizontal: false),
             Dpi = dpi,
             Setup = ToSetupDto(parsed.Setup),
             Shapes = shapes,
@@ -557,7 +580,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
 
         return ordered.Select(c => new EzpxShapeEdit(
             c.Index, c.X, c.Y, c.Width, c.Height, c.Data, c.Remove, c.FontScale,
-            c.TextAlign, c.Bold, c.Italic, c.Underline, c.FontFamily, c.FontHeightPoints)).ToArray();
+            c.TextAlign, c.Bold, c.Italic, c.Underline, c.FontFamily, c.FontHeightPoints,
+            c.ItemLabel, c.Locked, c.IsPrint)).ToArray();
     }
 
     private static string ResizeModeOf(EzpxShape shape) => shape switch

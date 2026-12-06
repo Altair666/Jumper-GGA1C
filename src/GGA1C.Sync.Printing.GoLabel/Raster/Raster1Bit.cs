@@ -23,27 +23,28 @@ internal static class Raster1Bit
     /// </summary>
     public static void WriteQ(EzplWriter output, int x, int y, Bitmap source)
     {
-        if (x < 0 || y < 0)
-        {
-            throw new NotSupportedException("Растр с отрицательной координатой (Crop1bppIndexed) не перенесён.");
-        }
-        int width = (source.Width + 7) / 8 * 8;
-        int height = source.Height;
-        int bytesPerRow = width / 8;
+        // GoLabel crops the packed image at the page origin; discard a fully clipped bitmap.
+        if (x <= -source.Width || y <= -source.Height) return;
+        int skipX = x < 0 ? -x : 0;
+        int skipY = y < 0 ? -y : 0;
+        int width = source.Width - skipX;
+        int height = source.Height - skipY;
+        int paddedWidth = (source.Width + 7) / 8 * 8;
+        int bytesPerRow = (paddedWidth - skipX + 7) / 8;
         byte[] rows = new byte[bytesPerRow * height];
         byte[] pixels = Read24(source, out int stride);
         for (int row = 0; row < height; row++)
         {
-            for (int col = 0; col < source.Width; col++)
+            for (int col = 0; col < width; col++)
             {
-                byte green = pixels[row * stride + col * 3 + 1];
+                byte green = pixels[(row + skipY) * stride + (col + skipX) * 3 + 1];
                 if (green <= Threshold)
                 {
                     rows[row * bytesPerRow + col / 8] |= (byte)(0x80 >> (col % 8));
                 }
             }
         }
-        output.Write($"Q{x},{y},{bytesPerRow},{height}\n");
+        output.Write($"Q{Math.Max(0, x)},{Math.Max(0, y)},{bytesPerRow},{height}\n");
         output.WriteBytes(rows);
         output.Write("\r\n");
     }

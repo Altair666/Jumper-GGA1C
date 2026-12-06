@@ -54,3 +54,25 @@
 .sync-icon-preview img {
     object-fit: contain;
 }
+
+/* Версия остаётся внизу панели; если пунктов меню много, прокручивается только меню. */
+.sync-sidebar-content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.sync-sidebar-navigation {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.sync-sidebar-version {
+    flex: 0 0 auto;
+    padding: .5rem 1rem;
+    font-size: .75rem;
+    color: var(--mud-palette-text-secondary);
+    border-top: 1px solid var(--mud-palette-divider);
+}

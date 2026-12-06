@@ -55,7 +55,10 @@ public sealed record EzpxShapeEdit(
     bool? Italic = null,
     bool? Underline = null,
     string? FontFamily = null,
-    float? FontHeightPoints = null);
+    float? FontHeightPoints = null,
+    string? ItemLabel = null,
+    bool? Locked = null,
+    bool? IsPrint = null);
 
 public sealed partial class EzpxEditor
 {
@@ -67,9 +70,11 @@ public sealed partial class EzpxEditor
         _doc = doc;
         _root = doc.Root!;
         Template = template;
+        _doc.Changed += (_, _) => HasXmlChanges = true;
     }
 
     public EzpxTemplate Template { get; }
+    public bool HasXmlChanges { get; private set; }
 
     public static EzpxEditor Load(Stream stream)
     {
@@ -90,7 +95,7 @@ public sealed partial class EzpxEditor
     /// означал бы, что GoLabel и хаб видят разные места. Ширина/высота у «Текста» принтера
     /// отсутствует — такая правка игнорируется.
     /// </summary>
-    public void Apply(IReadOnlyList<EzpxShapeEdit> edits)
+    public void Apply(IReadOnlyList<EzpxShapeEdit> edits, bool previewData = false, bool validatePanelPosition = false)
     {
         // Удаления применяются первыми, по убыванию индекса — чтобы сдвиг индексов после
         // удаления не направил остальные правки в чужие объекты. Смешивать удаление и правку
@@ -107,18 +112,39 @@ public sealed partial class EzpxEditor
             return;
         }
 
-        foreach (var edit in edits)
+        ApplyItemLabels(edits);
+
+        foreach (var requested in edits)
         {
-            if (edit.Index < 0 || edit.Index >= Template.Label.Shapes.Count)
+            if (requested.Index < 0 || requested.Index >= Template.Label.Shapes.Count)
             {
                 continue;
             }
 
-            var shape = Template.Label.Shapes[edit.Index];
+            var shape = Template.Label.Shapes[requested.Index];
             var e = shape.Element!;
-
-            if (edit.Data is { } data && shape is EzpxGraphic graphic)
+            var edit = requested with
             {
+                X = requested.X == shape.X ? null : requested.X,
+                Y = requested.Y == shape.Y ? null : requested.Y,
+            };
+            if (shape.Locked && edit.Locked != false && (edit.X is not null || edit.Y is not null))
+                throw new InvalidOperationException("Координаты заблокированного объекта нельзя менять.");
+            if (validatePanelPosition)
+            {
+                if (edit.X is { } newX) EzpxObjectProperties.CheckPosition(Template.Setup, shape, newX, horizontal: true);
+                if (edit.Y is { } newY) EzpxObjectProperties.CheckPosition(Template.Setup, shape, newY, horizontal: false);
+            }
+            if (edit.Locked is { } locked && locked != shape.Locked)
+                SetAttr(e, "Locked", XmlConvert.ToString(shape.Locked = locked));
+            if (edit.IsPrint is { } isPrint && isPrint != shape.IsPrint)
+                SetAttr(e, "IsPrint", XmlConvert.ToString(shape.IsPrint = isPrint));
+
+            if (edit.Data is { } data && shape is EzpxGraphic graphic && data != graphic.Data
+                && EzpxObjectProperties.CanHaveTextData(shape))
+            {
+                if (!previewData && EzpxObjectProperties.HasLinkedData(graphic))
+                    throw new InvalidOperationException("Нельзя заменить связанное содержимое объекта обычным текстом.");
                 graphic.Data = data;
                 SetChild(e, "Data", data);
             }
@@ -354,6 +380,35 @@ public sealed partial class EzpxEditor
         string style = (text.Bold ? "B" : "") + (text.Italic ? "I" : "") + (text.Underline ? "U" : "") + (text.Strikeout ? "S" : "");
         string fontCmd = $"{text.FontFamily},{sizeText}" + (style.Length > 0 ? "," + style : "");
         SetAttr(e, "FontCmd", fontCmd);
+    }
+
+    private void ApplyItemLabels(IReadOnlyList<EzpxShapeEdit> edits)
+    {
+        var shapes = Template.Label.Shapes;
+        var names = edits.Where(e => e.Index >= 0 && e.Index < shapes.Count
+            && e.ItemLabel != null && e.ItemLabel != shapes[e.Index].ItemLabel)
+            .ToDictionary(e => e.Index, e => e.ItemLabel!);
+        if (names.Count == 0) return;
+
+        var references = _root.Descendants("ItemInfoList").Elements("Item").Elements("LinkItemLabel").ToLookup(e => e.Value);
+        var finalLabels = shapes.Select((shape, index) => names.GetValueOrDefault(index, shape.ItemLabel)).ToLookup(v => v);
+        var oldLabels = shapes.ToLookup(shape => shape.ItemLabel);
+        foreach (var (index, label) in names)
+        {
+            if (string.IsNullOrWhiteSpace(label) || finalLabels[label].Count() > 1)
+                throw new InvalidOperationException("Имя объекта не должно быть пустым или совпадать с именем другого объекта.");
+            XmlConvert.VerifyXmlChars(label);
+            string previous = shapes[index].ItemLabel;
+            if (previous.Length > 0 && references.Contains(previous) && oldLabels[previous].Count() > 1)
+                throw new InvalidOperationException($"На имя «{previous}» ссылаются другие объекты, но оно не уникально. Связь неоднозначна.");
+        }
+        foreach (var (index, label) in names)
+        {
+            var shape = shapes[index];
+            if (shape.ItemLabel.Length > 0)
+                foreach (var reference in references[shape.ItemLabel]) reference.Value = label;
+            SetChild(shape.Element!, "ItemLabel", shape.ItemLabel = label);
+        }
     }
 
     private static void SetBoundRectField(XElement e, string field, float value)

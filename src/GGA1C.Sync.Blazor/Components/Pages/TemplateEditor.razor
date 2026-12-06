@@ -622,7 +622,7 @@ else
         <div class="sync-editor-side">
             <MudPaper Class="pa-2" Elevation="1">
                 <MudText Typo="Typo.subtitle2" Class="mb-1">Объекты</MudText>
-                <MudList T="int?" @bind-SelectedValue="SelectedIndex" Dense="true" Class="sync-editor-list" Style="max-height:34vh;overflow:auto;">
+                <MudList T="int?" SelectedValue="SelectedIndex" SelectedValueChanged="@(index => OnShapeClicked(index, false))" Dense="true" Class="sync-editor-list" Style="max-height:34vh;overflow:auto;">
                     @foreach (var shape in Model.Shapes)
                     {
                         <MudListItem T="int?" Value="@shape.Index">
@@ -651,20 +651,31 @@ else
                         тип: @Selected.TypeName@(Selected.IsPrint ? "" : " · скрыт")
                     </MudText>
 
-                    <MudNumericField T="double" Label="@UnitLabel("X")" @bind-Value="EditsX"
+                    <MudTextField T="string" Label="@EzpxObjectProperties.ItemLabelCaption" @bind-Value="Selected.ItemLabel"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
+                    <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.XCaption)" @bind-Value="EditsX" Format="0.##" Step="0.1"
+                                     Disabled="@Selected.Locked" Error="@(PositionError(true) != null)" ErrorText="@PositionError(true)"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                    <MudNumericField T="double" Label="@UnitLabel("Y")" @bind-Value="EditsY"
+                    <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.YCaption)" @bind-Value="EditsY" Format="0.##" Step="0.1"
+                                     Disabled="@Selected.Locked" Error="@(PositionError(false) != null)" ErrorText="@PositionError(false)"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
                     @if (Selected.Width != null)
                     {
-                        <MudNumericField T="double" Label="@UnitLabel("Ширина")" @bind-Value="EditsWidth"
+                        <MudNumericField T="double" Label="@UnitLabel("Ширина")" @bind-Value="EditsWidth" Format="0.##" Step="0.1"
                                          Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                        <MudNumericField T="double" Label="@UnitLabel("Высота")" @bind-Value="EditsHeight"
+                        <MudNumericField T="double" Label="@UnitLabel("Высота")" @bind-Value="EditsHeight" Format="0.##" Step="0.1"
                                          Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
                     }
-                    <MudTextField T="string" Label="Данные" @bind-Value="Selected.Data" Lines="3"
-                                  Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
-                    <MudSwitch T="bool" @bind-Value="Selected.IsPrint" Label="Печатать этот объект"
+                    @if (Selected.ShowsData)
+                    {
+                        <MudTextField T="string" Label="Данные" Value="@(Selected.HasLinkedData ? DisplayData(Selected) : Selected.Data)"
+                                      ValueChanged="SetSelectedData" ReadOnly="@Selected.HasLinkedData" Lines="3"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
+                    }
+                    <MudText Typo="Typo.subtitle2" Class="mt-2">Управление объектами</MudText>
+                    <MudSwitch T="bool" Value="Selected.Locked" ValueChanged="SetLocked" Label="@EzpxObjectProperties.LockCaption"
+                               Color="Color.Primary" Class="mb-1" />
+                    <MudSwitch T="bool" @bind-Value="DoNotPrint" Label="@EzpxObjectProperties.NoPrintCaption"
                                Color="Color.Primary" Class="mb-1" />
 
                     @if (Selected.IsRaster)
@@ -734,6 +745,43 @@ else
     [Parameter] public int Id { get; set; }
 
     private TemplateEditorDto? Model { get; set; }
+    private Dictionary<int, ShapeSnapshot> _savedShapes = new();
+    private readonly Dictionary<(int Index, bool Horizontal), string> _positionErrors = new();
+
+    private sealed record ShapeSnapshot(float X, float Y, float? Width, float? Height, string Data,
+        string ItemLabel, bool Locked, bool IsPrint, string TextAlign, bool Bold, bool Italic,
+        bool Underline, string FontFamily, float FontHeightPoints)
+    {
+        public static ShapeSnapshot From(TemplateEditorShapeDto s) => new(s.X, s.Y, s.Width, s.Height, s.Data,
+            s.ItemLabel, s.Locked, s.IsPrint, s.TextAlign, s.Bold, s.Italic, s.Underline, s.FontFamily, s.FontHeightPoints);
+    }
+
+    private void AdoptObjectModel(TemplateEditorDto loaded)
+    {
+        Model = loaded;
+        _savedShapes = loaded.Shapes.ToDictionary(s => s.Index, ShapeSnapshot.From);
+        _positionErrors.Clear();
+        _fontScales.Clear();
+    }
+
+    private void AdoptStructuralChange(TemplateEditorDto loaded, int? deletedIndex)
+    {
+        var previous = Model!.Shapes;
+        var saved = _savedShapes;
+        var scales = _fontScales.ToArray();
+        AdoptObjectModel(loaded);
+        int IndexAfter(int index) => deletedIndex is { } deleted ? index > deleted ? index - 1 : index : index + 1;
+        foreach (var shape in previous.Where(s => s.Index != deletedIndex))
+        {
+            var before = shape.Index;
+            var after = IndexAfter(before);
+            loaded.Shapes[after] = shape;
+            shape.Index = after;
+            _savedShapes[after] = saved[before];
+        }
+        foreach (var scale in scales.Where(s => s.Key != deletedIndex))
+            _fontScales[IndexAfter(scale.Key)] = scale.Value;
+    }
 
     /// <summary>Накопленный масштаб кегля по индексам объектов (П17: масштаб мышью);
     /// уходит в СОХРАНИТЬ как FontScale и сбрасывается при перезагрузке модели.</summary>
@@ -885,9 +933,7 @@ else
         Busy = true;
         try
         {
-            Model = await EditorService.OpenAsync(Id);
-            _fontScales.Clear();
-            _textEdits.Clear();
+            AdoptObjectModel(await EditorService.OpenAsync(Id));
             try
             {
                 // П17: «Список буферов» в панели редактора — только с непустыми буферами;
@@ -1275,7 +1321,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=shape-stroke-mm");
+            "import", "./js/sync-editor-viewport-left-band.js?v=object-lock");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
@@ -1378,11 +1424,13 @@ else
         Busy = true;
         try
         {
-            Model = await EditorService.SaveAsync(new TemplateEditorChangesDto
+            var saved = await EditorService.SaveAsync(new TemplateEditorChangesDto
             {
                 TemplateId = Model.TemplateId,
+                ExpectedFileHash = Model.FileHash,
                 Changes = [new TemplateEditorShapeChangeDto { Index = index, Remove = true }],
             });
+            AdoptStructuralChange(saved, index);
             SelectedIndex = null;
             SelectedIndexes = [];
             await Notify.Success("Объект удалён.");
@@ -1401,14 +1449,17 @@ else
     private Task OnShapeDragged(int index, double xMm, double yMm)
     {
         var shape = Model?.Shapes.FirstOrDefault(s => s.Index == index);
-        if (shape == null)
-        {
+        if (shape == null || shape.Locked || Busy || Model == null)
             return Task.CompletedTask;
+        var x = (float)(xMm * Model.DotsPerMm);
+        var y = (float)(yMm * Model.DotsPerMm);
+        if (CanPlace(shape, x, y))
+        {
+            shape.X = x;
+            shape.Y = y;
         }
-
-        shape.X = (float)(xMm * Model!.DotsPerMm);
-        shape.Y = (float)(yMm * Model!.DotsPerMm);
         SelectedIndex = index;
+        SelectedIndexes = [index];
         return InvokeAsync(StateHasChanged);
     }
 
@@ -1417,15 +1468,18 @@ else
     private Task OnShapeResized(int index, double xMm, double yMm, double kx, double ky)
     {
         var shape = Model?.Shapes.FirstOrDefault(s => s.Index == index);
-        if (shape == null || Model == null || shape.ResizeMode == "none"
+        if (shape == null || shape.Locked || Busy || Model == null || shape.ResizeMode == "none"
             || !double.IsFinite(xMm) || !double.IsFinite(yMm)
             || !double.IsFinite(kx) || !double.IsFinite(ky) || kx <= 0 || ky <= 0)
         {
             return Task.CompletedTask;
         }
 
-        shape.X = (float)(xMm * Model.DotsPerMm);
-        shape.Y = (float)(yMm * Model.DotsPerMm);
+        var x = (float)(xMm * Model.DotsPerMm);
+        var y = (float)(yMm * Model.DotsPerMm);
+        if (!CanPlace(shape, x, y)) return Task.CompletedTask;
+        shape.X = x;
+        shape.Y = y;
         if (shape.ResizeMode == "text")
         {
             var original = shape.FontHeightPoints;
@@ -1489,9 +1543,12 @@ else
 
     private void ShiftShape(VisualFrame frame, double dx, double dy)
     {
-        if (Model?.Shapes.FirstOrDefault(s => s.Index == frame.Index) is not { } shape) return;
-        shape.X += (float)(dx * Model.DotsPerMm);
-        shape.Y += (float)(dy * Model.DotsPerMm);
+        if (Model?.Shapes.FirstOrDefault(s => s.Index == frame.Index) is not { Locked: false } shape) return;
+        var x = shape.X + (float)(dx * Model.DotsPerMm);
+        var y = shape.Y + (float)(dy * Model.DotsPerMm);
+        if (!CanPlace(shape, x, y)) return;
+        shape.X = x;
+        shape.Y = y;
     }
 
     private async Task AlignToPage(string mode)
@@ -1593,10 +1650,6 @@ else
 
     // ── П17.4 (1.12): свойства текстового блока в верхней панели ──────────────
 
-    /// <summary>Индексы объектов, чьи свойства шрифта правили в верхней панели: только им
-    /// СОХРАНИТЬ посылает TextAlign/стиль/шрифт/кегль — файл остальных остаётся байт-в-байт.</summary>
-    private readonly HashSet<int> _textEdits = new();
-
     /// <summary>Выбран блок «Текст» — верхней панели свойств текста есть что показывать.</summary>
     private bool IsTextSelected => Selected is { TypeName: "Text" };
 
@@ -1634,7 +1687,6 @@ else
         var family = e.Value?.ToString();
         if (string.IsNullOrWhiteSpace(family)) return;
         Selected!.FontFamily = family;
-        MarkTextEdit();
         await InvokeAsync(StateHasChanged);
     }
 
@@ -1643,7 +1695,6 @@ else
         if (!FontFieldsAvailable) return;
         if (!double.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var points) || points <= 0) return;
         Selected!.FontHeightPoints = Math.Clamp((float)points, 0.5f, 500f);
-        MarkTextEdit();
         InvokeAsync(StateHasChanged);
     }
 
@@ -1660,32 +1711,7 @@ else
                 return;
             }
             Selected!.FontHeightPoints = Math.Clamp((float)points, 0.5f, 500f);
-            MarkTextEdit();
             InvokeAsync(StateHasChanged);
-        }
-    }
-
-    private void MarkTextEdit()
-    {
-        if (Selected is { } shape)
-        {
-            _textEdits.Add(shape.Index);
-        }
-    }
-
-    /// <summary>Новый объект встаёт в начало списка — индексы несохранённых правок свойств
-    /// текста сдвигаются на +1 вместе с масштабами кегля.</summary>
-    private void ShiftTextEditsAfterInsert()
-    {
-        if (_textEdits.Count == 0)
-        {
-            return;
-        }
-        var shifted = _textEdits.Select(index => index + 1).ToList();
-        _textEdits.Clear();
-        foreach (var index in shifted)
-        {
-            _textEdits.Add(index);
         }
     }
 
@@ -1696,7 +1722,6 @@ else
             return Task.CompletedTask;
         }
         Selected!.TextAlign = align;
-        MarkTextEdit();
         return InvokeAsync(StateHasChanged);
     }
 
@@ -1713,7 +1738,6 @@ else
             case "Underline": Selected.Underline = !Selected.Underline; break;
             default: return Task.CompletedTask;
         }
-        MarkTextEdit();
         return InvokeAsync(StateHasChanged);
     }
 
@@ -1724,7 +1748,6 @@ else
             return;
         }
         Selected!.FontFamily = family;
-        MarkTextEdit();
         await InvokeAsync(StateHasChanged);
     }
 
@@ -1824,7 +1847,7 @@ else
         Busy = true;
         try
         {
-            Model = await EditorService.AddShapeAsync(new TemplateEditorAddShapeDto
+            var saved = await EditorService.AddShapeAsync(new TemplateEditorAddShapeDto
             {
                 TemplateId = Model.TemplateId,
                 Kind = kind,
@@ -1836,22 +1859,7 @@ else
                 FileContentBase64 = imageBase64,
                 ExpectedFileHash = Model.FileHash,
             });
-            // Несохранённые масштабы кегля остаются привязанными к своим объектам:
-            // их индексы после вставки в начало выросли на +1.
-            if (_fontScales.Count > 0)
-            {
-                var shifted = new Dictionary<int, float>();
-                foreach (var (index, scale) in _fontScales)
-                {
-                    shifted[index + 1] = scale;
-                }
-                _fontScales.Clear();
-                foreach (var kv in shifted)
-                {
-                    _fontScales[kv.Key] = kv.Value;
-                }
-            }
-            ShiftTextEditsAfterInsert();
+            AdoptStructuralChange(saved, deletedIndex: null);
             SelectedIndex = 0;
             SelectedIndexes = [0];
         }
@@ -1878,6 +1886,9 @@ else
     {
         [JSInvokable]
         public Task ShapeDragged(int index, double xMm, double yMm) => page.OnShapeDragged(index, xMm, yMm);
+
+        [JSInvokable]
+        public Task NudgeSelected(int dx, int dy) => page.NudgeSelected(dx, dy);
 
         [JSInvokable]
         public Task ShapeClicked(int? index, bool additive) => page.OnShapeClicked(index, additive);
@@ -1909,13 +1920,82 @@ else
 
     // ── Правки выбранного объекта в единицах линейки ─────────────────────────
 
-    private double EditsX { get => Selected == null ? 0 : Math.Round(DotsToUnit(Selected.X), 3); set { if (Selected != null) Selected.X = UnitToDots(value); } }
+    private Task NudgeSelected(int dx, int dy)
+    {
+        if (Busy || Model == null || Math.Abs((long)dx) + Math.Abs((long)dy) != 1) return Task.CompletedTask;
+        foreach (var shape in Model.Shapes.Where(s => !s.Locked && SelectedIndexes.Contains(s.Index)))
+        {
+            var x = shape.X + dx;
+            var y = shape.Y + dy;
+            if (!CanPlace(shape, x, y)) continue;
+            shape.X = x;
+            shape.Y = y;
+        }
+        return InvokeAsync(StateHasChanged);
+    }
 
-    private double EditsY { get => Selected == null ? 0 : Math.Round(DotsToUnit(Selected.Y), 3); set { if (Selected != null) Selected.Y = UnitToDots(value); } }
+    private double EditsX { get => Selected == null ? 0 : DotsToUnit(Selected.X); set => SetPosition(value, true); }
+    private double EditsY { get => Selected == null ? 0 : DotsToUnit(Selected.Y); set => SetPosition(value, false); }
 
-    private double EditsWidth { get => Selected?.Width == null ? 0 : Math.Round(DotsToUnit(Selected.Width.Value), 3); set { if (Selected?.Width != null) Selected.Width = UnitToDots(value); } }
+    private double EditsWidth
+    {
+        get => Selected?.Width is { } width ? DotsToUnit(width) : 0;
+        set { if (Selected?.Width is { } width && value != Math.Round(DotsToUnit(width), 2)) Selected.Width = UnitToDots(value); }
+    }
 
-    private double EditsHeight { get => Selected?.Height == null ? 0 : Math.Round(DotsToUnit(Selected.Height.Value), 3); set { if (Selected?.Height != null) Selected.Height = UnitToDots(value); } }
+    private double EditsHeight
+    {
+        get => Selected?.Height is { } height ? DotsToUnit(height) : 0;
+        set { if (Selected?.Height is { } height && value != Math.Round(DotsToUnit(height), 2)) Selected.Height = UnitToDots(value); }
+    }
+
+    private bool DoNotPrint
+    {
+        get => Selected?.IsPrint == false;
+        set { if (Selected is { } shape) shape.IsPrint = !value; }
+    }
+
+    private void SetLocked(bool locked)
+    {
+        if (Selected is not { } shape) return;
+        shape.Locked = locked;
+        if (!locked) return;
+        _positionErrors.Remove((shape.Index, true));
+        _positionErrors.Remove((shape.Index, false));
+    }
+
+    private void SetSelectedData(string data)
+    {
+        if (Selected is { ShowsData: true, HasLinkedData: false } shape) shape.Data = data ?? "";
+    }
+
+    private static float MinimumPosition(TemplateEditorShapeDto shape, bool horizontal) => shape.AllowsNegativePosition
+        ? -((horizontal ? shape.Width : shape.Height) ?? 0) : 0;
+    private float MaximumPosition(bool horizontal) => horizontal ? Model!.MaxObjectXDots : Model!.MaxObjectYDots;
+    private bool PositionInRange(TemplateEditorShapeDto shape, float v, bool horizontal) => float.IsFinite(v)
+        && v >= MinimumPosition(shape, horizontal) && v <= MaximumPosition(horizontal);
+    private bool CanPlace(TemplateEditorShapeDto shape, float x, float y) =>
+        (x == shape.X || PositionInRange(shape, x, true)) && (y == shape.Y || PositionInRange(shape, y, false));
+
+    private string? PositionError(bool horizontal) => Selected is { } shape
+        ? _positionErrors.GetValueOrDefault((shape.Index, horizontal)) : null;
+
+    private void SetPosition(double value, bool horizontal)
+    {
+        if (Selected is not { Locked: false } shape) return;
+        var key = (shape.Index, horizontal);
+        var original = horizontal ? shape.X : shape.Y;
+        if (value == Math.Round(DotsToUnit(original), 2)) { _positionErrors.Remove(key); return; }
+        var dots = UnitToDots(value);
+        if (!PositionInRange(shape, dots, horizontal))
+        {
+            _positionErrors[key] = $"Допустимо: {DotsToUnit(MinimumPosition(shape, horizontal)):0.##} … {DotsToUnit(MaximumPosition(horizontal)):0.##} {UnitShort(Unit)}.";
+            return;
+        }
+        _positionErrors.Remove(key);
+        if (horizontal) shape.X = dots;
+        else shape.Y = dots;
+    }
 
     // ── Отрисовка объектов (SVG, координаты в мм; слой собирается строкой — тег
     //    <text> в Razor зарезервирован) ─────────────────────────────────────────
@@ -1935,7 +2015,7 @@ else
     /// </summary>
     private string DisplayData(TemplateEditorShapeDto shape)
     {
-        var data = shape.Data ?? "";
+        var data = shape.LinkedDisplayData ?? shape.Data ?? "";
         // П17.4 (1.12): значения — из ТЕКУЩЕЙ записи буфера (навигация в блоке «Лист»).
         var rows = CurrentBuffer?.Rows;
         var row = rows is { Count: > 0 } list ? list[Math.Clamp(_recordIndex, 0, list.Count - 1)] : null;
@@ -2073,9 +2153,18 @@ else
             // не ловят, а JS-перетаскиванию (П12.4) нужен цельный клик по объекту.
             var selection = SelectedIndexes.Contains(shape.Index) ? " is-selected" : "";
             svg.Append($"<g data-shape-index=\"{shape.Index}\" data-x=\"{GeometryNumber(x)}\" " +
-                       $"data-y=\"{GeometryNumber(y)}\" data-resize=\"{shape.ResizeMode}\" class=\"sync-shape{selection}\">");
+                       $"data-y=\"{GeometryNumber(y)}\" data-locked=\"{(shape.Locked ? "true" : "false")}\" " +
+                       $"data-resize=\"{shape.ResizeMode}\" class=\"sync-shape{selection}\">");
             string hit = $"<rect x=\"{Fmt((float)frameX)}\" y=\"{Fmt((float)frameY)}\" width=\"{Fmt((float)w)}\" " +
                          $"height=\"{Fmt((float)h)}\" class=\"sync-shape-hit\" />";
+
+            if (shape.Locked || !shape.IsPrint)
+            {
+                var badgeX = GeometryNumber(frameX + 0.9);
+                var badgeY = GeometryNumber(frameY + 1.8);
+                var badge = shape.Locked && !shape.IsPrint ? "🔒 ×" : shape.Locked ? "🔒" : "×";
+                hit += $"<text data-shape-state=\"true\" x=\"{badgeX}\" y=\"{badgeY}\" pointer-events=\"none\" font-size=\"1.8\" fill=\"#8a3500\">{badge}</text>";
+            }
 
             if (shape.EllipsePaint is { } ellipse)
             {
@@ -2272,6 +2361,17 @@ else
         {
             return;
         }
+        if (_positionErrors.Count > 0)
+        {
+            await Notify.Error("Исправьте координаты объектов перед сохранением.");
+            return;
+        }
+        var changes = CurrentShapes();
+        if (changes.Count == 0)
+        {
+            await Notify.Success("Нет правок — файл шаблона не изменён.");
+            return;
+        }
         if (!await Message.Confirm("Сохранить правки? В хабе появится новая версия файла шаблона."))
         {
             return;
@@ -2280,14 +2380,13 @@ else
         Busy = true;
         try
         {
-            Model = await EditorService.SaveAsync(new TemplateEditorChangesDto
+            var saved = await EditorService.SaveAsync(new TemplateEditorChangesDto
             {
                 TemplateId = Model.TemplateId,
-                Changes = CurrentShapes(),
+                Changes = changes,
                 ExpectedFileHash = Model.FileHash,
             });
-            _fontScales.Clear();
-            _textEdits.Clear();
+            AdoptObjectModel(saved);
             SetupEdits = ToSetupEdits(Model.Setup);
             await Notify.Success("Правки сохранены новой версией файла.");
         }
@@ -2324,29 +2423,38 @@ else
         }
     }
 
-    /// <summary>
-    /// Отсылаем все объекты с их текущими значениями: правки применяются присваиванием,
-    /// неизменённые значения — no-op. Свойства текста (выравнивание/стиль/шрифт/кегль) —
-    /// только тем объектам, что правили в верхней панели (П17.4): файл остальных остаётся
-    /// без перезаписи FontCmd.
-    /// </summary>
-    private List<TemplateEditorShapeChangeDto> CurrentShapes() =>
-        Model!.Shapes.Select(s => new TemplateEditorShapeChangeDto
+    // Compare against the unrounded values actually opened from EZPX.
+    private List<TemplateEditorShapeChangeDto> CurrentShapes()
+    {
+        var changes = new List<TemplateEditorShapeChangeDto>();
+        foreach (var s in Model!.Shapes)
         {
-            Index = s.Index,
-            X = s.X,
-            Y = s.Y,
-            Width = s.Width,
-            Height = s.Height,
-            Data = s.Data,
-            FontScale = _fontScales.TryGetValue(s.Index, out var scale) && scale != 1f ? scale : null,
-            TextAlign = _textEdits.Contains(s.Index) ? s.TextAlign : null,
-            Bold = _textEdits.Contains(s.Index) ? s.Bold : null,
-            Italic = _textEdits.Contains(s.Index) ? s.Italic : null,
-            Underline = _textEdits.Contains(s.Index) ? s.Underline : null,
-            FontFamily = _textEdits.Contains(s.Index) ? s.FontFamily : null,
-            FontHeightPoints = _textEdits.Contains(s.Index) ? s.FontHeightPoints : null,
-        }).ToList();
+            var before = _savedShapes[s.Index];
+            var now = ShapeSnapshot.From(s);
+            var scale = _fontScales.GetValueOrDefault(s.Index, 1f);
+            if (now == before && scale == 1f) continue;
+            changes.Add(new TemplateEditorShapeChangeDto
+            {
+                Index = s.Index,
+                X = s.X != before.X ? s.X : null,
+                Y = s.Y != before.Y ? s.Y : null,
+                Width = s.Width != before.Width ? s.Width : null,
+                Height = s.Height != before.Height ? s.Height : null,
+                Data = s.ShowsData && !s.HasLinkedData && s.Data != before.Data ? s.Data : null,
+                ItemLabel = s.ItemLabel != before.ItemLabel ? s.ItemLabel : null,
+                Locked = s.Locked != before.Locked ? s.Locked : null,
+                IsPrint = s.IsPrint != before.IsPrint ? s.IsPrint : null,
+                FontScale = scale != 1f ? scale : null,
+                TextAlign = s.TextAlign != before.TextAlign ? s.TextAlign : null,
+                Bold = s.Bold != before.Bold ? s.Bold : null,
+                Italic = s.Italic != before.Italic ? s.Italic : null,
+                Underline = s.Underline != before.Underline ? s.Underline : null,
+                FontFamily = s.FontFamily != before.FontFamily ? s.FontFamily : null,
+                FontHeightPoints = s.TypeName == "Text" && s.FontHeightPoints != before.FontHeightPoints ? s.FontHeightPoints : null,
+            });
+        }
+        return changes;
+    }
 
     private PageSetupMargins SavedMargins(TemplateSetupDto setup) => new(
         setup.LeftMarginDots / SetupDotsPerMm, setup.RightMarginDots / SetupDotsPerMm,

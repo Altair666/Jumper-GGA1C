@@ -220,6 +220,8 @@ public abstract class EzpxShape
     /// <summary>Значение xsi:type — имя класса QLabelSDK.</summary>
     public string TypeName { get; set; } = "";
     public string Name { get; set; } = "None";
+    public string ItemLabel { get; set; } = "";
+    public bool Locked { get; set; }
     public float X { get; set; } = 4f;
     public float Y { get; set; } = 4f;
     public Orientation Direction { get; set; }

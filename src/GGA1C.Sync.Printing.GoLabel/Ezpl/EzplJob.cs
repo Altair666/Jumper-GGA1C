@@ -238,6 +238,7 @@ public sealed partial class EzplJob
         }
         foreach (var shape in Label.Shapes)
         {
+            if (!shape.IsPrint) continue;
             bool rendered = false;
             string text = "";
             string formatType = "None";
@@ -432,6 +433,7 @@ public sealed partial class EzplJob
             for (int k = shapeCount - 1; k >= 0; k--)
             {
                 var shape = shapes[k];
+                if (!shape.IsPrint) continue;
                 if (shape.PageAlignment == PageAlignment.Center)
                 {
                     throw new NotSupportedException("Выравнивание объекта по центру страницы не перенесено.");
@@ -500,6 +502,7 @@ public sealed partial class EzplJob
                     for (int k = shapes.Count - 1; k >= 0; k--)
                     {
                         var shape = shapes[k];
+                        if (!shape.IsPrint) continue;
                         if (shape.PageAlignment == PageAlignment.Center)
                         {
                             throw new NotSupportedException("Выравнивание объекта по центру страницы не перенесено.");

@@ -167,7 +167,7 @@ export function initEditor(root, dotnetRef) {
             const pivot = svgElement('g', { class: 'sync-selection-pivot', transform: `translate(${center.x} ${center.y})` });
             pivot.append(svgElement('circle', { r: 2.5 }), svgElement('path', { d: 'M-4 0H4 M0 -4V4' }));
             nodes.push(pivot);
-            if (selected.length !== 1) continue;
+            if (selected.length !== 1 || group.dataset.locked === "true") continue;
             for (const handle of resizeHandles(geometry, kind)) {
                 const p = points[handle];
                 nodes.push(svgElement('rect', { class: 'sync-resize-handle', 'data-handle': handle,
@@ -510,7 +510,7 @@ export function initEditor(root, dotnetRef) {
             if (selected.length === 1) {
                 const group = selected[0];
                 const frame = screenFrame(group);
-                const handle = frame && pickResizeHandle(frame.geometry, frame.kind, point);
+                const handle = frame && group.dataset.locked !== "true" && pickResizeHandle(frame.geometry, frame.kind, point);
                 if (handle) {
                     gesture = beginResize(group, frame, handle, point, e.pointerId);
                     if (gesture) {
@@ -542,6 +542,11 @@ export function initEditor(root, dotnetRef) {
                 if (point.x >= cr.left && point.x <= cr.right && point.y >= cr.top && point.y <= cr.bottom) {
                     group = current;
                 }
+            }
+            if (group.dataset.locked === "true") {
+                viewport.focus({ preventScroll: true });
+                void invoke('ShapeClicked', Number(group.dataset.shapeIndex), false);
+                return;
             }
             const start = toArtwork(point);
             if (!start) return;
@@ -647,6 +652,13 @@ export function initEditor(root, dotnetRef) {
         else if (gesture.place) updatePlacement(pointer, e);
         schedule();
     }
+    listen(viewport, 'keydown', e => {
+        if (e.target !== viewport || paused() || root.dataset.addMode || gesture || e.altKey || e.ctrlKey || e.metaKey) return;
+        const offset = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (!offset || !selection().length) return;
+        e.preventDefault();
+        if (selection().some(group => group.dataset.locked !== "true")) void invoke('NudgeSelected', ...offset);
+    });
     listen(window, 'keydown', e => {
         if (e.key === 'Escape') {
             clearGesture();
