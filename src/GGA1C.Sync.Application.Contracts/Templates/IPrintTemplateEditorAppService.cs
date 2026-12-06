@@ -71,6 +71,8 @@ public class TemplateEditorDto
 
     public float MaxObjectXDots { get; set; }
     public float MaxObjectYDots { get; set; }
+    public float MaxFigureWidthDots { get; set; }
+    public float MaxFigureHeightDots { get; set; }
 
     public List<TemplateEditorShapeDto> Shapes { get; set; } = [];
 
@@ -191,6 +193,8 @@ public class TemplateSetupDto
 
 public class TemplateEditorShapeDto
 {
+    public string? LineOrientation { get; set; }
+    public Dictionary<string, string> FigureProperties { get; set; } = new();
     public string ItemLabel { get; set; } = "";
     public bool Locked { get; set; }
     public bool AllowsNegativePosition { get; set; }
@@ -362,6 +366,7 @@ public class TemplateEditorAddShapeDto
 
 public class TemplateEditorShapeChangeDto
 {
+    public Dictionary<string, string>? FigureProperties { get; set; }
     public string? ItemLabel { get; set; }
     public bool? Locked { get; set; }
     public bool? IsPrint { get; set; }

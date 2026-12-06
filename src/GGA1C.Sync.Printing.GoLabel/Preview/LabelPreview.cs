@@ -22,36 +22,41 @@ namespace GGA1C.Sync.Printing.GoLabel.Preview;
 public static class LabelPreview
 {
     private static readonly Color Paper = Color.White;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(HatchStyle, bool), string> HatchTiles = new();
+
+    public static string HatchTile(string style, bool blackBackground)
+    {
+        var hatch = Enum.Parse<HatchStyle>(style);
+        return HatchTiles.GetOrAdd((hatch, blackBackground), static key =>
+            Convert.ToBase64String(BuildHatchTile(key.Item1, key.Item2)));
+    }
+
+    private static byte[] BuildHatchTile(HatchStyle style, bool blackBackground)
+    {
+        using var tile = new Bitmap(8, 8, PixelFormat.Format24bppRgb);
+        using (var graphics = Graphics.FromImage(tile))
+        using (var brush = new HatchBrush(style, Color.Black, blackBackground ? Color.Black : Color.White))
+            graphics.FillRectangle(brush, 0, 0, 8, 8);
+        using var stream = new MemoryStream();
+        tile.Save(stream, ImageFormat.Png);
+        return stream.ToArray();
+    }
 
     /// <summary>Векторный контур канвы и нативная плитка заливки (8×8 точек GDI+).
     /// Путь печати по-прежнему рисует полный растр через EllipseBitmap.</summary>
     public static (float StrokeDots, bool DrawStroke, float[] Dashes, byte[]? HatchPng) ReadEllipsePaint(EzpxRasterShape shape)
     {
         var e = shape.Element!;
-        float stroke = XmlConvert.ToSingle(e.Element("Stroke")?.Value ?? "0");
+        float stroke = XmlConvert.ToSingle(e.Element("Stroke")?.Value ?? EzpxFigureProperties.DefaultStroke);
         bool outline = (string?)e.Attribute("bStroke") is not { } s || XmlConvert.ToBoolean(s);
         var dash = Enum.Parse<DashStyle>(e.Element("DashStyle")?.Value ?? "Solid");
-        float[] dashes = dash switch
-        {
-            DashStyle.Dash => [3, 1],
-            DashStyle.Dot => [1, 1],
-            DashStyle.DashDot => [3, 1, 1, 1],
-            DashStyle.DashDotDot => [3, 1, 1, 1, 1, 1],
-            _ => [],
-        };
+        float[] dashes = EzpxFigureProperties.DashPattern(dash);
         if ((string?)e.Attribute("bFill") is { } f && !XmlConvert.ToBoolean(f))
             return (stroke, outline, dashes, null);
 
         var style = Enum.Parse<HatchStyle>((string?)e.Attribute("Style") ?? "Cross");
         uint background = e.Element("iBackground_color") is { } bg ? XmlConvert.ToUInt32(bg.Value) : uint.MaxValue;
-        using var tile = new Bitmap(8, 8, PixelFormat.Format24bppRgb);
-        using (var graphics = Graphics.FromImage(tile))
-        using (var brush = new HatchBrush(style, Color.Black, background != 0 ? Color.White : Color.Black))
-            graphics.FillRectangle(brush, 0, 0, 8, 8);
-        tile.MakeTransparent(Color.White);
-        using var stream = new MemoryStream();
-        tile.Save(stream, ImageFormat.Png);
-        return (stroke, outline, dashes, stream.ToArray());
+        return (stroke, outline, dashes, BuildHatchTile(style, background == 0));
     }
 
     public static Bitmap Render(EzpxTemplate template)
@@ -184,13 +189,22 @@ public static class LabelPreview
                 case EzpxBarCode barcode:
                     DrawBarCode(g, barcode, x, y, data, dpi, hidden);
                     break;
+                case EzpxRectangle rect when !hidden:
+                    g.FillRectangle(Brushes.Black, x, y, rect.Width, rect.HStroke);
+                    g.FillRectangle(Brushes.Black, x, y + rect.Height - rect.HStroke, rect.Width, rect.HStroke);
+                    g.FillRectangle(Brushes.Black, x, y, rect.VStroke, rect.Height);
+                    g.FillRectangle(Brushes.Black, x + rect.Width - rect.VStroke, y, rect.VStroke, rect.Height);
+                    break;
                 case EzpxRectangle rect:
-                    DrawFrame(g, x, y, (int)Math.Round(rect.Width, 0), (int)Math.Round(rect.Height, 0),
-                        (int)Math.Round(rect.VStroke, 0), hidden, dashed: false);
+                    DrawFrame(g, x, y, (int)rect.Width, (int)rect.Height, 1, hidden, dashed: true);
+                    break;
+                case EzpxLine line when !hidden:
+                    // Полупрозрачный жёлтый — режим e на экране GoLabel; принтер получает XOR.
+                    using (var brush = new SolidBrush(line.Operation == 'e' ? Color.FromArgb(127, 255, 255, 0) : Color.Black))
+                        g.FillRectangle(brush, x, y, line.Width, line.Height);
                     break;
                 case EzpxLine line:
-                    DrawFrame(g, x, y, (int)Math.Round(line.Width, 0), (int)Math.Round(line.Height, 0), 1,
-                        hidden, dashed: false);
+                    DrawFrame(g, x, y, (int)line.Width, (int)line.Height, 1, hidden, dashed: true);
                     break;
                 case EzpxRasterShape raster:
                     DrawRaster(g, raster, x, y, data, dpi, hidden);
@@ -222,6 +236,7 @@ public static class LabelPreview
             "WindowTextBox" => RasterShapeBitmaps.WindowTextBoxBitmap(shape, data, dpi),
             "GdiWindowTextBox" => RasterShapeBitmaps.GdiTextBoxBitmap(shape, data, dpi),
             "Ellipse" => RasterShapeBitmaps.EllipseBitmap(shape),
+            "RoundRect" => RasterShapeBitmaps.RoundRectBitmap(shape),
             _ => null,
         };
 

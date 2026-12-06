@@ -4,6 +4,9 @@
 @using GGA1C.Sync.Printing
 @using GGA1C.Sync.Printing.Profiles
 @using GGA1C.Sync.Printing.GoLabel.Ezpx
+@using GGA1C.Sync.Printing.GoLabel.Preview
+@using GGA1C.Sync.Blazor.Components.Templates
+@using System.Drawing.Drawing2D
 @using System.Text
 @using System.Text.Json
 @using System.Globalization
@@ -531,9 +534,9 @@ else
                             <span>Эллипс</span>
                         </button>
                         <div class="sync-addmenu-sep" />
-                        <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">
+                        <button type="button" class="sync-addmenu-item" @onclick="@(() => BeginAddShapeAsync("roundrect"))">
                             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-                            <span>Скруглённый прямоугольник — печать не перенесена</span>
+                            <span>Скруглённый прямоугольник</span>
                         </button>
                         <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">
                             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 20 19 H4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
@@ -659,13 +662,21 @@ else
                     <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.YCaption)" @bind-Value="EditsY" Format="0.##" Step="0.1"
                                      Disabled="@Selected.Locked" Error="@(PositionError(false) != null)" ErrorText="@PositionError(false)"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                    @if (Selected.FigureProperties.Count != 0)
+                    {
+                        <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
+                    }
                     @if (Selected.Width != null)
                     {
-                        <MudNumericField T="double" Label="@UnitLabel("Ширина")" @bind-Value="EditsWidth" Format="0.##" Step="0.1"
+                        <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(true))" @bind-Value="EditsWidth" Format="0.##" Step="0.1"
+                                         Error="@(FigureError("Width") is not null)" ErrorText="@FigureError("Width")"
                                          Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                        <MudNumericField T="double" Label="@UnitLabel("Высота")" @bind-Value="EditsHeight" Format="0.##" Step="0.1"
+                        <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(false))" @bind-Value="EditsHeight" Format="0.##" Step="0.1"
+                                         Error="@(FigureError("Height") is not null)" ErrorText="@FigureError("Height")"
                                          Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
                     }
+                    <FigureStylePanel Shape="@Selected" DotsToUnit="@DotsToUnit" UnitToDots="@UnitToDots"
+                                      ErrorFor="@FigureError" UnitLabel="@UnitShort(Unit)" Changed="@SetFigureValue" />
                     @if (Selected.ShowsData)
                     {
                         <MudTextField T="string" Label="Данные" Value="@(Selected.HasLinkedData ? DisplayData(Selected) : Selected.Data)"
@@ -747,13 +758,14 @@ else
     private TemplateEditorDto? Model { get; set; }
     private Dictionary<int, ShapeSnapshot> _savedShapes = new();
     private readonly Dictionary<(int Index, bool Horizontal), string> _positionErrors = new();
+    private readonly Dictionary<(int Index, string Field), string> _figureErrors = new();
 
     private sealed record ShapeSnapshot(float X, float Y, float? Width, float? Height, string Data,
         string ItemLabel, bool Locked, bool IsPrint, string TextAlign, bool Bold, bool Italic,
-        bool Underline, string FontFamily, float FontHeightPoints)
+        bool Underline, string FontFamily, float FontHeightPoints, Dictionary<string, string> FigureProperties)
     {
         public static ShapeSnapshot From(TemplateEditorShapeDto s) => new(s.X, s.Y, s.Width, s.Height, s.Data,
-            s.ItemLabel, s.Locked, s.IsPrint, s.TextAlign, s.Bold, s.Italic, s.Underline, s.FontFamily, s.FontHeightPoints);
+            s.ItemLabel, s.Locked, s.IsPrint, s.TextAlign, s.Bold, s.Italic, s.Underline, s.FontFamily, s.FontHeightPoints, s.FigureProperties);
     }
 
     private void AdoptObjectModel(TemplateEditorDto loaded)
@@ -761,6 +773,7 @@ else
         Model = loaded;
         _savedShapes = loaded.Shapes.ToDictionary(s => s.Index, ShapeSnapshot.From);
         _positionErrors.Clear();
+        _figureErrors.Clear();
         _fontScales.Clear();
     }
 
@@ -769,6 +782,7 @@ else
         var previous = Model!.Shapes;
         var saved = _savedShapes;
         var scales = _fontScales.ToArray();
+        var figureErrors = _figureErrors.ToArray();
         AdoptObjectModel(loaded);
         int IndexAfter(int index) => deletedIndex is { } deleted ? index > deleted ? index - 1 : index : index + 1;
         foreach (var shape in previous.Where(s => s.Index != deletedIndex))
@@ -781,6 +795,8 @@ else
         }
         foreach (var scale in scales.Where(s => s.Key != deletedIndex))
             _fontScales[IndexAfter(scale.Key)] = scale.Value;
+        foreach (var error in figureErrors.Where(e => e.Key.Index != deletedIndex))
+            _figureErrors[(IndexAfter(error.Key.Index), error.Key.Field)] = error.Value;
     }
 
     /// <summary>Накопленный масштаб кегля по индексам объектов (П17: масштаб мышью);
@@ -1321,7 +1337,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=object-lock");
+            "import", "./js/sync-editor-viewport-left-band.js?v=figure-properties");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
@@ -1940,13 +1956,66 @@ else
     private double EditsWidth
     {
         get => Selected?.Width is { } width ? DotsToUnit(width) : 0;
-        set { if (Selected?.Width is { } width && value != Math.Round(DotsToUnit(width), 2)) Selected.Width = UnitToDots(value); }
+        set => SetFigureDimension(value, true);
     }
 
     private double EditsHeight
     {
         get => Selected?.Height is { } height ? DotsToUnit(height) : 0;
-        set { if (Selected?.Height is { } height && value != Math.Round(DotsToUnit(height), 2)) Selected.Height = UnitToDots(value); }
+        set => SetFigureDimension(value, false);
+    }
+
+    private static double ReadFigureNumber(string value) => double.Parse(value, CultureInfo.InvariantCulture);
+
+    private string? FigureError(string field) => Selected is { } shape
+        ? _figureErrors.GetValueOrDefault((shape.Index, field)) ?? ChangedFigureRangeError(shape, field) : null;
+
+    private string? ChangedFigureRangeError(TemplateEditorShapeDto shape, string key)
+    {
+        if (shape.FigureProperties.Count == 0) return null;
+        var before = _savedShapes[shape.Index];
+        if (key == "Width" && shape.Width is { } w && w != before.Width)
+            return EzpxFigureProperties.CheckSize(w, Model!.MaxFigureWidthDots);
+        if (key == "Height" && shape.Height is { } h && h != before.Height)
+            return EzpxFigureProperties.CheckSize(h, Model!.MaxFigureHeightDots);
+        var field = EzpxFigureProperties.Fields(shape.TypeName).FirstOrDefault(f => f.Key == key);
+        if (field is null || !shape.FigureProperties.TryGetValue(key, out var value)
+            || before.FigureProperties.GetValueOrDefault(key) == value) return null;
+        return EzpxFigureProperties.Check(field, value, shape.Width ?? 0, shape.Height ?? 0);
+    }
+
+    private string FigureSizeCaption(bool horizontal) => EzpxFigureProperties.SizeCaption(Selected?.LineOrientation, horizontal);
+
+    private void SetFigureDimension(double value, bool horizontal)
+    {
+        if (Selected is not { } shape || (horizontal ? shape.Width : shape.Height) is not { } previous) return;
+        var key = (shape.Index, horizontal ? "Width" : "Height");
+        _figureErrors.Remove(key);
+        if (value == Math.Round(DotsToUnit(previous), 2)) return;
+        var dots = UnitToDots(value);
+        var max = horizontal ? Model!.MaxFigureWidthDots : Model!.MaxFigureHeightDots;
+        if (shape.FigureProperties.Count != 0 && EzpxFigureProperties.CheckSize(dots, max) is { } problem)
+        {
+            _figureErrors[key] = problem;
+            return;
+        }
+        if (horizontal) shape.Width = dots;
+        else shape.Height = dots;
+    }
+
+    private void SetFigureValue((FigureField Field, string Value) change)
+    {
+        if (Selected is not { } shape) return;
+        var (field, value) = change;
+        var key = (shape.Index, field.Key);
+        _figureErrors.Remove(key);
+        if (shape.FigureProperties[field.Key] == value) return;
+        if (EzpxFigureProperties.Check(field, value, shape.Width ?? 0, shape.Height ?? 0) is { } problem)
+        {
+            _figureErrors[key] = problem;
+            return;
+        }
+        shape.FigureProperties = new(shape.FigureProperties) { [field.Key] = value };
     }
 
     private bool DoNotPrint
@@ -2166,9 +2235,9 @@ else
                 hit += $"<text data-shape-state=\"true\" x=\"{badgeX}\" y=\"{badgeY}\" pointer-events=\"none\" font-size=\"1.8\" fill=\"#8a3500\">{badge}</text>";
             }
 
-            if (shape.EllipsePaint is { } ellipse)
+            if (EzpxFigureProperties.IsPainted(shape.TypeName))
             {
-                AppendEllipseContour(svg, shape.Index, ellipse, frameX, frameY, w, h, dpm, opacity);
+                AppendFigureContour(svg, shape, frameX, frameY, w, h, dpm, opacity);
                 svg.Append(hit).Append("</g>");
                 continue;
             }
@@ -2231,8 +2300,8 @@ else
                     break;
 
                 case "QRectangle":
-                    var horizontal = Math.Max(0d, shape.RectangleHStrokeDots) / dpm;
-                    var vertical = Math.Max(0d, shape.RectangleVStrokeDots) / dpm;
+                    var horizontal = Math.Max(0d, ReadFigureNumber(shape.FigureProperties["HStroke"])) / dpm;
+                    var vertical = Math.Max(0d, ReadFigureNumber(shape.FigureProperties["VStroke"])) / dpm;
                     var border = RectangleBand(x, y, w, horizontal)
                         + RectangleBand(x, y + h - horizontal, w, horizontal)
                         + RectangleBand(x, y, vertical, h)
@@ -2242,8 +2311,9 @@ else
                     break;
 
                 case "Line":
+                    var invert = shape.FigureProperties.GetValueOrDefault("Operation") == "101";
                     svg.Append($"<rect x=\"{Fmt((float)x)}\" y=\"{Fmt((float)y)}\" width=\"{Fmt((float)w)}\" " +
-                               $"height=\"{Fmt((float)h)}\" fill=\"black\" opacity=\"{opacity:0.##}\"/>");
+                               $"height=\"{Fmt((float)h)}\" fill=\"{(invert ? "yellow" : "black")}\" opacity=\"{GeometryNumber(invert ? opacity * (127d / 255) : opacity)}\"/>");
                     break;
 
                 case "BarCode":
@@ -2282,12 +2352,14 @@ else
         ? $"M{GeometryNumber(x)} {GeometryNumber(y)}h{GeometryNumber(w)}v{GeometryNumber(h)}h{GeometryNumber(-w)}z "
         : "";
 
-    private static void AppendEllipseContour(StringBuilder svg, int index, TemplateEditorEllipsePaintDto paint,
+    private static void AppendFigureContour(StringBuilder svg, TemplateEditorShapeDto shape,
         double x, double y, double w, double h, double dpm, double opacity)
     {
-        var inset = Math.Max(0d, paint.StrokeDots) / dpm;
-        // Нулевое перо GDI — один пиксель растра, то есть одна физическая точка принтера.
-        var pen = paint.DrawStroke ? (paint.StrokeDots == 0 ? 1 / dpm : inset) : 0;
+        var properties = shape.FigureProperties;
+        var rounded = shape.TypeName == "RoundRect";
+        var inset = Math.Max(0d, ReadFigureNumber(properties["Stroke"])) / dpm;
+        // Нулевое перо GDI рисуется в одну точку. Resize не переписывает и не масштабирует Stroke.
+        var pen = properties["bStroke"] == "true" ? (inset == 0 ? 1 / dpm : inset) : 0;
         var rx = Math.Max(0, (w - inset) / 2);
         var ry = Math.Max(0, (h - inset) / 2);
         var cx = x + w / 2;
@@ -2298,17 +2370,30 @@ else
             ? $"M{GeometryNumber(cx + rx)} {GeometryNumber(cy)}{arc} {GeometryNumber(cx - rx)} {GeometryNumber(cy)}{arc} {GeometryNumber(cx + rx)} {GeometryNumber(cy)}Z"
             : $"M{GeometryNumber(cx - rx)} {GeometryNumber(cy - ry)}L{GeometryNumber(cx + rx)} {GeometryNumber(cy + ry)}";
         var fill = "none";
-        if (paint.HatchPngBase64 is { } hatch)
+        if (properties["bFill"] == "true" && EzpxFigureProperties.Hatches.Contains(properties["Style"]))
         {
-            var id = $"sync-ellipse-hatch-{index}";
+            var hatch = LabelPreview.HatchTile(properties["Style"], properties["iBackground_color"] == "0");
+            var id = $"sync-figure-hatch-{shape.Index}";
             var tile = GeometryNumber(8 / dpm);
             svg.Append($"<defs><pattern id=\"{id}\" data-contour-hatch=\"true\" patternUnits=\"userSpaceOnUse\" " +
                        $"x=\"{GeometryNumber(x)}\" y=\"{GeometryNumber(y)}\" width=\"{tile}\" height=\"{tile}\">" +
                        $"<image href=\"data:image/png;base64,{hatch}\" width=\"{tile}\" height=\"{tile}\"/></pattern></defs>");
             fill = $"url(#{id})";
         }
-        var dash = paint.DashPattern.Length == 0 ? ""
-            : $" stroke-dasharray=\"{string.Join(" ", paint.DashPattern.Select(length => GeometryNumber(length * pen)))}\"";
+        var pattern = Enum.TryParse<DashStyle>(properties["DashStyle"], out var dashStyle)
+            ? EzpxFigureProperties.DashPattern(dashStyle) : [];
+        var dash = pattern.Length == 0 ? ""
+            : $" stroke-dasharray=\"{string.Join(" ", pattern.Select(length => GeometryNumber(length * pen)))}\"";
+        if (rounded)
+        {
+            var radius = Math.Max(0, ReadFigureNumber(properties["ArcRadius"])) / dpm;
+            var r = Math.Min(radius, Math.Min(rx, ry));
+            svg.Append($"<rect data-contour=\"roundrect\" data-inset=\"{GeometryNumber(inset)}\" data-radius=\"{GeometryNumber(radius)}\" " +
+                $"x=\"{GeometryNumber(cx - rx)}\" y=\"{GeometryNumber(cy - ry)}\" width=\"{GeometryNumber(2 * rx)}\" height=\"{GeometryNumber(2 * ry)}\" " +
+                $"rx=\"{GeometryNumber(r)}\" ry=\"{GeometryNumber(r)}\" fill=\"{fill}\" stroke=\"{(pen > 0 ? "black" : "none")}\" " +
+                $"stroke-width=\"{GeometryNumber(pen)}\"{dash} opacity=\"{GeometryNumber(opacity)}\"/>");
+            return;
+        }
         var cap = rx > 0 && ry > 0 ? "butt" : "round";
         svg.Append($"<path data-contour=\"ellipse\" data-inset=\"{GeometryNumber(inset)}\" d=\"{path}\" fill=\"{fill}\" " +
                    $"stroke=\"{(pen > 0 ? "black" : "none")}\" stroke-width=\"{GeometryNumber(pen)}\" " +
@@ -2364,6 +2449,12 @@ else
         if (_positionErrors.Count > 0)
         {
             await Notify.Error("Исправьте координаты объектов перед сохранением.");
+            return;
+        }
+        if (_figureErrors.Count > 0 || Model.Shapes.Any(s =>
+            s.FigureProperties.Keys.Append("Width").Append("Height").Any(key => ChangedFigureRangeError(s, key) is not null)))
+        {
+            await Notify.Error("Исправьте свойства фигур перед сохранением.");
             return;
         }
         var changes = CurrentShapes();
@@ -2430,12 +2521,15 @@ else
         foreach (var s in Model!.Shapes)
         {
             var before = _savedShapes[s.Index];
-            var now = ShapeSnapshot.From(s);
+            var now = ShapeSnapshot.From(s) with { FigureProperties = before.FigureProperties };
             var scale = _fontScales.GetValueOrDefault(s.Index, 1f);
-            if (now == before && scale == 1f) continue;
+            var figureChanges = s.FigureProperties.Where(p => before.FigureProperties.GetValueOrDefault(p.Key) != p.Value)
+                .ToDictionary(p => p.Key, p => p.Value);
+            if (now == before && scale == 1f && figureChanges.Count == 0) continue;
             changes.Add(new TemplateEditorShapeChangeDto
             {
                 Index = s.Index,
+                FigureProperties = figureChanges.Count > 0 ? figureChanges : null,
                 X = s.X != before.X ? s.X : null,
                 Y = s.Y != before.Y ? s.Y : null,
                 Width = s.Width != before.Width ? s.Width : null,

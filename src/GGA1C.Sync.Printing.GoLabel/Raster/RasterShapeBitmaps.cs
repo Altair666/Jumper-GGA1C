@@ -64,10 +64,14 @@ internal static class RasterShapeBitmaps
     }
 
     /// <summary>Ellipse.PrintMyToString(x, y): заливка штриховкой и контур пером, без сглаживания.</summary>
-    public static Bitmap EllipseBitmap(EzpxRasterShape shape)
+    public static Bitmap EllipseBitmap(EzpxRasterShape shape) => PaintedFigureBitmap(shape, rounded: false);
+
+    public static Bitmap RoundRectBitmap(EzpxRasterShape shape) => PaintedFigureBitmap(shape, rounded: true);
+
+    private static Bitmap PaintedFigureBitmap(EzpxRasterShape shape, bool rounded)
     {
         var e = shape.Element!;
-        float stroke = XmlConvert.ToSingle(e.Element("Stroke")?.Value ?? "0");
+        float stroke = XmlConvert.ToSingle(e.Element("Stroke")?.Value ?? EzpxFigureProperties.DefaultStroke);
         var style = Enum.Parse<HatchStyle>((string?)e.Attribute("Style") ?? "Cross");
         bool fill = (string?)e.Attribute("bFill") is not { } f || XmlConvert.ToBoolean(f);
         bool drawStroke = (string?)e.Attribute("bStroke") is not { } s || XmlConvert.ToBoolean(s);
@@ -80,19 +84,40 @@ internal static class RasterShapeBitmaps
         {
             g.Clear(Color.White);
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            var rect = new RectangleF(0f + stroke / 2f, 0f + stroke / 2f, shape.Width - stroke, shape.Height - stroke);
+            // Нативный RoundRect ограничивает только перо растра, не сохранённый Stroke.
+            if (rounded) stroke = Math.Clamp(stroke, 0, Math.Min(shape.Width, shape.Height) / 2);
+            var rect = new RectangleF(stroke / 2, stroke / 2, shape.Width - stroke, shape.Height - stroke);
             using var brush = new HatchBrush(style, Color.Black, background != 0 ? Color.White : Color.Black);
             using var pen = new Pen(Color.Black, stroke) { DashStyle = dash };
-            if (fill)
+            if (rounded)
             {
-                g.FillEllipse(brush, rect);
+                var radius = e.Element("ArcRadius") is { } arc ? XmlConvert.ToInt32(arc.Value) : 9;
+                using var path = RoundedPath(rect, radius);
+                if (fill) g.FillPath(brush, path);
+                if (drawStroke) g.DrawPath(pen, path);
             }
-            if (drawStroke)
+            else
             {
-                g.DrawEllipse(pen, rect);
+                if (fill) g.FillEllipse(brush, rect);
+                if (drawStroke) g.DrawEllipse(pen, rect);
             }
         }
         return canvas;
+    }
+
+    private static GraphicsPath RoundedPath(RectangleF bounds, int radius)
+    {
+        // Нативный помощник RoundedRectangle сначала усекает прямоугольник до целых.
+        var r = Rectangle.Truncate(bounds);
+        radius = Math.Clamp(radius, 0, Math.Min(r.Width, r.Height) / 2);
+        var d = radius == 0 ? 0.2f : 2f * radius;
+        var path = new GraphicsPath();
+        path.AddArc(r.Left, r.Top, d, d, 180, 90);
+        path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
+        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
     }
 
     /// <summary>WindowText: растр надписи и точка привязки (см. WindowTextRaster.Render).</summary>

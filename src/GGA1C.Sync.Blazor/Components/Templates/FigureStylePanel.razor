@@ -1,0 +1,89 @@
+@using GGA1C.Sync.Templates
+@using GGA1C.Sync.Printing.GoLabel.Ezpx
+@using GGA1C.Sync.Printing.GoLabel.Preview
+@using System.Drawing.Drawing2D
+@using System.Globalization
+
+@foreach (var field in EzpxFigureProperties.Fields(Shape.TypeName))
+{
+    var value = Shape.FigureProperties[field.Key];
+    var disabled = field.DependsOn is { } parent && Shape.FigureProperties[parent] == "false";
+    switch (field.Kind)
+    {
+        case FigureFieldKind.Length or FigureFieldKind.Radius:
+            <MudNumericField @key="(Shape.Index, field.Key)" T="double" Label="@($"{field.Caption}, {UnitLabel}")"
+                Value="@DotsToUnit(Number(value))" ValueChanged="v => SetNumber(field, v)" Format="0.##" Step="0.1"
+                Disabled="@disabled" Error="@(ErrorFor(field.Key) is not null)" ErrorText="@ErrorFor(field.Key)"
+                Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+            break;
+        case FigureFieldKind.Toggle:
+            <MudSwitch T="bool" Label="@field.Caption" Value="@(value == "true")"
+                ValueChanged="v => SetValue(field, System.Xml.XmlConvert.ToString(v))" Color="Color.Primary" />
+            break;
+        case FigureFieldKind.Dash:
+            <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
+                Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="@disabled">
+                @foreach (var option in EzpxFigureProperties.Dashes)
+                {
+                    <MudSelectItem Value="@option.ToString()">
+                        <svg width="96" height="12" role="img" aria-label="@option.ToString()">
+                            <path d="M2 6 H94" stroke="currentColor" stroke-width="2" stroke-dasharray="@DashArray(option)" />
+                        </svg>
+                    </MudSelectItem>
+                }
+            </MudSelect>
+            break;
+        case FigureFieldKind.Hatch:
+            <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
+                Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="@disabled">
+                @foreach (var option in EzpxFigureProperties.Hatches)
+                {
+                    <MudSelectItem Value="@option">
+                        <span class="sync-hatch-swatch" role="img" aria-label="@option"
+                            style="@($"background-image:url(data:image/png;base64,{LabelPreview.HatchTile(option, false)})")"></span>
+                    </MudSelectItem>
+                }
+            </MudSelect>
+            break;
+        case FigureFieldKind.Background:
+            <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
+                Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="@disabled">
+                <MudSelectItem T="string" Value='"4294967295"'>@EzpxFigureProperties.White</MudSelectItem>
+                <MudSelectItem T="string" Value='"0"'>@EzpxFigureProperties.Black</MudSelectItem>
+            </MudSelect>
+            break;
+        case FigureFieldKind.Operation:
+            <MudText Typo="Typo.subtitle2" Class="mt-2">@field.Caption</MudText>
+            <MudRadioGroup T="string" Value="@value" ValueChanged="v => SetValue(field, v)">
+                <MudRadio T="string" Value='"111"'>@EzpxFigureProperties.Overwrite</MudRadio>
+                <MudRadio T="string" Value='"101"'>@EzpxFigureProperties.Invert</MudRadio>
+            </MudRadioGroup>
+            break;
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public TemplateEditorShapeDto Shape { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<double, double> DotsToUnit { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<double, float> UnitToDots { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<string, string?> ErrorFor { get; set; } = null!;
+    [Parameter, EditorRequired] public string UnitLabel { get; set; } = null!;
+    [Parameter] public EventCallback<(FigureField Field, string Value)> Changed { get; set; }
+
+    private static double Number(string value) => double.Parse(value, CultureInfo.InvariantCulture);
+
+    private Task SetValue(FigureField field, string value) => Changed.InvokeAsync((field, value));
+
+    private Task SetNumber(FigureField field, double value)
+    {
+        var previous = Shape.FigureProperties[field.Key];
+        if (value == Math.Round(DotsToUnit(Number(previous)), 2)) return SetValue(field, previous);
+        var dots = UnitToDots(value);
+        // В оригинале ArcRadius — целое число в точках, остальная геометрия вещественная.
+        if (field.Kind == FigureFieldKind.Radius && dots is >= 1 and <= 99) dots = MathF.Truncate(dots);
+        return SetValue(field, EzpxXml.Num(dots));
+    }
+
+    private static string DashArray(DashStyle dash) => string.Join(" ",
+        EzpxFigureProperties.DashPattern(dash).Select(length => length * 2));
+}

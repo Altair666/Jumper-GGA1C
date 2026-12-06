@@ -58,7 +58,8 @@ public sealed record EzpxShapeEdit(
     float? FontHeightPoints = null,
     string? ItemLabel = null,
     bool? Locked = null,
-    bool? IsPrint = null);
+    bool? IsPrint = null,
+    IReadOnlyDictionary<string, string>? FigureProperties = null);
 
 public sealed partial class EzpxEditor
 {
@@ -190,6 +191,29 @@ public sealed partial class EzpxEditor
                 SetAttr(e, "Y", y);
             }
 
+            if (EzpxFigureProperties.Fields(shape.TypeName).Count != 0)
+            {
+                var (width, height) = shape switch
+                {
+                    EzpxRectangle r => (r.Width, r.Height),
+                    EzpxLine l => (l.Width, l.Height),
+                    EzpxRasterShape r => (r.Width, r.Height),
+                    _ => throw new InvalidOperationException("Неизвестный тип фигуры."),
+                };
+                edit = edit with { Width = edit.Width == width ? null : edit.Width, Height = edit.Height == height ? null : edit.Height };
+                if (validatePanelPosition)
+                {
+                    CheckFigureSize(edit.Width, horizontal: true);
+                    CheckFigureSize(edit.Height, horizontal: false);
+                }
+                if (edit.FigureProperties is { Count: > 0 } patch)
+                    EzpxFigureProperties.Apply(shape, patch, edit.Width ?? width, edit.Height ?? height);
+            }
+            else if (edit.FigureProperties is { Count: > 0 })
+            {
+                throw new InvalidOperationException("У выбранного объекта нет свойств фигуры.");
+            }
+
             switch (shape)
             {
                 case EzpxRasterShape raster:
@@ -237,9 +261,17 @@ public sealed partial class EzpxEditor
         }
     }
 
+    private void CheckFigureSize(float? dots, bool horizontal)
+    {
+        if (dots is not { } value) return;
+        var maximum = EzpxFigureProperties.SizeMaximum(Template.Setup, horizontal);
+        if (EzpxFigureProperties.CheckSize(value, maximum) is { } problem)
+            throw new InvalidOperationException($"{EzpxFigureProperties.SizeCaption(null, horizontal)}: {problem}");
+    }
+
     private static void ApplySizeToRaster(EzpxRasterShape raster, XElement e, EzpxShapeEdit edit)
     {
-        if (raster.TypeName is "Image" or "Ellipse")
+        if (raster.TypeName is "Image" or "Ellipse" or "RoundRect")
         {
             var currentW = raster.IsGraphic ? raster.BoundRect.Width : raster.Width;
             var currentH = raster.IsGraphic ? raster.BoundRect.Height : raster.Height;

@@ -186,11 +186,12 @@ export function initEditor(root, dotnetRef) {
     }
 
     function beginContourGeometry(group) {
-        const path = group.querySelector('path[data-contour]');
+        const path = group.querySelector('[data-contour]');
         if (!path) return null;
         const hit = group.querySelector('.sync-shape-hit');
         const hatch = group.querySelector('[data-contour-hatch]');
-        const nodes = [[path, ['d', 'stroke-linecap']], [hit, ['x', 'y', 'width', 'height']]];
+        const boxAttrs = ['x', 'y', 'width', 'height'];
+        const nodes = [[path, path.dataset.contour === 'roundrect' ? [...boxAttrs, 'rx', 'ry'] : ['d', 'stroke-linecap']], [hit, boxAttrs]];
         if (hatch) nodes.push([hatch, ['x', 'y']]);
         const original = nodes.map(([node, attrs]) => [node, attrs.map(name => [name, node.getAttribute(name)])]);
         return {
@@ -198,7 +199,17 @@ export function initEditor(root, dotnetRef) {
                 for (const [name, value] of Object.entries({ x: box.x, y: box.y, width: box.w, height: box.h })) {
                     hit.setAttribute(name, value);
                 }
-                if (path.dataset.contour === 'ellipse') {
+                if (path.dataset.contour === 'roundrect') {
+                    const inset = Number(path.dataset.inset);
+                    const width = Math.max(0, box.w - inset), height = Math.max(0, box.h - inset);
+                    const r = Math.min(Number(path.dataset.radius), width / 2, height / 2);
+                    for (const [name, value] of Object.entries({ x: box.x + (box.w - width) / 2,
+                        y: box.y + (box.h - height) / 2, width, height, rx: r, ry: r })) path.setAttribute(name, value);
+                    if (hatch) {
+                        hatch.setAttribute('x', box.x);
+                        hatch.setAttribute('y', box.y);
+                    }
+                } else if (path.dataset.contour === 'ellipse') {
                     const { d, cap } = ellipseContour(box, Number(path.dataset.inset));
                     path.setAttribute('d', d);
                     path.setAttribute('stroke-linecap', cap);
@@ -262,7 +273,7 @@ export function initEditor(root, dotnetRef) {
         gesture.result = { x, y, kx, ky };
     }
 
-    const drawKinds = new Set(['rect', 'rectfill', 'ellipse', 'line']);
+    const drawKinds = new Set(['rect', 'rectfill', 'ellipse', 'roundrect', 'line']);
 
     function updatePlacement(point, { shiftKey: shift, altKey: alt }) {
         const local = toArtwork(point);

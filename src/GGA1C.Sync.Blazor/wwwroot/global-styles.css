@@ -741,3 +741,15 @@
 }
 .sync-printer-field .sync-printer-outside-note { display: none; }
 @media (max-width: 430px) { .sync-printer-field .sync-printer-outside-note { display: block; } }
+
+/* П17.10: нативные образцы GDI для выбора штриховки. */
+.sync-hatch-swatch {
+    display: inline-block;
+    width: 96px;
+    height: 16px;
+    vertical-align: middle;
+    border: 1px solid var(--mud-palette-divider);
+    image-rendering: pixelated;
+    background-repeat: repeat;
+    background-size: 16px 16px;
+}

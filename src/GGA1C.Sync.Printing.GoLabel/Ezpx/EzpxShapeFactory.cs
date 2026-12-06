@@ -35,6 +35,8 @@ public enum EzpxShapeKind
 
     /// <summary>Картинка (растр Q, Image с BitmapCmd).</summary>
     Image,
+
+    RoundRect,
 }
 
 public static class EzpxShapeKinds
@@ -51,6 +53,7 @@ public static class EzpxShapeKinds
             case "rect": kind = EzpxShapeKind.Rectangle; return true;
             case "rectfill": kind = EzpxShapeKind.RectangleFill; return true;
             case "ellipse": kind = EzpxShapeKind.Ellipse; return true;
+            case "roundrect": kind = EzpxShapeKind.RoundRect; return true;
             case "image": kind = EzpxShapeKind.Image; return true;
             default: kind = default; return false;
         }
@@ -94,6 +97,7 @@ public static class EzpxShapeFactory
             EzpxShapeKind.Rectangle => Rectangle(xDots, yDots, id, strokeDots),
             EzpxShapeKind.RectangleFill => RectangleFill(xDots, yDots, id),
             EzpxShapeKind.Ellipse => Ellipse(xDots, yDots, id, strokeDots),
+            EzpxShapeKind.RoundRect => RoundRect(xDots, yDots, id, strokeDots),
             EzpxShapeKind.Image => Image(xDots, yDots, id, imageBase64
                 ?? throw new ArgumentException("Для картинки нужен файл (base64).", nameof(imageBase64)),
                 imageFileName),
@@ -104,10 +108,10 @@ public static class EzpxShapeFactory
     /// <summary>Размеры, заданные протяжкой, в родных полях фигуры EZPX.</summary>
     public static void SetDrawnSize(XElement shape, EzpxShapeKind kind, float width, float height, bool verticalLine = false)
     {
-        if (kind is not (EzpxShapeKind.Rectangle or EzpxShapeKind.RectangleFill or EzpxShapeKind.Ellipse or EzpxShapeKind.Line))
+        if (kind is not (EzpxShapeKind.Rectangle or EzpxShapeKind.RectangleFill or EzpxShapeKind.Ellipse or EzpxShapeKind.RoundRect or EzpxShapeKind.Line))
             throw new ArgumentException("У этого вида объекта нет размещения протяжкой.");
         if (!float.IsFinite(width) || !float.IsFinite(height) || width < 1.99f || height < 1.99f
-            || width > 32767 || height > 32767 || (kind == EzpxShapeKind.Ellipse && width * height > 16_000_000))
+            || width > 32767 || height > 32767 || (kind is EzpxShapeKind.Ellipse or EzpxShapeKind.RoundRect && width * height > 16_000_000))
             throw new ArgumentException("Недопустимый размер фигуры.");
 
         if (kind == EzpxShapeKind.Line)
@@ -342,6 +346,18 @@ public static class EzpxShapeFactory
             new XElement("Stroke", EzpxXml.Num(strokeDots)),
             new XElement("Width", 80));
         // Общий заголовок ставит bFill="true"; SetAttributeValue перезаписывает на эталонное.
+        shape.SetAttributeValue("bFill", false);
+        return shape;
+    }
+
+    private static XElement RoundRect(float x, float y, int id, float strokeDots)
+    {
+        var shape = Shape("RoundRect", "RR", x, y, id, $"RR{id}",
+            new XElement("DashStyle", "Solid"),
+            new XElement("Height", 48),
+            new XElement("Stroke", EzpxXml.Num(strokeDots)),
+            new XElement("Width", 48),
+            new XElement("ArcRadius", 0));
         shape.SetAttributeValue("bFill", false);
         return shape;
     }

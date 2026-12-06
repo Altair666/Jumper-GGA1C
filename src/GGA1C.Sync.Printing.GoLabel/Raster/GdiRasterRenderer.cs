@@ -62,9 +62,11 @@ public sealed class GdiRasterRenderer : IRasterRenderer
                 }
                 break;
             }
-            case "Ellipse":
+            case "Ellipse" or "RoundRect":
             {
-                using var canvas = RasterShapeBitmaps.EllipseBitmap((EzpxRasterShape)request.Shape);
+                var shape = (EzpxRasterShape)request.Shape;
+                using var canvas = shape.TypeName == "RoundRect" ? RasterShapeBitmaps.RoundRectBitmap(shape)
+                    : RasterShapeBitmaps.EllipseBitmap(shape);
                 Raster1Bit.WriteQ(output, (int)(request.OffsetX + request.Shape.X), (int)(request.OffsetY + request.Shape.Y), canvas);
                 break;
             }

@@ -472,6 +472,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 dto.LineAdvancePerFontUnitDots = PrinterTextMetrics.LineAdvancePerFontUnitDots(measureText, dpi);
             }
 
+            dto.FigureProperties = EzpxFigureProperties.Read(s);
+            if (s is EzpxLine line) dto.LineOrientation = line.LineShape.ToString();
             if (s is EzpxRectangle rect)
             {
                 dto.RectangleHStrokeDots = rect.HStroke;
@@ -532,6 +534,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             DotsPerMm = parsed.Setup.DotsPerMm,
             MaxObjectXDots = EzpxObjectProperties.PositionMaximum(parsed.Setup, horizontal: true),
             MaxObjectYDots = EzpxObjectProperties.PositionMaximum(parsed.Setup, horizontal: false),
+            MaxFigureWidthDots = EzpxFigureProperties.SizeMaximum(parsed.Setup, horizontal: true),
+            MaxFigureHeightDots = EzpxFigureProperties.SizeMaximum(parsed.Setup, horizontal: false),
             Dpi = dpi,
             Setup = ToSetupDto(parsed.Setup),
             Shapes = shapes,
@@ -581,7 +585,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         return ordered.Select(c => new EzpxShapeEdit(
             c.Index, c.X, c.Y, c.Width, c.Height, c.Data, c.Remove, c.FontScale,
             c.TextAlign, c.Bold, c.Italic, c.Underline, c.FontFamily, c.FontHeightPoints,
-            c.ItemLabel, c.Locked, c.IsPrint)).ToArray();
+            c.ItemLabel, c.Locked, c.IsPrint, c.FigureProperties)).ToArray();
     }
 
     private static string ResizeModeOf(EzpxShape shape) => shape switch
@@ -592,7 +596,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         EzpxLine { LineShape: LineShape.HLine } => "line-x",
         EzpxLine { LineShape: LineShape.VLine } => "line-y",
         EzpxLine { LineShape: LineShape.FillRect } => "free",
-        EzpxRasterShape { TypeName: "Ellipse" } => "free",
+        EzpxRasterShape { TypeName: "Ellipse" or "RoundRect" } => "free",
         EzpxRasterShape { TypeName: "Image" } image => (bool?)image.Element?.Element("FixedAspectRatio") == true ? "uniform" : "free",
         EzpxRasterShape { TypeName: "WindowText" or "WindowTextBox" or "GdiWindowTextBox" } => "uniform",
         _ => "none",
@@ -614,7 +618,10 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         EzpxBarCode b when b.IsRaster => "Штрихкод (картинка)",
         EzpxBarCode => "Штрихкод (команда)",
         EzpxRectangle => "Рамка",
+        EzpxLine { LineShape: LineShape.FillRect } => "Закрашенный прямоугольник",
         EzpxLine => "Линия",
+        EzpxRasterShape { TypeName: "Ellipse" } => "Эллипс",
+        EzpxRasterShape { TypeName: "RoundRect" } => "Скруглённый прямоугольник",
         EzpxRasterShape r when r.TypeName == "Image" => "Картинка",
         EzpxRasterShape => "Текст (Windows)",
         _ => "Прочее",
