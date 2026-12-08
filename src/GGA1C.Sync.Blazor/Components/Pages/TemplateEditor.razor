@@ -623,101 +623,116 @@ else
         </div>
 
         <div class="sync-editor-side">
-            <MudPaper Class="pa-2" Elevation="1">
-                <MudText Typo="Typo.subtitle2" Class="mb-1">Объекты</MudText>
-                <MudList T="int?" SelectedValue="SelectedIndex" SelectedValueChanged="@(index => OnShapeClicked(index, false))" Dense="true" Class="sync-editor-list" Style="max-height:34vh;overflow:auto;">
-                    @foreach (var shape in Model.Shapes)
+            <nav class="sync-native-tabs sync-editor-side-tabs" role="tablist" aria-label="Правая панель редактора">
+                <button type="button" id="sync-side-properties-tab" role="tab" aria-controls="sync-side-properties"
+                        aria-selected="@(_sideTab == SideTab.Properties ? "true" : "false")"
+                        class="@(_sideTab == SideTab.Properties ? "active" : "")"
+                        @onclick="@(() => SetSideTabAsync(SideTab.Properties))">Свойства</button>
+                <button type="button" id="sync-side-objects-tab" role="tab" aria-controls="sync-side-objects"
+                        aria-selected="@(_sideTab == SideTab.Objects ? "true" : "false")"
+                        class="@(_sideTab == SideTab.Objects ? "active" : "")"
+                        @onclick="@(() => SetSideTabAsync(SideTab.Objects))">Объекты</button>
+            </nav>
+            @* Обе панели остаются смонтированными: переключение не сбрасывает прокрутку списка. *@
+            <section id="sync-side-properties" class="sync-editor-side-pane" role="tabpanel"
+                     aria-labelledby="sync-side-properties-tab" hidden="@(_sideTab != SideTab.Properties)">
+                <MudPaper Class="pa-2 mt-2" Elevation="1">
+                    @if (Selected == null)
                     {
-                        <MudListItem T="int?" Value="@shape.Index">
-                            <MudText Typo="Typo.caption">
-                                @shape.Index. @shape.KindCaption@(shape.IsPrint ? "" : " · скрыт")
-                            </MudText>
-                            <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="font-family:monospace;">
-                                @ShortData(shape)
-                            </MudText>
-                        </MudListItem>
-                    }
-                </MudList>
-            </MudPaper>
-
-            <MudPaper Class="pa-2 mt-2" Elevation="1">
-                @if (Selected == null)
-                {
-                    <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                        Выберите объект — здесь его описание и свойства в единицах линейки.
-                    </MudText>
-                }
-                else
-                {
-                    <MudText Typo="Typo.subtitle2">№ @Selected.Index · @Selected.KindCaption</MudText>
-                    <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">
-                        тип: @Selected.TypeName@(Selected.IsPrint ? "" : " · скрыт")
-                    </MudText>
-
-                    <MudTextField T="string" Label="@EzpxObjectProperties.ItemLabelCaption" @bind-Value="Selected.ItemLabel"
-                                  Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
-                    <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.XCaption)" @bind-Value="EditsX" Format="0.##" Step="0.1"
-                                     Disabled="@Selected.Locked" Error="@(PositionError(true) != null)" ErrorText="@PositionError(true)"
-                                     Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                    <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.YCaption)" @bind-Value="EditsY" Format="0.##" Step="0.1"
-                                     Disabled="@Selected.Locked" Error="@(PositionError(false) != null)" ErrorText="@PositionError(false)"
-                                     Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                    @if (Selected.FigureProperties.Count != 0)
-                    {
-                        <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
-                    }
-                    @if (Selected.Width != null)
-                    {
-                        <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(true))" @bind-Value="EditsWidth" Format="0.##" Step="0.1"
-                                         Error="@(FigureError("Width") is not null)" ErrorText="@FigureError("Width")"
-                                         Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                        <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(false))" @bind-Value="EditsHeight" Format="0.##" Step="0.1"
-                                         Error="@(FigureError("Height") is not null)" ErrorText="@FigureError("Height")"
-                                         Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                    }
-                    <FigureStylePanel Shape="@Selected" DotsToUnit="@DotsToUnit" UnitToDots="@UnitToDots"
-                                      ErrorFor="@FigureError" UnitLabel="@UnitShort(Unit)" Changed="@SetFigureValue" />
-                    @if (Selected.ShowsData)
-                    {
-                        <MudTextField T="string" Label="Данные" Value="@(Selected.HasLinkedData ? DisplayData(Selected) : Selected.Data)"
-                                      ValueChanged="SetSelectedData" ReadOnly="@Selected.HasLinkedData" Lines="3"
-                                      Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
-                    }
-                    <MudText Typo="Typo.subtitle2" Class="mt-2">Управление объектами</MudText>
-                    <MudSwitch T="bool" Value="Selected.Locked" ValueChanged="SetLocked" Label="@EzpxObjectProperties.LockCaption"
-                               Color="Color.Primary" Class="mb-1" />
-                    <MudSwitch T="bool" @bind-Value="DoNotPrint" Label="@EzpxObjectProperties.NoPrintCaption"
-                               Color="Color.Primary" Class="mb-1" />
-
-                    @if (Selected.IsRaster)
-                    {
-                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Busy" FullWidth="true"
-                                   OnClick="RebuildRasterAsync">Пересобрать картинку</MudButton>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                            Выберите объект — здесь его описание и свойства в единицах линейки.
+                        </MudText>
                     }
                     else
                     {
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                            Векторный объект — макет обновляется сразу при правке полей.
+                        <MudText Typo="Typo.subtitle2">№ @Selected.Index · @Selected.KindCaption</MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">
+                            тип: @Selected.TypeName@(Selected.IsPrint ? "" : " · скрыт")
                         </MudText>
-                    }
 
-                    <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@Busy" FullWidth="true"
-                               Class="mt-2" StartIcon="@Icons.Material.Filled.Delete"
-                               OnClick="@(() => DeleteShapeAsync(Selected.Index))">Удалить объект</MudButton>
-                }
-            </MudPaper>
+                        <MudTextField T="string" Label="@EzpxObjectProperties.ItemLabelCaption" @bind-Value="Selected.ItemLabel"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
+                        <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.XCaption)" @bind-Value="EditsX" Format="0.##" Step="0.1"
+                                         Disabled="@Selected.Locked" Error="@(PositionError(true) != null)" ErrorText="@PositionError(true)"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                        <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.YCaption)" @bind-Value="EditsY" Format="0.##" Step="0.1"
+                                         Disabled="@Selected.Locked" Error="@(PositionError(false) != null)" ErrorText="@PositionError(false)"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                        @if (Selected.FigureProperties.Count != 0)
+                        {
+                            <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
+                        }
+                        @if (Selected.Width != null)
+                        {
+                            <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(true))" @bind-Value="EditsWidth" Format="0.##" Step="0.1"
+                                             Error="@(FigureError("Width") is not null)" ErrorText="@FigureError("Width")"
+                                             Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                            <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(false))" @bind-Value="EditsHeight" Format="0.##" Step="0.1"
+                                             Error="@(FigureError("Height") is not null)" ErrorText="@FigureError("Height")"
+                                             Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                        }
+                        <FigureStylePanel Shape="@Selected" DotsToUnit="@DotsToUnit" UnitToDots="@UnitToDots"
+                                          ErrorFor="@FigureError" UnitLabel="@UnitShort(Unit)" Changed="@SetFigureValue" />
+                        @if (Selected.ShowsData)
+                        {
+                            <MudTextField T="string" Label="Данные" Value="@(Selected.HasLinkedData ? DisplayData(Selected) : Selected.Data)"
+                                          ValueChanged="SetSelectedData" ReadOnly="@Selected.HasLinkedData" Lines="3"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
+                        }
+                        <MudText Typo="Typo.subtitle2" Class="mt-2">Управление объектами</MudText>
+                        <MudSwitch T="bool" Value="Selected.Locked" ValueChanged="SetLocked" Label="@EzpxObjectProperties.LockCaption"
+                                   Color="Color.Primary" Class="mb-1" />
+                        <MudSwitch T="bool" @bind-Value="DoNotPrint" Label="@EzpxObjectProperties.NoPrintCaption"
+                                   Color="Color.Primary" Class="mb-1" />
 
-            @if (Model.Counters.Count > 0 || Model.Variables.Count > 0)
-            {
-                <MudPaper Class="pa-2 mt-2" Elevation="1">
-                    <MudText Typo="Typo.subtitle2" Class="mb-1">Счётчики и переменные</MudText>
-                    @foreach (var line in Model.Counters.Concat(Model.Variables))
-                    {
-                        <MudText Typo="Typo.caption" Style="font-family:monospace;">@line</MudText>
+                        @if (Selected.IsRaster)
+                        {
+                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Busy" FullWidth="true"
+                                       OnClick="RebuildRasterAsync">Пересобрать картинку</MudButton>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                Векторный объект — макет обновляется сразу при правке полей.
+                            </MudText>
+                        }
+
+                        <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@Busy" FullWidth="true"
+                                   Class="mt-2" StartIcon="@Icons.Material.Filled.Delete"
+                                   OnClick="@(() => DeleteShapeAsync(Selected.Index))">Удалить объект</MudButton>
                     }
                 </MudPaper>
-            }
 
+                @if (Model.Counters.Count > 0 || Model.Variables.Count > 0)
+                {
+                    <MudPaper Class="pa-2 mt-2" Elevation="1">
+                        <MudText Typo="Typo.subtitle2" Class="mb-1">Счётчики и переменные</MudText>
+                        @foreach (var line in Model.Counters.Concat(Model.Variables))
+                        {
+                            <MudText Typo="Typo.caption" Style="font-family:monospace;">@line</MudText>
+                        }
+                    </MudPaper>
+                }
+            </section>
+            <section id="sync-side-objects" class="sync-editor-side-pane" role="tabpanel"
+                     aria-labelledby="sync-side-objects-tab" hidden="@(_sideTab != SideTab.Objects)">
+                <MudPaper Class="pa-2" Elevation="1">
+                    <MudText Typo="Typo.subtitle2" Class="mb-1">Объекты</MudText>
+                    <MudList T="int?" SelectedValue="SelectedIndex" SelectedValueChanged="@(index => SelectShape(index, false))" Dense="true" Class="sync-editor-list" Style="max-height:34vh;overflow:auto;">
+                        @foreach (var shape in Model.Shapes)
+                        {
+                            <MudListItem T="int?" Value="@shape.Index" OnClick="@(() => SetSideTabAsync(SideTab.Properties))">
+                                <MudText Typo="Typo.caption">
+                                    @shape.Index. @shape.KindCaption@(shape.IsPrint ? "" : " · скрыт")
+                                </MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="font-family:monospace;">
+                                    @ShortData(shape)
+                                </MudText>
+                            </MudListItem>
+                        }
+                    </MudList>
+                </MudPaper>
+            </section>
         </div>
     </div>
     </div>
@@ -754,6 +769,26 @@ else
 
 @code {
     [Parameter] public int Id { get; set; }
+
+    private enum SideTab { Properties, Objects }
+    private const string SideTabSessionKey = "sync.template-editor.side-tab";
+    private SideTab _sideTab = SideTab.Properties;
+    private bool _sideTabTouched;
+
+    private async Task SetSideTabAsync(SideTab tab)
+    {
+        if (_sideTabTouched && _sideTab == tab) return;
+        _sideTabTouched = true;
+        _sideTab = tab;
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("sessionStorage.setItem", SideTabSessionKey, tab.ToString());
+        }
+        catch (JSException)
+        {
+            // Вкладка остаётся рабочей и без доступного хранилища браузера.
+        }
+    }
 
     private TemplateEditorDto? Model { get; set; }
     private Dictionary<int, ShapeSnapshot> _savedShapes = new();
@@ -1342,6 +1377,19 @@ else
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
         if (!_editorInitialized) return;
+        try
+        {
+            var tab = await JsRuntime.InvokeAsync<string?>("sessionStorage.getItem", SideTabSessionKey);
+            if (!_sideTabTouched && tab == nameof(SideTab.Objects))
+            {
+                _sideTab = SideTab.Objects;
+                StateHasChanged();
+            }
+        }
+        catch (JSException)
+        {
+            // При недоступном хранилище по умолчанию открыты «Свойства».
+        }
         _crosshairCursor = await _module.InvokeAsync<bool>("getCursorMode");
         if (_crosshairCursor) StateHasChanged();
         if (CanvasOptionsKey is not { } key) return;
@@ -1525,7 +1573,14 @@ else
 
     /// <summary>Клик по объекту на канве — выделить. Ctrl/Shift+клик (additive) добавляет
     /// объект к выделению или снимает его: для выравнивания между блоками (П17.4).</summary>
-    private Task OnShapeClicked(int? index, bool additive)
+    private async Task OnShapeClicked(int? index, bool additive)
+    {
+        SelectShape(index, additive);
+        if (index != null && SelectedIndex != null) await SetSideTabAsync(SideTab.Properties);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void SelectShape(int? index, bool additive)
     {
         if (!additive || index == null)
         {
@@ -1542,7 +1597,6 @@ else
             SelectedIndexes.Add(index.Value);
             SelectedIndex = index;
         }
-        return InvokeAsync(StateHasChanged);
     }
 
     private sealed record VisualFrame(int Index, double Left, double Right, double Top, double Bottom)

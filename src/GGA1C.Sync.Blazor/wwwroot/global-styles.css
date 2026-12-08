@@ -568,7 +568,7 @@
 .sync-guide-horizontal { left: 22px; height: 1px; width: 0; }
 
 /* Shared printer controls use the host Mud theme tokens. */
-.sync-settings-window, .sync-printer-page {
+.sync-settings-window, .sync-printer-page, .sync-editor-side-tabs {
   --sync-surface: var(--mud-palette-surface, #fff);
   --sync-background: var(--mud-palette-background, #f7f8f9);
   --sync-text: var(--mud-palette-text-primary, #111);
