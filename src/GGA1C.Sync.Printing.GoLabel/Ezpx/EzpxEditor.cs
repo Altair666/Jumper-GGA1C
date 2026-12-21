@@ -59,7 +59,8 @@ public sealed record EzpxShapeEdit(
     string? ItemLabel = null,
     bool? Locked = null,
     bool? IsPrint = null,
-    IReadOnlyDictionary<string, string>? FigureProperties = null);
+    IReadOnlyDictionary<string, string>? FigureProperties = null,
+    IReadOnlyDictionary<string, string>? ImageProperties = null);
 
 public sealed partial class EzpxEditor
 {
@@ -214,6 +215,12 @@ public sealed partial class EzpxEditor
                 throw new InvalidOperationException("У выбранного объекта нет свойств фигуры.");
             }
 
+            if (EzpxImageProperties.IsDeviceImage(shape) && shape.TypeName == "Image"
+                && (edit.Width.HasValue || edit.Height.HasValue))
+                throw new InvalidOperationException("Размер картинки из памяти принтера не редактируется.");
+            if (edit.ImageProperties is { Count: > 0 } imagePatch)
+                EzpxImageProperties.Apply(shape, imagePatch);
+
             switch (shape)
             {
                 case EzpxRasterShape raster:
@@ -277,9 +284,8 @@ public sealed partial class EzpxEditor
             var currentH = raster.IsGraphic ? raster.BoundRect.Height : raster.Height;
             var nextW = edit.Width ?? currentW;
             var nextH = edit.Height ?? currentH;
-            if ((nextW != currentW || nextH != currentH) && (!float.IsFinite(nextW) || !float.IsFinite(nextH)
-                || nextW < 1 || nextH < 1 || nextW > 32767 || nextH > 32767 || nextW * nextH > 16_000_000))
-                throw new ArgumentException("Недопустимый размер растра.");
+            if ((nextW != currentW || nextH != currentH) && EzpxImageProperties.CheckRasterSize(nextW, nextH) is { } problem)
+                throw new InvalidOperationException(problem);
         }
 
         if (!raster.IsGraphic)

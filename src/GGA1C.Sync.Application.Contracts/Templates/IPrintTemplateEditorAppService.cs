@@ -195,6 +195,10 @@ public class TemplateEditorShapeDto
 {
     public string? LineOrientation { get; set; }
     public Dictionary<string, string> FigureProperties { get; set; } = new();
+    public Dictionary<string, string> ImageProperties { get; set; } = new();
+    public bool ImageFromDevice { get; set; }
+    public int ImageSourceWidth { get; set; }
+    public int ImageSourceHeight { get; set; }
     public string ItemLabel { get; set; } = "";
     public bool Locked { get; set; }
     public bool AllowsNegativePosition { get; set; }
@@ -367,6 +371,7 @@ public class TemplateEditorAddShapeDto
 public class TemplateEditorShapeChangeDto
 {
     public Dictionary<string, string>? FigureProperties { get; set; }
+    public Dictionary<string, string>? ImageProperties { get; set; }
     public string? ItemLabel { get; set; }
     public bool? Locked { get; set; }
     public bool? IsPrint { get; set; }

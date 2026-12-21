@@ -64,18 +64,22 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
 
     public async Task<TemplatePreviewDto> RenderPreviewAsync(TemplateEditorChangesDto input)
     {
-        var (editor, _) = await LoadEditableAsync(input.TemplateId);
+        var template = await GetLabelTemplateAsync(input.TemplateId);
+        if (input.ExpectedFileHash is { } expected && !string.Equals(expected, template.Sha256, StringComparison.Ordinal))
+            throw new UserFriendlyException("Файл шаблона изменился. Откройте редактор заново.");
+        var file = await ReadFileAsync(template);
+        var editor = EzpxEditor.Load(new MemoryStream(file));
         editor.Apply(ToEdits(input.Changes), previewData: true);
 
-        // Растры обновляем только тем объектам, чьи данные правили: у остальных картинка
-        // не зависит от правки.
-        var editedData = input.Changes.Where(c => c.Data != null).Select(c => c.Index).ToHashSet();
+        // Для картинки размер и нативные настройки влияют на пиксели даже без изменений Data.
+        var changes = input.Changes.ToLookup(c => c.Index);
         var rasters = new Dictionary<int, string>();
         var sizes = new Dictionary<int, int[]>();
 
         foreach (var (shape, index) in editor.Template.Label.Shapes.Select((s, i) => (s, i)))
         {
-            if (!editedData.Contains(index))
+            if (!changes[index].Any(c => c.Data != null || shape.TypeName == "Image"
+                && (c.Width != null || c.Height != null || c.ImageProperties is { Count: > 0 })))
             {
                 continue;
             }
@@ -473,6 +477,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             }
 
             dto.FigureProperties = EzpxFigureProperties.Read(s);
+            dto.ImageProperties = EzpxImageProperties.Read(s);
+            if (dto.ImageProperties.Count != 0) dto.ImageFromDevice = EzpxImageProperties.IsDeviceImage(s);
             if (s is EzpxLine line) dto.LineOrientation = line.LineShape.ToString();
             if (s is EzpxRectangle rect)
             {
@@ -499,6 +505,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 dto.RasterHeightDots = raster.HeightDots;
                 dto.RasterOffsetXDots = raster.OffsetXDots;
                 dto.RasterOffsetYDots = raster.OffsetYDots;
+                dto.ImageSourceWidth = raster.SourceSize.Width;
+                dto.ImageSourceHeight = raster.SourceSize.Height;
             }
 
             return dto;
@@ -585,7 +593,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         return ordered.Select(c => new EzpxShapeEdit(
             c.Index, c.X, c.Y, c.Width, c.Height, c.Data, c.Remove, c.FontScale,
             c.TextAlign, c.Bold, c.Italic, c.Underline, c.FontFamily, c.FontHeightPoints,
-            c.ItemLabel, c.Locked, c.IsPrint, c.FigureProperties)).ToArray();
+            c.ItemLabel, c.Locked, c.IsPrint, c.FigureProperties, c.ImageProperties)).ToArray();
     }
 
     private static string ResizeModeOf(EzpxShape shape) => shape switch
@@ -597,7 +605,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         EzpxLine { LineShape: LineShape.VLine } => "line-y",
         EzpxLine { LineShape: LineShape.FillRect } => "free",
         EzpxRasterShape { TypeName: "Ellipse" or "RoundRect" } => "free",
-        EzpxRasterShape { TypeName: "Image" } image => (bool?)image.Element?.Element("FixedAspectRatio") == true ? "uniform" : "free",
+        EzpxRasterShape { TypeName: "Image" } image => EzpxImageProperties.IsDeviceImage(image) ? "none"
+            : EzpxImageProperties.KeepsRatio(image.Element) ? "uniform" : "free",
         EzpxRasterShape { TypeName: "WindowText" or "WindowTextBox" or "GdiWindowTextBox" } => "uniform",
         _ => "none",
     };

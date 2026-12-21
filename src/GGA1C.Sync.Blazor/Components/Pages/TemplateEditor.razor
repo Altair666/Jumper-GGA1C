@@ -658,21 +658,28 @@ else
                         <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.YCaption)" @bind-Value="EditsY" Format="0.##" Step="0.1"
                                          Disabled="@Selected.Locked" Error="@(PositionError(false) != null)" ErrorText="@PositionError(false)"
                                          Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                        @if (Selected.FigureProperties.Count != 0)
+                        @if (Selected.FigureProperties.Count != 0 || Selected.ImageProperties.Count != 0)
                         {
                             <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
                         }
                         @if (Selected.Width != null)
                         {
-                            <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(true))" @bind-Value="EditsWidth" Format="0.##" Step="0.1"
-                                             Error="@(FigureError("Width") is not null)" ErrorText="@FigureError("Width")"
+                            <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(true))" Value="@DotsToUnit(Selected.Width.Value)"
+                                             ValueChanged="v => SetPanelDimensionAsync(v, true)" Format="0.##" Step="0.1"
+                                             Disabled="@Selected.ImageFromDevice" Error="@(PropertyError("Width") is not null)" ErrorText="@PropertyError("Width")"
                                              Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                            <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(false))" @bind-Value="EditsHeight" Format="0.##" Step="0.1"
-                                             Error="@(FigureError("Height") is not null)" ErrorText="@FigureError("Height")"
+                            <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(false))" Value="@DotsToUnit(Selected.Height ?? 0)"
+                                             ValueChanged="v => SetPanelDimensionAsync(v, false)" Format="0.##" Step="0.1"
+                                             Disabled="@Selected.ImageFromDevice" Error="@(PropertyError("Height") is not null)" ErrorText="@PropertyError("Height")"
                                              Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
                         }
                         <FigureStylePanel Shape="@Selected" DotsToUnit="@DotsToUnit" UnitToDots="@UnitToDots"
-                                          ErrorFor="@FigureError" UnitLabel="@UnitShort(Unit)" Changed="@SetFigureValue" />
+                                          ErrorFor="@PropertyError" UnitLabel="@UnitShort(Unit)" Changed="@SetFigureValue" />
+                        @if (Selected.ImageProperties.Count != 0)
+                        {
+                            <ImageStylePanel @key="Selected" Shape="@Selected" Busy="@Busy" Changed="@SetImagePropertyAsync"
+                                             AngleError="@PropertyError(EzpxImageProperties.Angle)" />
+                        }
                         @if (Selected.ShowsData)
                         {
                             <MudTextField T="string" Label="Данные" Value="@(Selected.HasLinkedData ? DisplayData(Selected) : Selected.Data)"
@@ -685,12 +692,12 @@ else
                         <MudSwitch T="bool" @bind-Value="DoNotPrint" Label="@EzpxObjectProperties.NoPrintCaption"
                                    Color="Color.Primary" Class="mb-1" />
 
-                        @if (Selected.IsRaster)
+                        @if (Selected.IsRaster && Selected.TypeName != "Image")
                         {
                             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Busy" FullWidth="true"
                                        OnClick="RebuildRasterAsync">Пересобрать картинку</MudButton>
                         }
-                        else
+                        else if (Selected.TypeName != "Image")
                         {
                             <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                 Векторный объект — макет обновляется сразу при правке полей.
@@ -793,14 +800,15 @@ else
     private TemplateEditorDto? Model { get; set; }
     private Dictionary<int, ShapeSnapshot> _savedShapes = new();
     private readonly Dictionary<(int Index, bool Horizontal), string> _positionErrors = new();
-    private readonly Dictionary<(int Index, string Field), string> _figureErrors = new();
+    private readonly Dictionary<(int Index, string Field), string> _propertyErrors = new();
 
     private sealed record ShapeSnapshot(float X, float Y, float? Width, float? Height, string Data,
         string ItemLabel, bool Locked, bool IsPrint, string TextAlign, bool Bold, bool Italic,
-        bool Underline, string FontFamily, float FontHeightPoints, Dictionary<string, string> FigureProperties)
+        bool Underline, string FontFamily, float FontHeightPoints, Dictionary<string, string> FigureProperties,
+        Dictionary<string, string> ImageProperties)
     {
         public static ShapeSnapshot From(TemplateEditorShapeDto s) => new(s.X, s.Y, s.Width, s.Height, s.Data,
-            s.ItemLabel, s.Locked, s.IsPrint, s.TextAlign, s.Bold, s.Italic, s.Underline, s.FontFamily, s.FontHeightPoints, s.FigureProperties);
+            s.ItemLabel, s.Locked, s.IsPrint, s.TextAlign, s.Bold, s.Italic, s.Underline, s.FontFamily, s.FontHeightPoints, s.FigureProperties, s.ImageProperties);
     }
 
     private void AdoptObjectModel(TemplateEditorDto loaded)
@@ -808,7 +816,7 @@ else
         Model = loaded;
         _savedShapes = loaded.Shapes.ToDictionary(s => s.Index, ShapeSnapshot.From);
         _positionErrors.Clear();
-        _figureErrors.Clear();
+        _propertyErrors.Clear();
         _fontScales.Clear();
     }
 
@@ -817,7 +825,7 @@ else
         var previous = Model!.Shapes;
         var saved = _savedShapes;
         var scales = _fontScales.ToArray();
-        var figureErrors = _figureErrors.ToArray();
+        var propertyErrors = _propertyErrors.ToArray();
         AdoptObjectModel(loaded);
         int IndexAfter(int index) => deletedIndex is { } deleted ? index > deleted ? index - 1 : index : index + 1;
         foreach (var shape in previous.Where(s => s.Index != deletedIndex))
@@ -830,8 +838,8 @@ else
         }
         foreach (var scale in scales.Where(s => s.Key != deletedIndex))
             _fontScales[IndexAfter(scale.Key)] = scale.Value;
-        foreach (var error in figureErrors.Where(e => e.Key.Index != deletedIndex))
-            _figureErrors[(IndexAfter(error.Key.Index), error.Key.Field)] = error.Value;
+        foreach (var error in propertyErrors.Where(e => e.Key.Index != deletedIndex))
+            _propertyErrors[(IndexAfter(error.Key.Index), error.Key.Field)] = error.Value;
     }
 
     /// <summary>Накопленный масштаб кегля по индексам объектов (П17: масштаб мышью);
@@ -1529,19 +1537,25 @@ else
 
     /// <summary>Якорь и масштаб вычислены в JS из исходной экранной матрицы.
     /// Двигаем и точку поворота/выравнивания, иначе рамка прыгнет после перерисовки.</summary>
-    private Task OnShapeResized(int index, double xMm, double yMm, double kx, double ky)
+    private async Task OnShapeResized(int index, double xMm, double yMm, double kx, double ky)
     {
         var shape = Model?.Shapes.FirstOrDefault(s => s.Index == index);
         if (shape == null || shape.Locked || Busy || Model == null || shape.ResizeMode == "none"
             || !double.IsFinite(xMm) || !double.IsFinite(yMm)
             || !double.IsFinite(kx) || !double.IsFinite(ky) || kx <= 0 || ky <= 0)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         var x = (float)(xMm * Model.DotsPerMm);
         var y = (float)(yMm * Model.DotsPerMm);
-        if (!CanPlace(shape, x, y)) return Task.CompletedTask;
+        if (!CanPlace(shape, x, y)) return;
+        bool isImage = shape.TypeName == "Image";
+        if (isImage && EzpxImageProperties.CheckRasterSize((float)((shape.Width ?? 0) * kx), (float)((shape.Height ?? 0) * ky)) is { } problem)
+        {
+            await Notify.Error(problem);
+            return;
+        }
         shape.X = x;
         shape.Y = y;
         if (shape.ResizeMode == "text")
@@ -1568,7 +1582,13 @@ else
         }
 
         SelectedIndex = index;
-        return InvokeAsync(StateHasChanged);
+        if (isImage)
+        {
+            _propertyErrors.Remove((index, "Width"));
+            _propertyErrors.Remove((index, "Height"));
+            await RefreshImageAsync(shape);
+        }
+        await InvokeAsync(StateHasChanged);
     }
 
     /// <summary>Клик по объекту на канве — выделить. Ctrl/Shift+клик (additive) добавляет
@@ -2007,22 +2027,10 @@ else
     private double EditsX { get => Selected == null ? 0 : DotsToUnit(Selected.X); set => SetPosition(value, true); }
     private double EditsY { get => Selected == null ? 0 : DotsToUnit(Selected.Y); set => SetPosition(value, false); }
 
-    private double EditsWidth
-    {
-        get => Selected?.Width is { } width ? DotsToUnit(width) : 0;
-        set => SetFigureDimension(value, true);
-    }
-
-    private double EditsHeight
-    {
-        get => Selected?.Height is { } height ? DotsToUnit(height) : 0;
-        set => SetFigureDimension(value, false);
-    }
-
     private static double ReadFigureNumber(string value) => double.Parse(value, CultureInfo.InvariantCulture);
 
-    private string? FigureError(string field) => Selected is { } shape
-        ? _figureErrors.GetValueOrDefault((shape.Index, field)) ?? ChangedFigureRangeError(shape, field) : null;
+    private string? PropertyError(string field) => Selected is { } shape
+        ? _propertyErrors.GetValueOrDefault((shape.Index, field)) ?? ChangedFigureRangeError(shape, field) : null;
 
     private string? ChangedFigureRangeError(TemplateEditorShapeDto shape, string key)
     {
@@ -2044,13 +2052,13 @@ else
     {
         if (Selected is not { } shape || (horizontal ? shape.Width : shape.Height) is not { } previous) return;
         var key = (shape.Index, horizontal ? "Width" : "Height");
-        _figureErrors.Remove(key);
+        _propertyErrors.Remove(key);
         if (value == Math.Round(DotsToUnit(previous), 2)) return;
         var dots = UnitToDots(value);
         var max = horizontal ? Model!.MaxFigureWidthDots : Model!.MaxFigureHeightDots;
         if (shape.FigureProperties.Count != 0 && EzpxFigureProperties.CheckSize(dots, max) is { } problem)
         {
-            _figureErrors[key] = problem;
+            _propertyErrors[key] = problem;
             return;
         }
         if (horizontal) shape.Width = dots;
@@ -2062,11 +2070,11 @@ else
         if (Selected is not { } shape) return;
         var (field, value) = change;
         var key = (shape.Index, field.Key);
-        _figureErrors.Remove(key);
+        _propertyErrors.Remove(key);
         if (shape.FigureProperties[field.Key] == value) return;
         if (EzpxFigureProperties.Check(field, value, shape.Width ?? 0, shape.Height ?? 0) is { } problem)
         {
-            _figureErrors[key] = problem;
+            _propertyErrors[key] = problem;
             return;
         }
         shape.FigureProperties = new(shape.FigureProperties) { [field.Key] = value };
@@ -2505,10 +2513,10 @@ else
             await Notify.Error("Исправьте координаты объектов перед сохранением.");
             return;
         }
-        if (_figureErrors.Count > 0 || Model.Shapes.Any(s =>
+        if (_propertyErrors.Count > 0 || Model.Shapes.Any(s =>
             s.FigureProperties.Keys.Append("Width").Append("Height").Any(key => ChangedFigureRangeError(s, key) is not null)))
         {
-            await Notify.Error("Исправьте свойства фигур перед сохранением.");
+            await Notify.Error("Исправьте свойства объектов перед сохранением.");
             return;
         }
         var changes = CurrentShapes();
@@ -2575,15 +2583,17 @@ else
         foreach (var s in Model!.Shapes)
         {
             var before = _savedShapes[s.Index];
-            var now = ShapeSnapshot.From(s) with { FigureProperties = before.FigureProperties };
+            var now = ShapeSnapshot.From(s) with { FigureProperties = before.FigureProperties, ImageProperties = before.ImageProperties };
             var scale = _fontScales.GetValueOrDefault(s.Index, 1f);
             var figureChanges = s.FigureProperties.Where(p => before.FigureProperties.GetValueOrDefault(p.Key) != p.Value)
                 .ToDictionary(p => p.Key, p => p.Value);
-            if (now == before && scale == 1f && figureChanges.Count == 0) continue;
+            var imageChanges = ChangedImageProperties(s, before);
+            if (now == before && scale == 1f && figureChanges.Count == 0 && imageChanges.Count == 0) continue;
             changes.Add(new TemplateEditorShapeChangeDto
             {
                 Index = s.Index,
                 FigureProperties = figureChanges.Count > 0 ? figureChanges : null,
+                ImageProperties = imageChanges.Count > 0 ? imageChanges : null,
                 X = s.X != before.X ? s.X : null,
                 Y = s.Y != before.Y ? s.Y : null,
                 Width = s.Width != before.Width ? s.Width : null,

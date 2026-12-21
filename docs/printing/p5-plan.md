@@ -195,6 +195,12 @@ x86 рисует её как эталон (14868 чёрных точек, сто
 | `QRectangle`, `Line` | `sample2` | команды `R…`, `L…` | |
 | Счётчики `^C00`, дата `^D…`, поля `^F00` | везде / `gkv3-box-var-mysql` | подстановка | `Graphic.cs:1952` `FillPrintingDataEZPL`; дата ПК — `Graphic.cs:2467` → `MyTimeDate.ConvDateTimeToStrEZPL` (`DateTime.Now` в `MyTimeDate.cs`); у `Text` с `UsePrinterClock=true` остаётся `^D` |
 
+**Картинка (П17.10):** `Angle` вращает пиксели `BitmapCmd`, затем применяются `RotationFlip` и
+`Binverse`. После бикубического масштабирования в `BoundRect` `DitherType` даёт однобитный
+растр для холста и команды `Q`. `@FixedRatio` влияет на изменение размеров, не на растр;
+это не элемент `FixedAspectRatio`. Картинки `LoadToDevice` не растеризуются в редакторе,
+их параметры и ссылки в EZPX сохраняются без изменений.
+
 Общее для всех растров — `ImageAccess.AnyBitmapTo1Bits` (`ImageAccess.cs:122`): ширина
 добивается до кратной 8, при `FontThick=Default` чёрная точка — **зелёный канал ≤ 192** (`:146–156` выбор порога, далее цикл);
 у других режимов порог 128 или 254 по всем трём каналам.

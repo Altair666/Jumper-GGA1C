@@ -86,12 +86,13 @@ public static class LabelPreview
     /// векторную канву картинками. Векторные (текст принтера, рамки, линии) — null: их рисует
     /// браузер. Растровые размеры — в точках принтера.
     /// </summary>
-    public static (byte[] Png, int WidthDots, int HeightDots, double OffsetXDots, double OffsetYDots)? RenderShapePng(EzpxShape shape, float dpi)
+    public static (byte[] Png, int WidthDots, int HeightDots, double OffsetXDots, double OffsetYDots, Size SourceSize)? RenderShapePng(EzpxShape shape, float dpi)
     {
         string data = shape is EzpxGraphic graphic ? graphic.Data : "";
 
         Bitmap? bitmap;
         double offsetX = 0, offsetY = 0;
+        Size sourceSize = default;
         switch (shape)
         {
             case EzpxRasterShape { TypeName: "WindowText" } text:
@@ -100,10 +101,21 @@ public static class LabelPreview
                 offsetX = rendered.X - (double)shape.X;
                 offsetY = rendered.Y - (double)shape.Y;
                 break;
+            case EzpxRasterShape { TypeName: "Image" } image:
+                try
+                {
+                    bitmap = RasterShapeBitmaps.ImageBitmap(image, out sourceSize);
+                }
+                catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or FormatException or ArgumentException)
+                {
+                    // Включая LoadToDevice и картинки без вложенных пикселей: рамка редактора
+                    // остаётся доступной, не читаем FileName с машины, не меняем источник в EZPX.
+                    return null;
+                }
+                break;
             case EzpxRasterShape raster:
                 bitmap = shape.TypeName switch
                 {
-                    "Image" => RasterShapeBitmaps.ImageBitmap(raster),
                     "WindowTextBox" => RasterShapeBitmaps.WindowTextBoxBitmap(raster, data, dpi),
                     "GdiWindowTextBox" => RasterShapeBitmaps.GdiTextBoxBitmap(raster, data, dpi),
                     "Ellipse" => RasterShapeBitmaps.EllipseBitmap(raster),
@@ -133,7 +145,7 @@ public static class LabelPreview
             bitmap.MakeTransparent(Color.White);
             using var stream = new MemoryStream();
             bitmap.Save(stream, ImageFormat.Png);
-            return (stream.ToArray(), bitmap.Width, bitmap.Height, offsetX, offsetY);
+            return (stream.ToArray(), bitmap.Width, bitmap.Height, offsetX, offsetY, sourceSize);
         }
 
         static Bitmap? rasterBarcode(EzpxBarCode barcode, string data)

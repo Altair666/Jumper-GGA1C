@@ -1,0 +1,54 @@
+@using GGA1C.Sync.Templates
+@using GGA1C.Sync.Printing.GoLabel.Ezpx
+@using System.Globalization
+
+<MudSelect T="string" Label="@EzpxImageProperties.FlipCaption" Variant="Variant.Outlined" Margin="Margin.Dense"
+           Disabled="@Disabled" Value="@Options[EzpxImageProperties.Flip]"
+           ValueChanged="v => SetValue(EzpxImageProperties.Flip, v)">
+    @foreach (var option in EzpxImageProperties.Flips)
+    {
+        <MudSelectItem Value="@option.Value">@option.Caption</MudSelectItem>
+    }
+</MudSelect>
+<MudSwitch T="bool" Label="@EzpxImageProperties.FixedRatioCaption" Color="Color.Primary"
+           Disabled="@Disabled" Value="@(Options[EzpxImageProperties.FixedRatio] == "true")"
+           ValueChanged="v => SetToggle(EzpxImageProperties.FixedRatio, v)" />
+<MudSwitch T="bool" Label="@EzpxImageProperties.InverseCaption" Color="Color.Primary" Disabled="@Disabled"
+           Value="@(Options[EzpxImageProperties.Inverse] == "true")"
+           ValueChanged="v => SetToggle(EzpxImageProperties.Inverse, v)" />
+<MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxImageProperties.DitherCaption</MudText>
+<MudRadioGroup T="string" Value="@Options[EzpxImageProperties.Dither]" aria-label="@EzpxImageProperties.DitherCaption"
+               ValueChanged="v => SetValue(EzpxImageProperties.Dither, v)">
+    <MudStack Spacing="0">
+        @foreach (var option in EzpxImageProperties.Dithers)
+        {
+            <MudRadio T="string" Value="@option.Value" Disabled="@Disabled" Dense="true" Color="Color.Primary">@option.Caption</MudRadio>
+        }
+    </MudStack>
+</MudRadioGroup>
+<MudNumericField T="double" Label="@($"{EzpxImageProperties.AngleCaption}, °")" Variant="Variant.Outlined" Margin="Margin.Dense"
+                 Disabled="@Disabled" Value="@Angle" ValueChanged="SetAngle" Format="0.##" Step="1"
+                 Error="@(AngleError != null)" ErrorText="@AngleError" />
+@if (Shape.ImageFromDevice)
+{
+    <MudText Typo="Typo.caption" Class="mud-text-secondary">Настройки картинки из памяти принтера недоступны.</MudText>
+}
+else if (!Shape.IsRaster)
+{
+    <MudText Typo="Typo.caption" Class="mud-text-secondary">В шаблоне нет доступного растра для предпросмотра.</MudText>
+}
+
+@code {
+    [Parameter, EditorRequired] public TemplateEditorShapeDto Shape { get; set; } = null!;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string? AngleError { get; set; }
+    [Parameter] public EventCallback<(string Field, string Value)> Changed { get; set; }
+
+    private Dictionary<string, string> Options => Shape.ImageProperties;
+    private bool Disabled => Busy || Shape.ImageFromDevice;
+    private double Angle => EzpxImageProperties.ReadAngle(Options[EzpxImageProperties.Angle]);
+    private Task SetValue(string key, string value) => Changed.InvokeAsync((key, value));
+    private Task SetToggle(string key, bool value) => SetValue(key, value ? "true" : "false");
+    private Task SetAngle(double angle) => SetValue(EzpxImageProperties.Angle, angle == Math.Round(Angle, 2)
+        ? Options[EzpxImageProperties.Angle] : angle.ToString("R", CultureInfo.InvariantCulture));
+}

@@ -9,7 +9,6 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.Versioning;
 using System.Xml;
-using System.Xml.Linq;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
 
 namespace GGA1C.Sync.Printing.GoLabel.Raster;
@@ -24,43 +23,83 @@ internal static class RasterShapeBitmaps
     /// CurrentImage.MakeTransparent(White): белые точки становятся прозрачными, а это меняет
     /// бикубическое масштабирование на краях — повторяем.
     /// </summary>
-    public static Bitmap ImageBitmap(EzpxRasterShape shape)
+    public static Bitmap ImageBitmap(EzpxRasterShape shape) => ImageBitmap(shape, out _);
+
+    public static Bitmap ImageBitmap(EzpxRasterShape shape, out Size sourceSize)
     {
         var e = shape.Element!;
-        if (Bool(e.Element("LoadToDevice")))
-        {
+        if (EzpxImageProperties.IsDeviceImage(shape))
             throw new NotSupportedException("Картинка из памяти принтера (LoadToDevice) не перенесена.");
-        }
-        if ((e.Element("DitherType")?.Value ?? "Default") != "Default"
-            || XmlConvert.ToSingle(e.Element("Angle")?.Value ?? "0") != 0f
-            || Bool(e.Element("Binverse"))
-            || Bool(e.Element("FixedAspectRatio")))
-        {
-            throw new NotSupportedException("Картинка с поворотом, инверсией, сохранением пропорций или растрированием не перенесена.");
-        }
-        if (!Enum.TryParse<RotateFlipType>(e.Element("RotationFlip")?.Value ?? "RotateNoneFlipNone", out var flip)
+        if (!Enum.TryParse<RotateFlipType>((string?)e.Element(EzpxImageProperties.Flip) ?? "RotateNoneFlipNone", out var flip)
             || !Enum.IsDefined(flip))
             throw new NotSupportedException("Неизвестный RotationFlip картинки.");
-        string base64 = e.Element("BitmapCmd")?.Value ?? throw new InvalidOperationException("У картинки нет BitmapCmd.");
+        var base64 = (string?)e.Element("BitmapCmd");
+        if (string.IsNullOrWhiteSpace(base64))
+            throw new InvalidOperationException("У картинки нет BitmapCmd.");
+        var rect = shape.BoundRect;
+        if (EzpxImageProperties.CheckRasterSize(rect.Width, rect.Height) is { } problem)
+            throw new InvalidOperationException(problem);
 
         using var stream = new MemoryStream(Convert.FromBase64String(base64));
         using var image = new Bitmap(stream);
-        // RotateImage(angle 0): new Bitmap(image) — копия 32 бит ARGB; затем MakeTransparent(White).
-        using var current = new Bitmap(image);
-        // GoLabel отражает/поворачивает сам Bitmap, а результат рисует в прежнем BoundRect.
-        if (flip != RotateFlipType.RotateNoneFlipNone) current.RotateFlip(flip);
-        current.MakeTransparent(Color.White);
+        sourceSize = image.Size;
+        float angle = EzpxImageProperties.ReadAngle((string?)e.Element(EzpxImageProperties.Angle));
+        using var rotated = RotateImage(image, angle);
+        if (flip != RotateFlipType.RotateNoneFlipNone) rotated.RotateFlip(flip);
+        using var inverted = EzpxImageProperties.IsTrue((string?)e.Element(EzpxImageProperties.Inverse))
+            ? InvertImage(rotated) : null;
+        var current = inverted ?? rotated;
+        var mode = (string?)e.Element(EzpxImageProperties.Dither) ?? "Default";
+        if (mode == "Default") current.MakeTransparent(Color.White);
 
-        var rect = shape.BoundRect;
         var canvas = new Bitmap((int)rect.Width, (int)rect.Height, PixelFormat.Format24bppRgb);
-        using (var g = Graphics.FromImage(canvas))
+        try
         {
-            g.Clear(Color.White);
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(current, new RectangleF(0f, 0f, rect.Width, rect.Height));
+            using (var g = Graphics.FromImage(canvas))
+            {
+                g.Clear(Color.White);
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(current, new RectangleF(0f, 0f, rect.Width, rect.Height));
+            }
+            ImageHalftones.Apply(canvas, mode);
+            return canvas;
         }
-        Raster1Bit.DitherDefault(canvas);
-        return canvas;
+        catch
+        {
+            canvas.Dispose();
+            throw;
+        }
+    }
+
+    private static Bitmap RotateImage(Bitmap image, float angle)
+    {
+        var (size, turns, points) = EzpxImageProperties.Rotation(image.Width, image.Height, angle);
+        if (EzpxImageProperties.CheckRasterSize(size.Width, size.Height) is { } problem)
+            throw new InvalidOperationException(problem);
+        if (points == null)
+        {
+            var copy = new Bitmap(image);
+            copy.RotateFlip((RotateFlipType)turns);
+            return copy;
+        }
+        var rotated = new Bitmap(size.Width, size.Height);
+        using var g = Graphics.FromImage(rotated);
+        g.DrawImage(image, points);
+        return rotated;
+    }
+
+    private static Bitmap InvertImage(Bitmap image)
+    {
+        var inverted = new Bitmap(image.Width, image.Height);
+        using var colors = new ImageAttributes();
+        colors.SetColorMatrix(new ColorMatrix
+        {
+            Matrix00 = -1, Matrix11 = -1, Matrix22 = -1,
+            Matrix33 = 1, Matrix40 = 1, Matrix41 = 1, Matrix42 = 1, Matrix44 = 1,
+        });
+        using var g = Graphics.FromImage(inverted);
+        g.DrawImage(image, new Rectangle(Point.Empty, image.Size), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, colors);
+        return inverted;
     }
 
     /// <summary>Ellipse.PrintMyToString(x, y): заливка штриховкой и контур пером, без сглаживания.</summary>
@@ -151,5 +190,4 @@ internal static class RasterShapeBitmaps
         return Code39Raster.Render(b, data);
     }
 
-    private static bool Bool(XElement? e) => e != null && XmlConvert.ToBoolean(e.Value);
 }
