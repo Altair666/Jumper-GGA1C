@@ -704,7 +704,7 @@ else
                                           ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@Selected.HasLinkedData" Lines="3"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
                         }
-                        @if (Selected.TypeName is "Text" or "WindowText")
+                        @if (Selected.TypeName == "Text")
                         {
                             <MudSelect @key='(Selected.Index, "rotate")' T="int" Label="@EzpxTextProperties.RotateCaption"
                                        @bind-Value="EditsRotation" Disabled="@(!Selected.DirectionEditable || Selected.Locked)"
@@ -722,12 +722,15 @@ else
                             <MudNumericField @key='(Selected.Index, "fontheight")' T="double"
                                              Label="@(Selected.FontIsTrueType ? EzpxTextProperties.PointSizeCaption : EzpxTextProperties.ExpandVertCaption)"
                                              @bind-Value="EditsTextVertExpand" Format="@(Selected.FontIsTrueType ? "0.##" : "0")"
-                                             Min="0.5" Max="500" Step="@(Selected.FontIsTrueType ? 0.1 : 1)"
+                                             Min="1" Max="@(Selected.FontIsTrueType ? 500 : 10)" Step="@(Selected.FontIsTrueType ? 0.1 : 1)"
                                              Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                            <MudNumericField @key='(Selected.Index, Unit, "fontwidth")' T="double" Label="@EzpxTextProperties.ExpandHorizCaption"
-                                             @bind-Value="EditsFontWidth" Format="@(Selected.FontIsTrueType ? "0.##" : "0")"
-                                             Min="@(Selected.FontIsTrueType ? 0.5 : 1)" Max="500" Step="@(Selected.FontIsTrueType ? 0.1 : 1)"
-                                             Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                            @if (!Selected.FontIsTrueType)
+                            {
+                                <MudNumericField @key='(Selected.Index, Unit, "fontwidth")' T="double" Label="@EzpxTextProperties.ExpandHorizCaption"
+                                                 @bind-Value="EditsFontWidth" Format="0"
+                                                 Min="1" Max="10" Step="1"
+                                                 Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                            }
                         }
                         @if (Selected.FontWidthRatio is { })
                         {
@@ -1874,13 +1877,12 @@ else
     /// <summary>«Horiz. Расширять»: множитель у встроенного шрифта, ширина в пунктах у TrueType.</summary>
     private double EditsFontWidth
     {
-        get => Selected is { TypeName: "Text" } shape ? Math.Round((double)shape.FontWidth, 2) : 1;
+        get => Selected is { TypeName: "Text", FontIsTrueType: false } shape ? Math.Round((double)shape.FontWidth, 2) : 1;
         set
         {
-            if (Selected is not { TypeName: "Text" } shape) return;
-            var width = (float)value;
-            if (width <= 0) return;
-            var clamped = (float)Math.Clamp(width, shape.FontIsTrueType ? 0.5 : 1, 500);
+            // «Horiz. Расширять» — нативное поле встроенного шрифта: целый множитель 1..10.
+            if (Selected is not { TypeName: "Text", FontIsTrueType: false } shape) return;
+            var clamped = (float)Math.Clamp((float)value, 1, 10);
             if (clamped == shape.FontWidth) return;
             _ = SetTextPropertyAsync(shape, "FontWidth", clamped.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 shape => shape.FontWidth = clamped);
@@ -1895,10 +1897,21 @@ else
         set
         {
             if (Selected is not { TypeName: "Text", Locked: false } shape) return;
-            var points = (float)Math.Clamp(value, 0.5, 500);
+            var points = (float)Math.Clamp(value, 1, Selected.FontIsTrueType ? 500 : 10);
             if (points == shape.FontHeightPoints) return;
-            shape.FontHeightPoints = points;
-            _ = SetTextFontHeightAsync(shape);
+            if (Selected.FontIsTrueType)
+            {
+                // Нативное «Размер точки» (NumPointSize1): пишутся и ширина, и высота знака.
+                shape.FontHeightPoints = points;
+                shape.FontWidth = points;
+                _ = SetTextPropertyAsync(shape, "FontWidth", points.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    shape => { });
+            }
+            else
+            {
+                shape.FontHeightPoints = points;
+                _ = SetTextFontHeightAsync(shape);
+            }
         }
     }
 
