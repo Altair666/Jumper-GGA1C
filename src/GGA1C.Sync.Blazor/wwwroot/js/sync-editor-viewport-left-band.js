@@ -62,6 +62,27 @@ function drawRuler(svg, horizontal, origin, scale, length, unit, minimum = 0) {
     svg.firstElementChild.replaceChildren(fragment);
 }
 
+// Видимая рамка текста в координатах группы. getBoundingClientRect честно учитывает все
+// transform'ы, включая «Horiz. Расширять» и поворот, — в отличие от getBBox, который после
+// патчинга transform остаётся с прошлыми габаритами (проверено в Chromium).
+function visualTextBox(group, text) {
+    const screen = text.getBoundingClientRect();
+    const toGroup = group.getScreenCTM();
+    if (!toGroup || !Number.isFinite(toGroup.a * toGroup.d - toGroup.b * toGroup.c)) return null;
+    const inverse = toGroup.inverse();
+    const corners = [[screen.left, screen.top], [screen.right, screen.top],
+        [screen.left, screen.bottom], [screen.right, screen.bottom]]
+        .map(([x, y]) => {
+            const p = new DOMPoint(x, y).matrixTransform(inverse);
+            return [p.x, p.y];
+        });
+    const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
+    return {
+        x: Math.min(...xs), y: Math.min(...ys),
+        w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys),
+    };
+}
+
 function svgElement(tag, attributes) {
     const element = document.createElementNS(ns, tag);
     for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
@@ -80,9 +101,9 @@ function visualFrame(group) {
     let rect = { x: read('x'), y: read('y'), w: read('width'), h: read('height') };
     const text = group.dataset.resize === 'text' ? group.querySelector('text') : null;
     if (text) {
-        const box = text.getBBox();
-        if (box.width > 0 && box.height > 0) {
-            rect = { x: box.x, y: box.y, w: box.width, h: box.height };
+        const box = visualTextBox(group, text);
+        if (box && box.w > 0 && box.h > 0) {
+            rect = box;
         }
     }
     if (rect.w <= 0 || rect.h <= 0 || !Object.values(rect).every(Number.isFinite)) return null;
@@ -230,7 +251,8 @@ export function initEditor(root, dotnetRef) {
         };
     }
 
-    function beginTextGeometry(font, size) {
+
+    function beginTextGeometry(group, font, size) {
         if (!font || !(size > 0)) return null;
         const lines = [...font.querySelectorAll('tspan')].map(line => [line, line.getAttribute('dy')]);
         let scale = 1, rect;
@@ -242,6 +264,8 @@ export function initEditor(root, dotnetRef) {
                 if (k !== scale || !rect) {
                     font.setAttribute('font-size', (size * k).toFixed(6));
                     for (const [line, dy] of lines) line.setAttribute('dy', (Number(dy) * k).toFixed(6));
+                    // Локальная геометрия текста: проекция ресайза ведёт себя в координатах
+                    // текста, а не осевой рамки группы (повёрнутые блоки, П17.10).
                     const box = font.getBBox();
                     rect = { x: box.x, y: box.y, w: box.width, h: box.height };
                     scale = k;
@@ -298,7 +322,7 @@ export function initEditor(root, dotnetRef) {
         const limits = { minX: read('scaleXMin'), maxX: read('scaleXMax'), minY: read('scaleYMin'), maxY: read('scaleYMax'),
             maxArea: read('maxAreaScale') };
         return { id, point, group, resize: handle, frame0, toArtwork, screenToLocal, anchors, minimum, step, limits,
-            contour: beginContourGeometry(group), text: beginTextGeometry(font, size),
+            contour: beginContourGeometry(group), text: beginTextGeometry(group, font, size),
             start: transformPoint(screenToLocal, point), origin,
             cursor: resizeCursor(frame.geometry, handle), kind: frame.kind, moved: false };
     }
@@ -432,13 +456,13 @@ export function initEditor(root, dotnetRef) {
             const text = g.querySelector('text');
             if (!hit || !text || g.querySelector('image')) continue;
             let b;
-            try { b = text.getBBox(); } catch { continue; }
-            if (!b || !Number.isFinite(b.width) || b.width <= 0) continue;
+            try { b = visualTextBox(g, text); } catch { continue; }
+            if (!b || !Number.isFinite(b.w) || b.w <= 0) continue;
             const pad = 1;
             hit.setAttribute('x', (b.x - pad).toFixed(3));
             hit.setAttribute('y', (b.y - pad).toFixed(3));
-            hit.setAttribute('width', (b.width + pad * 2).toFixed(3));
-            hit.setAttribute('height', (b.height + pad * 2).toFixed(3));
+            hit.setAttribute('width', (b.w + pad * 2).toFixed(3));
+            hit.setAttribute('height', (b.h + pad * 2).toFixed(3));
         }
     }
 

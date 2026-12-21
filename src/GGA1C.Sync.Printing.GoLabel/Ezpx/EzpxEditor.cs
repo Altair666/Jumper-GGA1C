@@ -60,7 +60,8 @@ public sealed record EzpxShapeEdit(
     bool? Locked = null,
     bool? IsPrint = null,
     IReadOnlyDictionary<string, string>? FigureProperties = null,
-    IReadOnlyDictionary<string, string>? ImageProperties = null);
+    IReadOnlyDictionary<string, string>? ImageProperties = null,
+    IReadOnlyDictionary<string, string>? TextProperties = null);
 
 public sealed partial class EzpxEditor
 {
@@ -220,6 +221,8 @@ public sealed partial class EzpxEditor
                 throw new InvalidOperationException("Размер картинки из памяти принтера не редактируется.");
             if (edit.ImageProperties is { Count: > 0 } imagePatch)
                 EzpxImageProperties.Apply(shape, imagePatch);
+            if (edit.TextProperties is { Count: > 0 } textPatch)
+                EzpxTextProperties.Apply(shape, textPatch);
 
             switch (shape)
             {

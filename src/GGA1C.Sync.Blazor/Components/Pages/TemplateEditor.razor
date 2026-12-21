@@ -704,6 +704,46 @@ else
                                           ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@Selected.HasLinkedData" Lines="3"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
                         }
+                        @if (Selected.TypeName is "Text" or "WindowText")
+                        {
+                            <MudSelect @key='(Selected.Index, "rotate")' T="int" Label="@EzpxTextProperties.RotateCaption"
+                                       @bind-Value="EditsRotation" Disabled="@(!Selected.DirectionEditable || Selected.Locked)"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1">
+                                @foreach (var (degrees, caption) in EzpxTextProperties.Rotations)
+                                {
+                                    <MudSelectItem T="int" Value="@degrees">@caption</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                        @if (Selected.TypeName == "Text")
+                        {
+                            <MudNumericField @key='(Selected.Index, Unit, "fontwidth")' T="double" Label="@EzpxTextProperties.ExpandHorizCaption"
+                                             @bind-Value="EditsFontWidth" Format="@(Selected.FontIsTrueType ? "0.##" : "0")"
+                                             Min="@(Selected.FontIsTrueType ? 0.5 : 1)" Max="500" Step="@(Selected.FontIsTrueType ? 0.1 : 1)"
+                                             Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                        }
+                        @if (Selected.FontWidthRatio is { })
+                        {
+                            <MudNumericField @key='(Selected.Index, "ratio")' T="double" Label="@EzpxTextProperties.AspectRatioCaption"
+                                             @bind-Value="EditsFontWidthRatio" Format="0.##" Min="0.05" Max="20" Step="0.1"
+                                             Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                        }
+                        @if (EzpxTextProperties.IsTextBoxType(Selected.TypeName))
+                        {
+                            <MudSelect @key='(Selected.Index, "bounding")' T="string" Label="@EzpxTextProperties.VerticalAlignCaption"
+                                       @bind-Value="EditsBounding" Disabled="@Selected.Locked"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1">
+                                @foreach (var (value, caption) in EzpxTextProperties.BoundingValues)
+                                {
+                                    <MudSelectItem T="string" Value="@value">@caption</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                        @if (Selected.AutoFontResize is { })
+                        {
+                            <MudSwitch T="bool" @bind-Value="EditsAutoFont" Label="@EzpxTextProperties.AutoFitCaption"
+                                       Color="Color.Primary" Size="Size.Small" />
+                        }
                         <MudText Typo="Typo.subtitle2" Class="mt-2">Управление объектами</MudText>
                         <div class="sync-prop-row">
                             <MudSwitch T="bool" Value="Selected.Locked" ValueChanged="SetLocked" Label="@EzpxObjectProperties.LockCaption"
@@ -817,10 +857,13 @@ else
     private sealed record ShapeSnapshot(float X, float Y, float? Width, float? Height, string Data,
         string ItemLabel, bool Locked, bool IsPrint, string TextAlign, bool Bold, bool Italic,
         bool Underline, string FontFamily, float FontHeightPoints, Dictionary<string, string> FigureProperties,
-        Dictionary<string, string> ImageProperties)
+        Dictionary<string, string> ImageProperties, float FontWidth, float? FontWidthRatio,
+        int RotationDegrees, bool DirectionEditable, string BoundingAlignment, bool? AutoFontResize)
     {
         public static ShapeSnapshot From(TemplateEditorShapeDto s) => new(s.X, s.Y, s.Width, s.Height, s.Data,
-            s.ItemLabel, s.Locked, s.IsPrint, s.TextAlign, s.Bold, s.Italic, s.Underline, s.FontFamily, s.FontHeightPoints, s.FigureProperties, s.ImageProperties);
+            s.ItemLabel, s.Locked, s.IsPrint, s.TextAlign, s.Bold, s.Italic, s.Underline, s.FontFamily, s.FontHeightPoints,
+            s.FigureProperties, s.ImageProperties, s.FontWidth, s.FontWidthRatio, s.RotationDegrees,
+            s.DirectionEditable, s.BoundingAlignment, s.AutoFontResize);
     }
 
     private void AdoptObjectModel(TemplateEditorDto loaded)
@@ -1809,6 +1852,81 @@ else
         }
     }
 
+    // ── П17.10, этап «текст»: нативные поля правой панели ─────────────────────
+
+    /// <summary>«Повернуть»: угол уходит в Direction; у встроенного шрифта множитель ширины
+    /// и рамка строки пересчитываются сразу. Вертикальные варианты Direction не редактируются
+    /// (DirectionEditable = false), чтобы правка не меняла смысл шаблона молча.</summary>
+    private int EditsRotation
+    {
+        get => Selected?.RotationDegrees ?? 0;
+        set => _ = SetTextPropertyAsync(Selected, "Direction", value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            shape => shape.RotationDegrees = value);
+    }
+
+    /// <summary>«Horiz. Расширять»: множитель у встроенного шрифта, ширина в пунктах у TrueType.</summary>
+    private double EditsFontWidth
+    {
+        get => Selected is { TypeName: "Text" } shape ? Math.Round((double)shape.FontWidth, 2) : 1;
+        set
+        {
+            if (Selected is not { TypeName: "Text" } shape) return;
+            var width = (float)value;
+            if (width <= 0) return;
+            var clamped = (float)Math.Clamp(width, shape.FontIsTrueType ? 0.5 : 1, 500);
+            if (clamped == shape.FontWidth) return;
+            _ = SetTextPropertyAsync(shape, "FontWidth", clamped.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                shape => shape.FontWidth = clamped);
+        }
+    }
+
+    /// <summary>«Соотношение сторон» текста Windows: FontWidth к FontHeight.</summary>
+    private double EditsFontWidthRatio
+    {
+        get => Selected?.FontWidthRatio is { } ratio ? Math.Round((double)ratio, 2) : 1;
+        set
+        {
+            var current = Selected?.FontWidthRatio;
+            if (current is not { }) return;
+            var ratio = (float)value;
+            if (ratio <= 0) return;
+            var clamped = (float)Math.Clamp(ratio, 0.05, 20);
+            if (Math.Abs(clamped - (float)current) < 1e-4) return;
+            _ = SetTextPropertyAsync(Selected!, "FontWidthRatio", clamped.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                shape => shape.FontWidthRatio = clamped);
+        }
+    }
+
+    private string EditsBounding
+    {
+        get => Selected?.BoundingAlignment is { Length: > 0 } value ? value : "Top";
+        set => _ = SetTextPropertyAsync(Selected!, "Bounding", value, shape => shape.BoundingAlignment = value);
+    }
+
+    private bool EditsAutoFont
+    {
+        get => Selected?.AutoFontResize == true;
+        set => _ = SetTextPropertyAsync(Selected!, "AutoFontResize", value ? "true" : "false",
+            shape => shape.AutoFontResize = value);
+    }
+
+    /// <summary>Записать свойство в черновик и пересобрать предпросмотр объекта: растр текста
+    /// Windows/текстового поля и рамка ширины строки «Текста» зависят от этих полей.</summary>
+    private async Task SetTextPropertyAsync(TemplateEditorShapeDto? shape, string key, string value,
+        Action<TemplateEditorShapeDto> apply)
+    {
+        if (shape == null || shape.Locked) return;
+        apply(shape);
+        if (shape.TypeName is "Text" or "WindowText" or "WindowTextBox" or "GdiWindowTextBox")
+        {
+            await RefreshDataPreviewAsync(shape, textProperties: new Dictionary<string, string> { [key] = value });
+        }
+        else
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
     private Task SetTextAlign(string align)
     {
         if (!IsTextSelected)
@@ -2412,9 +2530,16 @@ else
                         ? $" data-font-mult=\"{Fmt(shape.FontHeightPoints)}\""
                         : "";
                     var lineAdvanceMm = LineAdvanceMm(shape);
+                    // «Horiz. Расширять» (П17.10): ширина знака — масштаб по X вокруг точки
+                    // выравнивания, как печатает порт (TrueType — ширина к кеглю, встроенный —
+                    // целый множитель растра). Строки остаются на своих точках привязки.
+                    var textScaleX = shape.FontIsBuiltIn ? (double)shape.FontWidth
+                        : shape.FontIsTrueType && shape.FontHeightPoints > 0 ? shape.FontWidth / shape.FontHeightPoints : 1d;
+                    var textScaleAttr = Math.Abs(textScaleX - 1d) > 1e-6
+                        ? $" transform=\"translate({Fmt((float)x)} 0) scale({Fmt((float)textScaleX)} 1) translate({Fmt((float)-x)} 0)\"" : "";
                     var textSvg = new StringBuilder(
                         $"<text x=\"{Fmt((float)x)}\" y=\"{Fmt((float)y)}\" font-family=\"{CanvasFamilyOf(shape)}\" " +
-                        $"font-size=\"{Fmt((float)FontSizeMm(shape))}\"{textAnchorAttr}{CanvasFontExtras(shape)}{fontMultAttr} opacity=\"{opacity:0.##}\">");
+                        $"font-size=\"{Fmt((float)FontSizeMm(shape))}\"{textAnchorAttr}{CanvasFontExtras(shape)}{fontMultAttr}{textScaleAttr} opacity=\"{opacity:0.##}\">");
                     for (int li = 0; li < textLines.Length; li++)
                     {
                         string dy = li == 0
@@ -2616,7 +2741,9 @@ else
             var figureChanges = s.FigureProperties.Where(p => before.FigureProperties.GetValueOrDefault(p.Key) != p.Value)
                 .ToDictionary(p => p.Key, p => p.Value);
             var imageChanges = ChangedImageProperties(s, before);
-            if (now == before && scale == 1f && figureChanges.Count == 0 && imageChanges.Count == 0) continue;
+            var textChanges = ChangedTextProperties(s, before);
+            if (now == before && scale == 1f && figureChanges.Count == 0 && imageChanges.Count == 0
+                && textChanges.Count == 0) continue;
             changes.Add(new TemplateEditorShapeChangeDto
             {
                 Index = s.Index,
@@ -2637,6 +2764,7 @@ else
                 Underline = s.Underline != before.Underline ? s.Underline : null,
                 FontFamily = s.FontFamily != before.FontFamily ? s.FontFamily : null,
                 FontHeightPoints = s.TypeName == "Text" && s.FontHeightPoints != before.FontHeightPoints ? s.FontHeightPoints : null,
+                TextProperties = textChanges.Count > 0 ? textChanges : null,
             });
         }
         return changes;
@@ -2679,6 +2807,35 @@ else
             BlackMarkAfter = Diff(SetupEdits.BlackMarkAfter, original.BlackMarkAfter),
         };
         return changed ? delta : null;
+    }
+
+    /// <summary>П17.10, этап «текст»: точечные правки текстовых полей относительно сохранённого
+    /// черновика. Поворот уходит только при доступном plain-угле, чтобы вертикальные варианты
+    /// Direction не менялись молча.</summary>
+    private static Dictionary<string, string> ChangedTextProperties(TemplateEditorShapeDto s, ShapeSnapshot before)
+    {
+        var changes = new Dictionary<string, string>();
+        if (s.DirectionEditable && s.RotationDegrees != before.RotationDegrees)
+        {
+            changes["Direction"] = s.RotationDegrees.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        if (s.TypeName == "Text" && s.FontWidth != before.FontWidth)
+        {
+            changes["FontWidth"] = Fmt(s.FontWidth);
+        }
+        if (s.FontWidthRatio is { } ratio && ratio != before.FontWidthRatio)
+        {
+            changes["FontWidthRatio"] = Fmt(ratio);
+        }
+        if (s.BoundingAlignment.Length > 0 && s.BoundingAlignment != before.BoundingAlignment)
+        {
+            changes["Bounding"] = s.BoundingAlignment;
+        }
+        if (s.AutoFontResize is { } autoFont && autoFont != before.AutoFontResize)
+        {
+            changes["AutoFontResize"] = autoFont ? "true" : "false";
+        }
+        return changes;
     }
 
     private static TemplateSetupChangeDto ToSetupEdits(TemplateSetupDto s) => new()

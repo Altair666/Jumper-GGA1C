@@ -23,7 +23,8 @@ public partial class TemplateEditor
         if (CanRefreshDataPreview(shape)) await RefreshDataPreviewAsync(shape, debounce: true);
     }
 
-    private async Task RefreshDataPreviewAsync(TemplateEditorShapeDto shape, bool debounce = false)
+    private async Task RefreshDataPreviewAsync(TemplateEditorShapeDto shape, bool debounce = false,
+        IReadOnlyDictionary<string, string>? textProperties = null)
     {
         if (Model is not { } model) return;
         var index = shape.Index;
@@ -51,11 +52,18 @@ public partial class TemplateEditor
                     Width = width != before.Width ? width : null,
                     Height = height != before.Height ? height : null,
                     FontScale = scale != 1f ? scale : null,
+                    TextProperties = textProperties is { Count: > 0 } ? textProperties : null,
                 }],
             });
             if (!IsCurrent() || shownData != DisplayData(shape) || width != shape.Width || height != shape.Height
                 || scale != _fontScales.GetValueOrDefault(index, 1f)) return;
             ApplyDataPreview(shape, index, preview);
+            // Правки панелей не перерисовывают канву после ответа — растр и рамка строки
+            // «Текста» применяются здесь (П17.10).
+            await InvokeAsync(StateHasChanged);
+            // Правки панелей не перерисовывают канву после ответа — растр и рамка строки
+            // «Текста» применяются здесь (П17.10).
+            await InvokeAsync(StateHasChanged);
         }
         catch (Exception ex)
         {
@@ -78,5 +86,9 @@ public partial class TemplateEditor
         }
         shape.RasterOffsetXDots = preview.RasterOffsets.TryGetValue(index, out var offset) ? offset[0] : 0;
         shape.RasterOffsetYDots = offset?[1] ?? 0;
+        if (preview.TextFrames.TryGetValue(index, out var frame))
+        {
+            shape.TextFrameWidthDots = frame;
+        }
     }
 }

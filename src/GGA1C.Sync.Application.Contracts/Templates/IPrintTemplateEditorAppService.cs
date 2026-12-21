@@ -196,6 +196,7 @@ public class TemplateEditorShapeDto
     public string? LineOrientation { get; set; }
     public Dictionary<string, string> FigureProperties { get; set; } = new();
     public Dictionary<string, string> ImageProperties { get; set; } = new();
+
     public bool ImageFromDevice { get; set; }
     public int ImageSourceWidth { get; set; }
     public int ImageSourceHeight { get; set; }
@@ -310,6 +311,28 @@ public class TemplateEditorShapeDto
     public bool Italic { get; set; }
 
     public bool Underline { get; set; }
+
+    /// <summary>
+    /// Ширина знака «Текста» принтера (FontWidth): у встроенного шрифта — целочисленный
+    /// множитель ширины растра (нативное «Horiz. Расширять»), у TrueType — ширина в пунктах.
+    /// П17.10.
+    /// </summary>
+    public float FontWidth { get; set; } = 1f;
+
+    /// <summary>
+    /// Соотношение сторон текста Windows (FontWidth к FontHeight, нативное «Соотношение
+    /// сторон»); null — у объекта его нет. П17.10.
+    /// </summary>
+    public float? FontWidthRatio { get; set; }
+
+    /// <summary>«Повернуть» доступно: plain-углы Direction у текста принтера и Windows (П17.10).</summary>
+    public bool DirectionEditable { get; set; }
+
+    /// <summary>Вертикальное выравнивание текстового поля (BoundingAlignment): Top/Center/Bottom.</summary>
+    public string BoundingAlignment { get; set; } = "";
+
+    /// <summary>Авто-подбор кегля под окно (AutoFontResize) у GdiWindowTextBox; null — поля нет.</summary>
+    public bool? AutoFontResize { get; set; }
 }
 
 public class TemplateEditorEllipsePaintDto
@@ -372,6 +395,10 @@ public class TemplateEditorShapeChangeDto
 {
     public Dictionary<string, string>? FigureProperties { get; set; }
     public Dictionary<string, string>? ImageProperties { get; set; }
+
+    /// <summary>Точечные правки текста (П17.10): Direction, FontWidth, FontWidthRatio,
+    /// Bounding, AutoFontResize. Ключи валидирует EzpxTextProperties.</summary>
+    public IReadOnlyDictionary<string, string>? TextProperties { get; set; }
     public string? ItemLabel { get; set; }
     public bool? Locked { get; set; }
     public bool? IsPrint { get; set; }
@@ -483,4 +510,7 @@ public class TemplatePreviewDto
 
     /// <summary>Смещение начала растра от координат объекта [X, Y] в точках принтера.</summary>
     public Dictionary<int, double[]> RasterOffsets { get; set; } = new();
+
+    /// <summary>Ширина самой длинной строки «Текста» принтера в точках после правок (П17.10).</summary>
+    public Dictionary<int, float> TextFrames { get; set; } = new();
 }

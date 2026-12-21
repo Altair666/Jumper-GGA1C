@@ -77,12 +77,21 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         var sizes = new Dictionary<int, int[]>();
         var offsets = new Dictionary<int, double[]>();
 
+        var frames = new Dictionary<int, float>();
         foreach (var (shape, index) in editor.Template.Label.Shapes.Select((s, i) => (s, i)))
         {
-            if (!changes[index].Any(c => c.Data != null || shape.TypeName == "Image"
-                && (c.Width != null || c.Height != null || c.ImageProperties is { Count: > 0 })))
+            var edited = changes[index].Any(c => c.Data != null || c.TextProperties is { Count: > 0 }
+                || shape.TypeName == "Image" && (c.Width != null || c.Height != null || c.ImageProperties is { Count: > 0 }));
+            if (!edited)
             {
                 continue;
+            }
+
+            // П17.10: у «Текста» принтера после правок пересчитывается ширина рамки — тем же
+            // замером, что при открытии; растра у векторного текста нет.
+            if (shape is EzpxText text && MeasureTextFrameWidthDots(text, editor.Template.Setup.Dpi) is { } dots)
+            {
+                frames[index] = dots;
             }
 
             if (LabelPreview.RenderShapePng(shape, editor.Template.Setup.Dpi) is { } raster)
@@ -93,7 +102,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             }
         }
 
-        return new TemplatePreviewDto { Rasters = rasters, RasterSizes = sizes, RasterOffsets = offsets };
+        return new TemplatePreviewDto { Rasters = rasters, RasterSizes = sizes, RasterOffsets = offsets, TextFrames = frames };
     }
 
     public async Task<TemplateEditorDto> SaveAsync(TemplateEditorChangesDto input)
@@ -458,6 +467,16 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                     Orientation.Angle270 or Orientation.Angle270_Vertical => 270,
                     _ => 0,
                 },
+                FontWidth = s is EzpxText fw ? fw.FontWidth : 1f,
+                FontWidthRatio = s.TypeName == "WindowText"
+                    ? Attr(s, "FontWidth", 1000f) / Math.Max(1f, Attr(s, "FontHeight", 1000f))
+                    : null,
+                DirectionEditable = EzpxTextProperties.SupportsRotation(s),
+                BoundingAlignment = s.TypeName is "WindowTextBox" or "GdiWindowTextBox"
+                    ? (string?)s.Element?.Attribute("BoundingAlignment") ?? "Top" : "",
+                AutoFontResize = s.TypeName == "GdiWindowTextBox"
+                    ? string.Equals((string?)s.Element?.Attribute("AutoFontResize"), "true", StringComparison.OrdinalIgnoreCase)
+                    : null,
             };
 
             // П17: у встроенного шрифта принтера FontHeight — множитель экранного растра
@@ -595,7 +614,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         return ordered.Select(c => new EzpxShapeEdit(
             c.Index, c.X, c.Y, c.Width, c.Height, c.Data, c.Remove, c.FontScale,
             c.TextAlign, c.Bold, c.Italic, c.Underline, c.FontFamily, c.FontHeightPoints,
-            c.ItemLabel, c.Locked, c.IsPrint, c.FigureProperties, c.ImageProperties)).ToArray();
+            c.ItemLabel, c.Locked, c.IsPrint, c.FigureProperties, c.ImageProperties,
+            c.TextProperties)).ToArray();
     }
 
     private static string ResizeModeOf(EzpxShape shape) => shape switch
@@ -622,6 +642,12 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         EzpxLine line => (line.Width, line.Height),
         _ => (null, null),
     };
+
+    /// <summary>Числовой атрибут фигуры с запасным значением (у растровых текстов шрифтовые
+    /// поля живут атрибутами элемента, модель их не хранит).</summary>
+    private static float Attr(EzpxShape s, string name, float fallback) =>
+        float.TryParse(s.Element?.Attribute(name)?.Value, System.Globalization.CultureInfo.InvariantCulture, out var value)
+            && float.IsFinite(value) ? value : fallback;
 
     private static string KindCaption(EzpxShape s) => s switch
     {
