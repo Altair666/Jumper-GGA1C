@@ -13,6 +13,8 @@ public static class EzpxImageProperties
     public const string Dither = "DitherType";
     public const string Angle = "Angle";
     public const int AngleMaximum = 359;
+    public const int MaxRasterSideDots = 32767;
+    public const int MaxRasterPixels = 16_000_000;
     public const string FixedRatioCaption = "Фиксированное соотношение сторон";
     public const string FlipCaption = "Отразить";
     public const string InverseCaption = "Инверсия цвета";
@@ -71,7 +73,7 @@ public static class EzpxImageProperties
 
     public static string? CheckRasterSize(float width, float height) =>
         !float.IsFinite(width) || !float.IsFinite(height) || width < 1 || height < 1
-        || width > 32767 || height > 32767 || width * height > 16_000_000
+        || width > MaxRasterSideDots || height > MaxRasterSideDots || width * height > MaxRasterPixels
             ? "Недопустимый размер растра." : null;
 
     internal static void Apply(EzpxShape shape, IReadOnlyDictionary<string, string> patch)

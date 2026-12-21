@@ -18,43 +18,51 @@ public partial class TemplateEditor
             SetFigureDimension(value, horizontal);
     }
 
+    private static double? ImageDimensionRatio(TemplateEditorShapeDto shape, bool horizontal) =>
+        shape.Width is > 0 && shape.Height is > 0 && shape.ImageProperties[EzpxImageProperties.FixedRatio] == "true"
+            ? horizontal ? (double)shape.Height.Value / shape.Width.Value : (double)shape.Width.Value / shape.Height.Value
+            : null;
+
+    private (double Min, double Max) ImageDimensionRange(TemplateEditorShapeDto shape, bool horizontal)
+    {
+        if (Model == null || shape.Width is not { } width || shape.Height is not { } height)
+            return (1, 0);
+
+        var before = _savedShapes[shape.Index];
+        double maxW = Math.Min(EzpxImageProperties.MaxRasterSideDots,
+            Math.Max(Model.WidthMm * Model.DotsPerMm, Math.Max(width, before.Width ?? 0)));
+        double maxH = Math.Min(EzpxImageProperties.MaxRasterSideDots,
+            Math.Max(Model.HeightMm * Model.DotsPerMm, Math.Max(height, before.Height ?? 0)));
+        var max = horizontal ? maxW : maxH;
+        if (ImageDimensionRatio(shape, horizontal) is { } ratio)
+        {
+            var otherMax = horizontal ? maxH : maxW;
+            return (Math.Max(1, 1 / ratio), Math.Min(max,
+                Math.Min(otherMax / ratio, Math.Sqrt(EzpxImageProperties.MaxRasterPixels / ratio))));
+        }
+        var other = horizontal ? height : width;
+        return other >= 1 ? (1, Math.Min(max, EzpxImageProperties.MaxRasterPixels / (double)other)) : (1, 0);
+    }
+
     private async Task SetImageDimensionAsync(TemplateEditorShapeDto shape, double value, bool horizontal)
     {
         if (Model == null || shape.ImageFromDevice || Busy || shape.Width is not { } width || shape.Height is not { } height)
             return;
-        string field = horizontal ? "Width" : "Height";
-        _propertyErrors.Remove((shape.Index, field));
         if (value == Math.Round(DotsToUnit(horizontal ? width : height), 2)) return;
+        var dots = UnitToDots(value);
+        var (min, max) = ImageDimensionRange(shape, horizontal);
+        if (!float.IsFinite(dots) || dots < min || dots > max) return;
 
-        float w = horizontal ? UnitToDots(value) : width;
-        float h = horizontal ? height : UnitToDots(value);
-        if (width > 0 && height > 0 && shape.ImageProperties[EzpxImageProperties.FixedRatio] == "true")
-        {
-            if (horizontal) h = w * height / width;
-            else w = h * width / height;
-        }
-        var before = _savedShapes[shape.Index];
-        float maxW = Math.Max(Model.WidthMm * Model.DotsPerMm, Math.Max(width, before.Width ?? 0));
-        float maxH = Math.Max(Model.HeightMm * Model.DotsPerMm, Math.Max(height, before.Height ?? 0));
-        var error = w != width && (w < 1 || w > maxW) ? ImageSizeError(true, maxW)
-            : h != height && (h < 1 || h > maxH) ? ImageSizeError(false, maxH)
-            : EzpxImageProperties.CheckRasterSize(w, h);
-        if (error != null)
-        {
-            _propertyErrors[(shape.Index, field)] = error;
-            return;
-        }
+        var ratio = ImageDimensionRatio(shape, horizontal);
+        float w = horizontal ? dots : ratio is { } wRatio ? (float)(dots * wRatio) : width;
+        float h = !horizontal ? dots : ratio is { } hRatio ? (float)(dots * hRatio) : height;
+        if (EzpxImageProperties.CheckRasterSize(w, h) is not null) return;
         SetImageBounds(shape, w, h);
         await RefreshImageAsync(shape);
     }
 
-    private string ImageSizeError(bool horizontal, float max) =>
-        $"{FigureSizeCaption(horizontal)}: допустимо {DotsToUnit(1):0.##} … {DotsToUnit(max):0.##} {UnitShort(Unit)}.";
-
-    private void SetImageBounds(TemplateEditorShapeDto shape, float width, float height)
+    private static void SetImageBounds(TemplateEditorShapeDto shape, float width, float height)
     {
-        if (width != shape.Width) _propertyErrors.Remove((shape.Index, "Width"));
-        if (height != shape.Height) _propertyErrors.Remove((shape.Index, "Height"));
         shape.Width = width;
         shape.Height = height;
     }
@@ -78,7 +86,7 @@ public partial class TemplateEditor
                 EzpxImageProperties.ReadAngle(shape.ImageProperties[EzpxImageProperties.Angle]), EzpxImageProperties.ReadAngle(value));
             if (EzpxImageProperties.CheckRasterSize(w, h) is { } sizeError)
             {
-                _propertyErrors[key] = sizeError;
+                await Notify.Error(sizeError);
                 return;
             }
             SetImageBounds(shape, w, h);

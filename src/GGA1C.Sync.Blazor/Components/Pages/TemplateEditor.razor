@@ -657,12 +657,14 @@ else
                                            Class="sync-prop-delete" Disabled="@Busy" Title="Удалить объект" aria-label="Удалить объект"
                                            OnClick="@(() => DeleteShapeAsync(Selected.Index))" />
                         </div>
+                        var xBounds = PanelBounds(MinimumPosition(Selected, true), MaximumPosition(true));
+                        var yBounds = PanelBounds(MinimumPosition(Selected, false), MaximumPosition(false));
                         <div class="sync-prop-row">
-                            <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.XCaption)" @bind-Value="EditsX" Format="0.##" Step="0.1"
-                                             Disabled="@Selected.Locked" Error="@(PositionError(true) != null)" ErrorText="@PositionError(true)"
+                            <MudNumericField @key='(Selected.Index, Unit, "X")' T="double" Label="@UnitLabel(EzpxObjectProperties.XCaption)" @bind-Value="EditsX" Format="0.##" Step="0.1"
+                                             Disabled="@(Selected.Locked || !xBounds.Editable)" Min="@xBounds.Min" Max="@xBounds.Max"
                                              Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
-                            <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.YCaption)" @bind-Value="EditsY" Format="0.##" Step="0.1"
-                                             Disabled="@Selected.Locked" Error="@(PositionError(false) != null)" ErrorText="@PositionError(false)"
+                            <MudNumericField @key='(Selected.Index, Unit, "Y")' T="double" Label="@UnitLabel(EzpxObjectProperties.YCaption)" @bind-Value="EditsY" Format="0.##" Step="0.1"
+                                             Disabled="@(Selected.Locked || !yBounds.Editable)" Min="@yBounds.Min" Max="@yBounds.Max"
                                              Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
                         </div>
                         @if (Selected.FigureProperties.Count != 0 || Selected.ImageProperties.Count != 0)
@@ -671,23 +673,24 @@ else
                         }
                         @if (Selected.Width != null)
                         {
+                            var widthBounds = PanelDimensionBounds(Selected, true);
+                            var heightBounds = PanelDimensionBounds(Selected, false);
                             <div class="sync-prop-row">
                                 <MudNumericField @key="(Selected.Index, Unit, true)" T="double" Label="@UnitLabel(FigureSizeCaption(true))" Value="@DotsToUnit(Selected.Width.Value)"
                                                  ValueChanged="v => SetPanelDimensionAsync(v, true)" Format="0.##" Step="0.1"
-                                                 Disabled="@Selected.ImageFromDevice" Error="@(PropertyError("Width") is not null)" ErrorText="@PropertyError("Width")"
+                                                 Disabled="@(Selected.ImageFromDevice || !widthBounds.Editable)" Min="@widthBounds.Min" Max="@widthBounds.Max"
                                                  Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
                                 <MudNumericField @key="(Selected.Index, Unit, false)" T="double" Label="@UnitLabel(FigureSizeCaption(false))" Value="@DotsToUnit(Selected.Height ?? 0)"
                                                  ValueChanged="v => SetPanelDimensionAsync(v, false)" Format="0.##" Step="0.1"
-                                                 Disabled="@Selected.ImageFromDevice" Error="@(PropertyError("Height") is not null)" ErrorText="@PropertyError("Height")"
+                                                 Disabled="@(Selected.ImageFromDevice || !heightBounds.Editable)" Min="@heightBounds.Min" Max="@heightBounds.Max"
                                                  Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
                             </div>
                         }
                         <FigureStylePanel Shape="@Selected" DotsToUnit="@DotsToUnit" UnitToDots="@UnitToDots"
-                                          ErrorFor="@PropertyError" UnitLabel="@UnitShort(Unit)" Changed="@SetFigureValue" />
+                                          BoundsInUnit="@PanelBounds" UnitLabel="@UnitShort(Unit)" Changed="@SetFigureValue" />
                         @if (Selected.ImageProperties.Count != 0)
                         {
-                            <ImageStylePanel @key="Selected" Shape="@Selected" Busy="@Busy" Changed="@SetImagePropertyAsync"
-                                             AngleError="@PropertyError(EzpxImageProperties.Angle)" />
+                            <ImageStylePanel @key="Selected" Shape="@Selected" Busy="@Busy" Changed="@SetImagePropertyAsync" />
                         }
                         @if (Selected.ShowsData)
                         {
@@ -807,7 +810,6 @@ else
 
     private TemplateEditorDto? Model { get; set; }
     private Dictionary<int, ShapeSnapshot> _savedShapes = new();
-    private readonly Dictionary<(int Index, bool Horizontal), string> _positionErrors = new();
     private readonly Dictionary<(int Index, string Field), string> _propertyErrors = new();
 
     private sealed record ShapeSnapshot(float X, float Y, float? Width, float? Height, string Data,
@@ -823,7 +825,6 @@ else
     {
         Model = loaded;
         _savedShapes = loaded.Shapes.ToDictionary(s => s.Index, ShapeSnapshot.From);
-        _positionErrors.Clear();
         _propertyErrors.Clear();
         _fontScales.Clear();
     }
@@ -1592,12 +1593,7 @@ else
         }
 
         SelectedIndex = index;
-        if (isImage)
-        {
-            _propertyErrors.Remove((index, "Width"));
-            _propertyErrors.Remove((index, "Height"));
-            await RefreshImageAsync(shape);
-        }
+        if (isImage) await RefreshImageAsync(shape);
         await InvokeAsync(StateHasChanged);
     }
 
@@ -2056,36 +2052,28 @@ else
 
     private static double ReadFigureNumber(string value) => double.Parse(value, CultureInfo.InvariantCulture);
 
-    private string? PropertyError(string field)
-    {
-        if (Selected is not { } shape) return null;
-        if (!_propertyErrors.TryGetValue((shape.Index, field), out var problem))
-            return ChangedFigureRangeError(shape, field);
-        return shape.FigureProperties.Count != 0 && field is ("Width" or "Height")
-            ? FigureSizeRangeMessage(FigureSizeMaximum(field == "Width")) : problem;
-    }
-
     private float FigureSizeMaximum(bool horizontal) => horizontal ? Model!.MaxFigureWidthDots : Model!.MaxFigureHeightDots;
 
-    private string FigureSizeRangeMessage(float maxDots)
+    private (double Min, double Max, bool Editable) PanelBounds(double minDots, double maxDots)
     {
-        const float minDots = EzpxFigureProperties.MinimumSizeDots;
-        if (maxDots < minDots) return "Размер этикетки меньше одной точки.";
-
-        // Подсказка округляется внутрь диапазона: показанные сотые должны проходить ту же проверку, что и ввод.
-        const double step = 0.01;
+        // Подставляем только те сотые, которые точно проходят нативные границы в точках.
         var min = Math.Round(DotsToUnit(minDots), 2);
         var max = Math.Round(DotsToUnit(maxDots), 2);
-        if (UnitToDots(min) < minDots) min = Math.Round(min + step, 2);
-        if (UnitToDots(max) > maxDots) max = Math.Round(max - step, 2);
-        return min <= max ? $"Допустимо от {min:0.##} до {max:0.##} {UnitShort(Unit)}."
-            : $"В единицах {UnitShort(Unit)} нет допустимого значения с точностью до 0,01. Смените единицы линейки.";
+        if (UnitToDots(min) < minDots) min = Math.Round(min + 0.01, 2);
+        if (UnitToDots(max) > maxDots) max = Math.Round(max - 0.01, 2);
+        return min <= max ? (min, max, true) : (double.MinValue, double.MaxValue, false);
     }
 
-    private string? CheckFigureSizeInPanel(float dots, bool horizontal)
+    private (double Min, double Max, bool Editable) PanelDimensionBounds(TemplateEditorShapeDto shape, bool horizontal)
     {
-        var max = FigureSizeMaximum(horizontal);
-        return EzpxFigureProperties.CheckSize(dots, max) is null ? null : FigureSizeRangeMessage(max);
+        if (shape.ImageProperties.Count != 0)
+        {
+            var (min, max) = ImageDimensionRange(shape, horizontal);
+            return PanelBounds(min, max);
+        }
+        return shape.FigureProperties.Count != 0
+            ? PanelBounds(EzpxFigureProperties.MinimumSizeDots, FigureSizeMaximum(horizontal))
+            : (double.MinValue, double.MaxValue, true);
     }
 
     private string? ChangedFigureRangeError(TemplateEditorShapeDto shape, string key)
@@ -2093,9 +2081,9 @@ else
         if (shape.FigureProperties.Count == 0) return null;
         var before = _savedShapes[shape.Index];
         if (key == "Width" && shape.Width is { } w && w != before.Width)
-            return CheckFigureSizeInPanel(w, horizontal: true);
+            return EzpxFigureProperties.CheckSize(w, FigureSizeMaximum(true));
         if (key == "Height" && shape.Height is { } h && h != before.Height)
-            return CheckFigureSizeInPanel(h, horizontal: false);
+            return EzpxFigureProperties.CheckSize(h, FigureSizeMaximum(false));
         var field = EzpxFigureProperties.Fields(shape.TypeName).FirstOrDefault(f => f.Key == key);
         if (field is null || !shape.FigureProperties.TryGetValue(key, out var value)
             || before.FigureProperties.GetValueOrDefault(key) == value) return null;
@@ -2107,15 +2095,10 @@ else
     private void SetFigureDimension(double value, bool horizontal)
     {
         if (Selected is not { } shape || (horizontal ? shape.Width : shape.Height) is not { } previous) return;
-        var key = (shape.Index, horizontal ? "Width" : "Height");
-        _propertyErrors.Remove(key);
         if (value == Math.Round(DotsToUnit(previous), 2)) return;
         var dots = UnitToDots(value);
-        if (shape.FigureProperties.Count != 0 && EzpxFigureProperties.CheckSize(dots, FigureSizeMaximum(horizontal)) is { } problem)
-        {
-            _propertyErrors[key] = problem;
-            return;
-        }
+        if (!float.IsFinite(dots) || shape.FigureProperties.Count != 0
+            && EzpxFigureProperties.CheckSize(dots, FigureSizeMaximum(horizontal)) is not null) return;
         if (horizontal) shape.Width = dots;
         else shape.Height = dots;
     }
@@ -2145,9 +2128,6 @@ else
     {
         if (Selected is not { } shape) return;
         shape.Locked = locked;
-        if (!locked) return;
-        _positionErrors.Remove((shape.Index, true));
-        _positionErrors.Remove((shape.Index, false));
     }
 
     private void SetSelectedData(string data)
@@ -2163,22 +2143,13 @@ else
     private bool CanPlace(TemplateEditorShapeDto shape, float x, float y) =>
         (x == shape.X || PositionInRange(shape, x, true)) && (y == shape.Y || PositionInRange(shape, y, false));
 
-    private string? PositionError(bool horizontal) => Selected is { } shape
-        ? _positionErrors.GetValueOrDefault((shape.Index, horizontal)) : null;
-
     private void SetPosition(double value, bool horizontal)
     {
         if (Selected is not { Locked: false } shape) return;
-        var key = (shape.Index, horizontal);
         var original = horizontal ? shape.X : shape.Y;
-        if (value == Math.Round(DotsToUnit(original), 2)) { _positionErrors.Remove(key); return; }
+        if (value == Math.Round(DotsToUnit(original), 2)) return;
         var dots = UnitToDots(value);
-        if (!PositionInRange(shape, dots, horizontal))
-        {
-            _positionErrors[key] = $"Допустимо: {DotsToUnit(MinimumPosition(shape, horizontal)):0.##} … {DotsToUnit(MaximumPosition(horizontal)):0.##} {UnitShort(Unit)}.";
-            return;
-        }
-        _positionErrors.Remove(key);
+        if (!PositionInRange(shape, dots, horizontal)) return;
         if (horizontal) shape.X = dots;
         else shape.Y = dots;
     }
@@ -2561,11 +2532,6 @@ else
     {
         if (Model == null)
         {
-            return;
-        }
-        if (_positionErrors.Count > 0)
-        {
-            await Notify.Error("Исправьте координаты объектов перед сохранением.");
             return;
         }
         if (_propertyErrors.Count > 0 || Model.Shapes.Any(s =>

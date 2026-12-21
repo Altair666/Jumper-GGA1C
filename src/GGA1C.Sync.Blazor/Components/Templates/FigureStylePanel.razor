@@ -12,9 +12,15 @@
     switch (field.Kind)
     {
         case FigureFieldKind.Length or FigureFieldKind.Radius:
-            <MudNumericField @key="(Shape.Index, field.Key)" T="double" Label="@($"{field.Caption}, {UnitLabel}")"
-                Value="@DotsToUnit(Number(value))" ValueChanged="v => SetNumber(field, v)" Format="0.##" Step="0.1"
-                Disabled="@disabled" Error="@(ErrorFor(field.Key) is not null)" ErrorText="@ErrorFor(field.Key)"
+            var (min, max) = EzpxFigureProperties.Range(field, Shape.Width ?? 0, Shape.Height ?? 0);
+            var bounds = BoundsInUnit(min, max);
+            var dots = Number(value);
+            var shown = DotsToUnit(dots);
+            if (bounds.Editable && dots >= min && dots <= max)
+                shown = Math.Clamp(shown, bounds.Min, bounds.Max);
+            <MudNumericField @key="(Shape.Index, field.Key, UnitLabel)" T="double" Label="@($"{field.Caption}, {UnitLabel}")"
+                Value="@shown" ValueChanged="v => SetNumber(field, v, min, max, bounds.Min, bounds.Max)" Format="0.##" Step="0.1"
+                Disabled="@(disabled || !bounds.Editable)" Min="@bounds.Min" Max="@bounds.Max"
                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
             break;
         case FigureFieldKind.Toggle:
@@ -73,7 +79,7 @@
     [Parameter, EditorRequired] public TemplateEditorShapeDto Shape { get; set; } = null!;
     [Parameter, EditorRequired] public Func<double, double> DotsToUnit { get; set; } = null!;
     [Parameter, EditorRequired] public Func<double, float> UnitToDots { get; set; } = null!;
-    [Parameter, EditorRequired] public Func<string, string?> ErrorFor { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<double, double, (double Min, double Max, bool Editable)> BoundsInUnit { get; set; } = null!;
     [Parameter, EditorRequired] public string UnitLabel { get; set; } = null!;
     [Parameter] public EventCallback<(FigureField Field, string Value)> Changed { get; set; }
 
@@ -81,13 +87,14 @@
 
     private Task SetValue(FigureField field, string value) => Changed.InvokeAsync((field, value));
 
-    private Task SetNumber(FigureField field, double value)
+    private Task SetNumber(FigureField field, double value, float minDots, float maxDots, double min, double max)
     {
         var previous = Shape.FigureProperties[field.Key];
         if (value == Math.Round(DotsToUnit(Number(previous)), 2)) return SetValue(field, previous);
         var dots = UnitToDots(value);
         // В оригинале ArcRadius — целое число в точках, остальная геометрия вещественная.
-        if (field.Kind == FigureFieldKind.Radius && dots is >= 1 and <= 99) dots = MathF.Truncate(dots);
+        if (field.Kind == FigureFieldKind.Radius && dots >= minDots && dots <= maxDots)
+            dots = value == min ? minDots : value == max ? maxDots : MathF.Truncate(dots);
         return SetValue(field, EzpxXml.Num(dots));
     }
 

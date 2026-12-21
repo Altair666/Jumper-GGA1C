@@ -3,8 +3,8 @@
 @using System.Globalization
 
 <MudNumericField T="double" Label="@($"{EzpxImageProperties.AngleCaption}, °")" Variant="Variant.Outlined" Margin="Margin.Dense"
-                 Disabled="@Disabled" Value="@Angle" ValueChanged="SetAngle" Format="0.##" Step="1"
-                 Error="@(AngleError != null)" ErrorText="@AngleError" />
+                 Disabled="@Disabled" Value="@Angle" ValueChanged="SetAngle" Format="0" Step="1"
+                 Min="0" Max="@((double)EzpxImageProperties.AngleMaximum)" />
 <MudSelect T="string" Label="@EzpxImageProperties.FlipCaption" Variant="Variant.Outlined" Margin="Margin.Dense"
            Disabled="@Disabled" Value="@Options[EzpxImageProperties.Flip]"
            ValueChanged="v => SetValue(EzpxImageProperties.Flip, v)">
@@ -41,7 +41,6 @@ else if (!Shape.IsRaster)
 @code {
     [Parameter, EditorRequired] public TemplateEditorShapeDto Shape { get; set; } = null!;
     [Parameter] public bool Busy { get; set; }
-    [Parameter] public string? AngleError { get; set; }
     [Parameter] public EventCallback<(string Field, string Value)> Changed { get; set; }
 
     private Dictionary<string, string> Options => Shape.ImageProperties;
@@ -49,6 +48,6 @@ else if (!Shape.IsRaster)
     private double Angle => EzpxImageProperties.ReadAngle(Options[EzpxImageProperties.Angle]);
     private Task SetValue(string key, string value) => Changed.InvokeAsync((key, value));
     private Task SetToggle(string key, bool value) => SetValue(key, value ? "true" : "false");
-    private Task SetAngle(double angle) => SetValue(EzpxImageProperties.Angle, angle == Math.Round(Angle, 2)
-        ? Options[EzpxImageProperties.Angle] : angle.ToString("R", CultureInfo.InvariantCulture));
+    private Task SetAngle(double angle) => SetValue(EzpxImageProperties.Angle, angle == Math.Round(Angle)
+        ? Options[EzpxImageProperties.Angle] : Math.Round(angle).ToString("0", CultureInfo.InvariantCulture));
 }
