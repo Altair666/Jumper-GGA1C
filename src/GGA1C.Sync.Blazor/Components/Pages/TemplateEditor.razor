@@ -552,13 +552,17 @@ else
             <MudIconButton Icon="@Icons.Material.Filled.TableRows" Size="Size.Small" Disabled="true"
                            Title="Таблица — печать не перенесена (П2/П5)" aria-label="Таблица (недоступно)" />
             <div class="sync-addbar-sep" />
-            <MudFileUpload T="IBrowserFile" Accept=".png,.jpg,.jpeg,.bmp,.gif" FilesChanged="OnImagePickedAsync" Disabled="@Busy">
-                <CustomContent Context="upload">
-                    <MudIconButton Icon="@Icons.Material.Filled.Image" Size="Size.Small"
-                                   Title="Картинка: выбрать файл, потом кликнуть на канве" aria-label="Добавить картинку"
-                                   Disabled="@Busy" Color='@AddButtonColor("image")' OnClick="@(() => upload.OpenFilePickerAsync())" />
-                </CustomContent>
-            </MudFileUpload>
+            <div @ref="_imageUploadRoot" class="sync-image-upload">
+                <MudFileUpload @ref="_imageUpload" T="IBrowserFile" Accept=".png,.jpg,.jpeg,.bmp,.gif,.svg"
+                               FilesChanged="OnImagePickedAsync" Disabled="@Busy">
+                    <CustomContent Context="upload">
+                        <MudIconButton Icon="@Icons.Material.Filled.Image" Size="Size.Small"
+                                       Title="Картинка: выбрать файл, потом кликнуть на канве" aria-label="Добавить картинку"
+                                       Disabled="@Busy" Color='@AddButtonColor("image")' OnClick="@(() => upload.OpenFilePickerAsync())" />
+                    </CustomContent>
+                    <SelectedTemplate Context="selected"></SelectedTemplate>
+                </MudFileUpload>
+            </div>
             <div class="sync-addbar-sep" />
             @* Мастера счётчиков и переменных — карточка П17.7, серые до неё; каждая — своя кнопка. *@
             <MudIconButton Icon="@Icons.Material.Filled.Loop" Size="Size.Small" Disabled="true"
@@ -645,33 +649,38 @@ else
                     }
                     else
                     {
-                        <MudText Typo="Typo.subtitle2">№ @Selected.Index · @Selected.KindCaption</MudText>
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">
-                            тип: @Selected.TypeName@(Selected.IsPrint ? "" : " · скрыт")
-                        </MudText>
-
-                        <MudTextField T="string" Label="@EzpxObjectProperties.ItemLabelCaption" @bind-Value="Selected.ItemLabel"
-                                      Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
-                        <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.XCaption)" @bind-Value="EditsX" Format="0.##" Step="0.1"
-                                         Disabled="@Selected.Locked" Error="@(PositionError(true) != null)" ErrorText="@PositionError(true)"
-                                         Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                        <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.YCaption)" @bind-Value="EditsY" Format="0.##" Step="0.1"
-                                         Disabled="@Selected.Locked" Error="@(PositionError(false) != null)" ErrorText="@PositionError(false)"
-                                         Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                        <MudText Typo="Typo.subtitle2" Class="mb-1">№ @Selected.Index · @Selected.KindCaption</MudText>
+                        <div class="sync-prop-row sync-prop-name">
+                            <MudTextField T="string" Label="@EzpxObjectProperties.ItemLabelCaption" @bind-Value="Selected.ItemLabel"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small"
+                                           Class="sync-prop-delete" Disabled="@Busy" Title="Удалить объект" aria-label="Удалить объект"
+                                           OnClick="@(() => DeleteShapeAsync(Selected.Index))" />
+                        </div>
+                        <div class="sync-prop-row">
+                            <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.XCaption)" @bind-Value="EditsX" Format="0.##" Step="0.1"
+                                             Disabled="@Selected.Locked" Error="@(PositionError(true) != null)" ErrorText="@PositionError(true)"
+                                             Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                            <MudNumericField T="double" Label="@UnitLabel(EzpxObjectProperties.YCaption)" @bind-Value="EditsY" Format="0.##" Step="0.1"
+                                             Disabled="@Selected.Locked" Error="@(PositionError(false) != null)" ErrorText="@PositionError(false)"
+                                             Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                        </div>
                         @if (Selected.FigureProperties.Count != 0 || Selected.ImageProperties.Count != 0)
                         {
                             <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
                         }
                         @if (Selected.Width != null)
                         {
-                            <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(true))" Value="@DotsToUnit(Selected.Width.Value)"
-                                             ValueChanged="v => SetPanelDimensionAsync(v, true)" Format="0.##" Step="0.1"
-                                             Disabled="@Selected.ImageFromDevice" Error="@(PropertyError("Width") is not null)" ErrorText="@PropertyError("Width")"
-                                             Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                            <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(false))" Value="@DotsToUnit(Selected.Height ?? 0)"
-                                             ValueChanged="v => SetPanelDimensionAsync(v, false)" Format="0.##" Step="0.1"
-                                             Disabled="@Selected.ImageFromDevice" Error="@(PropertyError("Height") is not null)" ErrorText="@PropertyError("Height")"
-                                             Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                            <div class="sync-prop-row">
+                                <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(true))" Value="@DotsToUnit(Selected.Width.Value)"
+                                                 ValueChanged="v => SetPanelDimensionAsync(v, true)" Format="0.##" Step="0.1"
+                                                 Disabled="@Selected.ImageFromDevice" Error="@(PropertyError("Width") is not null)" ErrorText="@PropertyError("Width")"
+                                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                                <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(false))" Value="@DotsToUnit(Selected.Height ?? 0)"
+                                                 ValueChanged="v => SetPanelDimensionAsync(v, false)" Format="0.##" Step="0.1"
+                                                 Disabled="@Selected.ImageFromDevice" Error="@(PropertyError("Height") is not null)" ErrorText="@PropertyError("Height")"
+                                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                            </div>
                         }
                         <FigureStylePanel Shape="@Selected" DotsToUnit="@DotsToUnit" UnitToDots="@UnitToDots"
                                           ErrorFor="@PropertyError" UnitLabel="@UnitShort(Unit)" Changed="@SetFigureValue" />
@@ -687,10 +696,12 @@ else
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
                         }
                         <MudText Typo="Typo.subtitle2" Class="mt-2">Управление объектами</MudText>
-                        <MudSwitch T="bool" Value="Selected.Locked" ValueChanged="SetLocked" Label="@EzpxObjectProperties.LockCaption"
-                                   Color="Color.Primary" Class="mb-1" />
-                        <MudSwitch T="bool" @bind-Value="DoNotPrint" Label="@EzpxObjectProperties.NoPrintCaption"
-                                   Color="Color.Primary" Class="mb-1" />
+                        <div class="sync-prop-row">
+                            <MudSwitch T="bool" Value="Selected.Locked" ValueChanged="SetLocked" Label="@EzpxObjectProperties.LockCaption"
+                                       Color="Color.Primary" Size="Size.Small" />
+                            <MudSwitch T="bool" @bind-Value="DoNotPrint" Label="@EzpxObjectProperties.NoPrintCaption"
+                                       Color="Color.Primary" Size="Size.Small" />
+                        </div>
 
                         @if (Selected.IsRaster && Selected.TypeName != "Image")
                         {
@@ -704,9 +715,6 @@ else
                             </MudText>
                         }
 
-                        <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@Busy" FullWidth="true"
-                                   Class="mt-2" StartIcon="@Icons.Material.Filled.Delete"
-                                   OnClick="@(() => DeleteShapeAsync(Selected.Index))">Удалить объект</MudButton>
                     }
                 </MudPaper>
 
@@ -986,6 +994,8 @@ else
         Model?.Shapes.FirstOrDefault(s => s.Index == SelectedIndex);
 
     private ElementReference _editorRoot;
+    private ElementReference _imageUploadRoot;
+    private MudFileUpload<IBrowserFile>? _imageUpload;
 
     protected override async Task OnInitializedAsync()
     {
@@ -1874,20 +1884,32 @@ else
     {
         if (file == null || Model == null) return;
         const int maxImageBytes = 3 * 1024 * 1024;
-        if (file.Size > maxImageBytes)
-        {
-            await Notify.Error($"Картинка больше {maxImageBytes / 1024 / 1024} МБ.");
-            return;
-        }
         Busy = true;
         try
         {
-            using var memory = new System.IO.MemoryStream();
-            await using (var stream = file.OpenReadStream(maxImageBytes))
+            if (file.Size > maxImageBytes)
             {
+                await Notify.Error($"Картинка больше {maxImageBytes / 1024 / 1024} МБ.");
+                return;
+            }
+            using var memory = new System.IO.MemoryStream();
+            if (file.Name.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+            {
+                await using var import = await JsRuntime.InvokeAsync<IJSObjectReference>("import", "./js/sync-editor-image-import.js");
+                await using var png = await import.InvokeAsync<IJSStreamReference>("svgToPng", _imageUploadRoot, maxImageBytes);
+                await using var stream = await png.OpenReadStreamAsync(maxImageBytes);
+                await stream.CopyToAsync(memory);
+            }
+            else
+            {
+                await using var stream = file.OpenReadStream(maxImageBytes);
                 await stream.CopyToAsync(memory);
             }
             await ArmPlacementAsync("image", Convert.ToBase64String(memory.ToArray()));
+        }
+        catch (JSDisconnectedException)
+        {
+            ClearPendingAdd();
         }
         catch (Exception ex)
         {
@@ -1896,6 +1918,11 @@ else
         finally
         {
             Busy = false;
+            try
+            {
+                if (_imageUpload != null) await _imageUpload.ClearAsync();
+            }
+            catch (JSDisconnectedException) { }
         }
     }
 

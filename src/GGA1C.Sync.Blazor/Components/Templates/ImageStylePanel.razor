@@ -2,6 +2,9 @@
 @using GGA1C.Sync.Printing.GoLabel.Ezpx
 @using System.Globalization
 
+<MudNumericField T="double" Label="@($"{EzpxImageProperties.AngleCaption}, °")" Variant="Variant.Outlined" Margin="Margin.Dense"
+                 Disabled="@Disabled" Value="@Angle" ValueChanged="SetAngle" Format="0.##" Step="1"
+                 Error="@(AngleError != null)" ErrorText="@AngleError" />
 <MudSelect T="string" Label="@EzpxImageProperties.FlipCaption" Variant="Variant.Outlined" Margin="Margin.Dense"
            Disabled="@Disabled" Value="@Options[EzpxImageProperties.Flip]"
            ValueChanged="v => SetValue(EzpxImageProperties.Flip, v)">
@@ -10,25 +13,22 @@
         <MudSelectItem Value="@option.Value">@option.Caption</MudSelectItem>
     }
 </MudSelect>
-<MudSwitch T="bool" Label="@EzpxImageProperties.FixedRatioCaption" Color="Color.Primary"
+<MudSwitch T="bool" Label="@EzpxImageProperties.FixedRatioCaption" Color="Color.Primary" Size="Size.Small"
            Disabled="@Disabled" Value="@(Options[EzpxImageProperties.FixedRatio] == "true")"
            ValueChanged="v => SetToggle(EzpxImageProperties.FixedRatio, v)" />
-<MudSwitch T="bool" Label="@EzpxImageProperties.InverseCaption" Color="Color.Primary" Disabled="@Disabled"
+<MudSwitch T="bool" Label="@EzpxImageProperties.InverseCaption" Color="Color.Primary" Size="Size.Small" Disabled="@Disabled"
            Value="@(Options[EzpxImageProperties.Inverse] == "true")"
            ValueChanged="v => SetToggle(EzpxImageProperties.Inverse, v)" />
 <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxImageProperties.DitherCaption</MudText>
 <MudRadioGroup T="string" Value="@Options[EzpxImageProperties.Dither]" aria-label="@EzpxImageProperties.DitherCaption"
                ValueChanged="v => SetValue(EzpxImageProperties.Dither, v)">
-    <MudStack Spacing="0">
+    <div class="sync-prop-row sync-image-halftones">
         @foreach (var option in EzpxImageProperties.Dithers)
         {
-            <MudRadio T="string" Value="@option.Value" Disabled="@Disabled" Dense="true" Color="Color.Primary">@option.Caption</MudRadio>
+            <MudRadio T="string" Value="@option.Value" Disabled="@Disabled" Dense="true" Color="Color.Primary" Size="Size.Small">@option.Caption</MudRadio>
         }
-    </MudStack>
+    </div>
 </MudRadioGroup>
-<MudNumericField T="double" Label="@($"{EzpxImageProperties.AngleCaption}, °")" Variant="Variant.Outlined" Margin="Margin.Dense"
-                 Disabled="@Disabled" Value="@Angle" ValueChanged="SetAngle" Format="0.##" Step="1"
-                 Error="@(AngleError != null)" ErrorText="@AngleError" />
 @if (Shape.ImageFromDevice)
 {
     <MudText Typo="Typo.caption" Class="mud-text-secondary">Настройки картинки из памяти принтера недоступны.</MudText>

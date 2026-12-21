@@ -16,6 +16,13 @@
 .sync-editor-side-tabs { flex: 0 0 auto; }
 .sync-editor-side-tabs button { flex: 1 1 0; }
 .sync-editor-side-pane { flex: 1 1 auto; min-height: 0; overflow: auto; }
+/* Общие компактные ряды свойств — для любого типа объекта. */
+.sync-prop-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; align-items: start; }
+.sync-prop-row > * { min-width: 0; }
+.sync-prop-name { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.sync-prop-delete.mud-icon-button { width: 40px; height: 40px; margin-block-end: 4px; }
+.sync-image-halftones { column-gap: 4px; }
+.sync-image-halftones .mud-typography { font-size: .8125rem; }
 /* П17.4: панель добавления объектов — узкая колонка слева от канвы, как в GoLabel2. */
 .sync-addbar {
     flex: 0 0 56px;

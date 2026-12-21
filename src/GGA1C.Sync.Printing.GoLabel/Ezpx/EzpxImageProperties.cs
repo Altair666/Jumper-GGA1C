@@ -14,16 +14,16 @@ public static class EzpxImageProperties
     public const string Angle = "Angle";
     public const int AngleMaximum = 359;
     public const string FixedRatioCaption = "Фиксированное соотношение сторон";
-    public const string FlipCaption = "Подбросить";
+    public const string FlipCaption = "Отразить";
     public const string InverseCaption = "Инверсия цвета";
     public const string DitherCaption = "Полутона";
     public const string AngleCaption = "Повернуть";
 
-    // Порядок и подписи из UC_Image.ru-RU; угол — из GraphicFm/CustomAngleSlider.
+    // Порядок из UC_Image; подписи отражения уточнены в редакторе. Угол — из CustomAngleSlider.
     public static IReadOnlyList<(string Value, string Caption)> Flips { get; } = Array.AsReadOnly(new[]
     {
-        ("RotateNoneFlipNone", "Никто"), ("RotateNoneFlipX", "По горизонтали"),
-        ("Rotate180FlipX", "Вертикальный"), ("Rotate180FlipNone", "Горизонтальный вертикальный"),
+        ("RotateNoneFlipNone", "Нет"), ("RotateNoneFlipX", "По горизонтали"),
+        ("Rotate180FlipX", "По вертикали"), ("Rotate180FlipNone", "По горизонтали и вертикали"),
     });
 
     public static IReadOnlyList<(string Value, string Caption)> Dithers { get; } = Array.AsReadOnly(new[]

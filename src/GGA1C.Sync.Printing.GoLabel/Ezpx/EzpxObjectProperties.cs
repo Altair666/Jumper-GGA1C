@@ -8,8 +8,8 @@ public static class EzpxObjectProperties
     public const string ItemLabelCaption = "Имя";
     public const string XCaption = "X-координата";
     public const string YCaption = "Y-координата";
-    public const string LockCaption = "Заблокировать объект";
-    public const string NoPrintCaption = "Не печатать объект";
+    public const string LockCaption = "Блок";
+    public const string NoPrintCaption = "Не печатать";
 
     public static float PositionMaximum(EzpxSetup setup, bool horizontal) => horizontal
         ? 20 * setup.LabelWidth * Units.DotPerMm(setup.Dpi)
