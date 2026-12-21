@@ -4,6 +4,7 @@
 .sync-template-heading > .mud-typography { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sync-editor-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
 .sync-editor-actions .mud-button-root { min-height: 28px; padding-block: 0; }
+.sync-switch-nowrap .mud-typography { white-space: nowrap; }
 .sync-editor-actions .mud-button-label,
 .sync-editor-actions .mud-button-icon-start { display: inline-flex; align-items: center; }
 .sync-editor-zoom { display: inline-flex; align-items: center; gap: 8px; }

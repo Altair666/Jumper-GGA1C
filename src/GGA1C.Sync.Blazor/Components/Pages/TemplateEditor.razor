@@ -790,14 +790,14 @@ else
                         {
                             <div class="sync-prop-row">
                                 <MudSwitch T="bool" @bind-Value="EditsCheckDigit" Label="Только цифры" Size="Size.Small" />
-                                <MudSwitch T="bool" @bind-Value="EditsInverse" Label="Антибелая печать" Size="Size.Small" />
+                                <MudSwitch T="bool" @bind-Value="EditsUtf8" Label="UTF8" Size="Size.Small" />
                             </div>
                             <div class="sync-prop-row">
-                                <MudSwitch T="bool" @bind-Value="EditsUtf8" Label="Кодировка UTF8" Size="Size.Small" />
                                 <MudSwitch T="bool" @bind-Value="EditsPrinterClock" Label="Часы принтера" Size="Size.Small" />
+                                <MudSwitch T="bool" @bind-Value="EditsRemoveEmpty" Label="Без текста" Size="Size.Small" />
                             </div>
-                            <div class="sync-prop-row">
-                                <MudSwitch T="bool" @bind-Value="EditsRemoveEmpty" Label="Удалить пустые" Size="Size.Small" />
+                            <div class="sync-prop-row sync-switch-nowrap">
+                                <MudSwitch T="bool" @bind-Value="EditsInverse" Label="Антибелая печать" Size="Size.Small" />
                             </div>
                         }
 
@@ -907,12 +907,14 @@ else
         string ItemLabel, bool Locked, bool IsPrint, string TextAlign, bool Bold, bool Italic,
         bool Underline, string FontFamily, float FontHeightPoints, Dictionary<string, string> FigureProperties,
         Dictionary<string, string> ImageProperties, float FontWidth, float? FontWidthRatio,
-        int RotationDegrees, bool DirectionEditable, string BoundingAlignment, bool? AutoFontResize)
+        int RotationDegrees, bool DirectionEditable, string BoundingAlignment, bool? AutoFontResize,
+        bool IsCheckDigit, bool IsInverse, bool IsUTF8, bool UsePrinterClock, bool RemoveEmpty)
     {
         public static ShapeSnapshot From(TemplateEditorShapeDto s) => new(s.X, s.Y, s.Width, s.Height, s.Data,
             s.ItemLabel, s.Locked, s.IsPrint, s.TextAlign, s.Bold, s.Italic, s.Underline, s.FontFamily, s.FontHeightPoints,
             s.FigureProperties, s.ImageProperties, s.FontWidth, s.FontWidthRatio, s.RotationDegrees,
-            s.DirectionEditable, s.BoundingAlignment, s.AutoFontResize);
+            s.DirectionEditable, s.BoundingAlignment, s.AutoFontResize,
+            s.IsCheckDigit, s.IsInverse, s.IsUTF8, s.UsePrinterClock, s.RemoveEmpty);
     }
 
     private void AdoptObjectModel(TemplateEditorDto loaded)
@@ -2969,6 +2971,15 @@ else
         {
             changes["AutoFontResize"] = autoFont ? "true" : "false";
         }
+        void Flag(string key, bool now, bool was)
+        {
+            if (now != was) changes[key] = now ? "true" : "false";
+        }
+        Flag("IsCheckDigit", s.IsCheckDigit, before.IsCheckDigit);
+        Flag("IsInverse", s.IsInverse, before.IsInverse);
+        Flag("IsUTF8", s.IsUTF8, before.IsUTF8);
+        Flag("UsePrinterClock", s.UsePrinterClock, before.UsePrinterClock);
+        Flag("RemoveEmpty", s.RemoveEmpty, before.RemoveEmpty);
         return changes;
     }
 
