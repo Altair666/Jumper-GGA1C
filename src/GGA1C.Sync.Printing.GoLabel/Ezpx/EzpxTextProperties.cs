@@ -16,6 +16,12 @@ public static class EzpxTextProperties
     public const string RotateCaption = "Повернуть";
     public const string ExpandHorizCaption = "Horiz. Расширять";
     public const string ExpandVertCaption = "Verti. Расширять";
+    public const string NarCaption = "Шрифт с нормальным соотношением сторон";
+    public const string CarCaption = "Шрифт с настраиваемым соотношением сторон";
+    public const string AlignCaption = "Выравнивание";
+    public const string AlignLeftCaption = "Левый";
+    public const string AlignCenterCaption = "Центр";
+    public const string AlignRightCaption = "Правильно";
     public const string PointSizeCaption = "Размер точки";
     public const string AspectRatioCaption = "Соотношение сторон";
     public const string VerticalAlignCaption = "Verti. Выравнивание";
@@ -112,6 +118,28 @@ public static class EzpxTextProperties
                     if (shape.TypeName != "GdiWindowTextBox")
                         throw new InvalidOperationException("Авто-подбор кегля есть только у текстового поля Windows.");
                     e.SetAttributeValue("AutoFontResize", XmlConvert.ToString(bool.Parse(raw)));
+                    break;
+                case "IsCheckDigit":
+                case "IsInverse":
+                case "IsUTF8":
+                case "UsePrinterClock":
+                    if (shape is not EzpxText flagText)
+                        throw new InvalidOperationException("Флаги есть только у «Текста» принтера.");
+                    var flag = bool.Parse(raw);
+                    switch (key)
+                    {
+                        case "IsCheckDigit": flagText.IsCheckDigit = flag; break;
+                        case "IsInverse": flagText.IsInverse = flag; break;
+                        case "IsUTF8": flagText.IsUTF8 = flag; break;
+                        default: flagText.UsePrinterClock = flag; break;
+                    }
+                    SetAttr(e, key, XmlConvert.ToString(flag));
+                    break;
+                case "RemoveEmpty":
+                    if (shape is not EzpxGraphic graphic)
+                        throw new InvalidOperationException("Удаление пустых есть только у графических объектов.");
+                    graphic.RemovePreZeroAndEmpty = bool.Parse(raw);
+                    e.SetElementValue("bRemovePreZeroAndEmpty", XmlConvert.ToString(graphic.RemovePreZeroAndEmpty));
                     break;
                 default:
                     throw new InvalidOperationException($"Неизвестное свойство текста: {key}.");

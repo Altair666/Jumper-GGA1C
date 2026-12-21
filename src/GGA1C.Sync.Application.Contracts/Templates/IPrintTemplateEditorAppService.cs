@@ -333,6 +333,18 @@ public class TemplateEditorShapeDto
 
     /// <summary>Авто-подбор кегля под окно (AutoFontResize) у GdiWindowTextBox; null — поля нет.</summary>
     public bool? AutoFontResize { get; set; }
+
+    /// <summary>Флаги «Текста» принтера (П17.10, блок «Управление объектами»): печать переносит
+    /// все пять (флаги I/E/M команды, часы в данных, удаление пустых при заполнении).</summary>
+    public bool IsCheckDigit { get; set; }
+
+    public bool IsInverse { get; set; }
+
+    public bool IsUTF8 { get; set; }
+
+    public bool UsePrinterClock { get; set; }
+
+    public bool RemoveEmpty { get; set; }
 }
 
 public class TemplateEditorEllipsePaintDto

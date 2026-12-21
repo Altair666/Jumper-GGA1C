@@ -477,6 +477,11 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 AutoFontResize = s.TypeName == "GdiWindowTextBox"
                     ? string.Equals((string?)s.Element?.Attribute("AutoFontResize"), "true", StringComparison.OrdinalIgnoreCase)
                     : null,
+                IsCheckDigit = s is EzpxText cd && cd.IsCheckDigit,
+                IsInverse = s is EzpxText inv && inv.IsInverse,
+                IsUTF8 = s is EzpxText utf && utf.IsUTF8,
+                UsePrinterClock = s is EzpxText clk && clk.UsePrinterClock,
+                RemoveEmpty = s is EzpxGraphic g0 && g0.RemovePreZeroAndEmpty,
             };
 
             // П17: у встроенного шрифта принтера FontHeight — множитель экранного растра

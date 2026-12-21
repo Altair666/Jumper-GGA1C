@@ -701,7 +701,7 @@ else
                         @if (Selected.ShowsData)
                         {
                             <MudTextField T="string" Label="Данные" Value="@(Selected.HasLinkedData ? DisplayData(Selected) : Selected.Data)"
-                                          ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@Selected.HasLinkedData" Lines="3"
+                                          ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@Selected.HasLinkedData" Lines="5"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
                         }
                         @if (Selected.TypeName == "Text")
@@ -715,22 +715,47 @@ else
                                 }
                             </MudSelect>
                         }
+                        @if (Selected.TypeName == "Text" && Selected.FontIsTrueType)
+                        {
+                            // Нативные RbtnNARF1/RbtnCARF1: нормальное соотношение — «Размер точки»,
+                            // настраиваемое — пара Horiz/Vert (значения хранятся ×32).
+                            <MudRadioGroup T="bool" @bind-Value="EditsNarRatio" Class="mb-1">
+                                <MudRadio T="bool" Value="true" Class="mb-1">@EzpxTextProperties.NarCaption</MudRadio>
+                                <MudRadio T="bool" Value="false">@EzpxTextProperties.CarCaption</MudRadio>
+                            </MudRadioGroup>
+                        }
+                        @if (Selected.TypeName == "Text" && Selected.FontIsTrueType && EditsNarRatio)
+                        {
+                            <MudNumericField @key='(Selected.Index, "pointsize")' T="double" Label="@EzpxTextProperties.PointSizeCaption"
+                                             @bind-Value="EditsTextVertExpand" Format="0.##" Min="1" Max="500" Step="0.1"
+                                             Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                        }
+                        @if (Selected.TypeName == "Text" && (!Selected.FontIsTrueType || !EditsNarRatio))
+                        {
+                            <div class="sync-prop-row">
+                                <MudNumericField @key='(Selected.Index, Unit, "fontwidth")' T="double" Label="@EzpxTextProperties.ExpandHorizCaption"
+                                                 @bind-Value="EditsFontWidth" Format="@(Selected.FontIsTrueType ? "0.###" : "0")"
+                                                 Min="@(Selected.FontIsTrueType ? 18 / Model!.Dpi : 1)"
+                                                 Max="@(Selected.FontIsTrueType ? 4500 / Model!.Dpi : 10)"
+                                                 Step="@(Selected.FontIsTrueType ? 0.01 : 1)"
+                                                 Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                                <MudNumericField @key='(Selected.Index, Unit, "fontheight")' T="double" Label="@EzpxTextProperties.ExpandVertCaption"
+                                                 @bind-Value="EditsTextVertExpand" Format="@(Selected.FontIsTrueType ? "0.###" : "0")"
+                                                 Min="@(Selected.FontIsTrueType ? 18 / Model!.Dpi : 1)"
+                                                 Max="@(Selected.FontIsTrueType ? 4500 / Model!.Dpi : 10)"
+                                                 Step="@(Selected.FontIsTrueType ? 0.01 : 1)"
+                                                 Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                            </div>
+                        }
                         @if (Selected.TypeName == "Text")
                         {
-                            // Нативная панель UC_Txt_PrinterText: «Размер точки» у TrueType,
-                            // «Verti. Расширять» (множитель) у встроенного шрифта принтера.
-                            <MudNumericField @key='(Selected.Index, "fontheight")' T="double"
-                                             Label="@(Selected.FontIsTrueType ? EzpxTextProperties.PointSizeCaption : EzpxTextProperties.ExpandVertCaption)"
-                                             @bind-Value="EditsTextVertExpand" Format="@(Selected.FontIsTrueType ? "0.##" : "0")"
-                                             Min="1" Max="@(Selected.FontIsTrueType ? 500 : 10)" Step="@(Selected.FontIsTrueType ? 0.1 : 1)"
-                                             Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                            @if (!Selected.FontIsTrueType)
-                            {
-                                <MudNumericField @key='(Selected.Index, Unit, "fontwidth")' T="double" Label="@EzpxTextProperties.ExpandHorizCaption"
-                                                 @bind-Value="EditsFontWidth" Format="0"
-                                                 Min="1" Max="10" Step="1"
-                                                 Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                            }
+                            <MudSelect @key='(Selected.Index, "textalign")' T="string" Label="@EzpxTextProperties.AlignCaption"
+                                       @bind-Value="EditsTextAlign" Disabled="@Selected.Locked"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1">
+                                <MudSelectItem T="string" Value="@("Left")">@EzpxTextProperties.AlignLeftCaption</MudSelectItem>
+                                <MudSelectItem T="string" Value="@("Center")">@EzpxTextProperties.AlignCenterCaption</MudSelectItem>
+                                <MudSelectItem T="string" Value="@("Right")">@EzpxTextProperties.AlignRightCaption</MudSelectItem>
+                            </MudSelect>
                         }
                         @if (Selected.FontWidthRatio is { })
                         {
@@ -761,6 +786,20 @@ else
                             <MudSwitch T="bool" @bind-Value="DoNotPrint" Label="@EzpxObjectProperties.NoPrintCaption"
                                        Color="Color.Error" Size="Size.Small" />
                         </div>
+                        @if (Selected.TypeName == "Text")
+                        {
+                            <div class="sync-prop-row">
+                                <MudSwitch T="bool" @bind-Value="EditsCheckDigit" Label="Только цифры" Size="Size.Small" />
+                                <MudSwitch T="bool" @bind-Value="EditsInverse" Label="Антибелая печать" Size="Size.Small" />
+                            </div>
+                            <div class="sync-prop-row">
+                                <MudSwitch T="bool" @bind-Value="EditsUtf8" Label="Кодировка UTF8" Size="Size.Small" />
+                                <MudSwitch T="bool" @bind-Value="EditsPrinterClock" Label="Часы принтера" Size="Size.Small" />
+                            </div>
+                            <div class="sync-prop-row">
+                                <MudSwitch T="bool" @bind-Value="EditsRemoveEmpty" Label="Удалить пустые" Size="Size.Small" />
+                            </div>
+                        }
 
                         @if (Selected.TypeName != "Image" && !CanRefreshDataPreview(Selected)
                             && (!Selected.IsRaster || EzpxFigureProperties.IsPainted(Selected.TypeName)))
@@ -1918,6 +1957,67 @@ else
     private async Task SetTextFontHeightAsync(TemplateEditorShapeDto shape)
     {
         await RefreshDataPreviewAsync(shape);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // Нативные переключатели соотношения (RbtnNARF1/RbtnCARF1): состояние выводится из
+    // равенства ширины и высоты знака; выбор NAR приравнивает ширину к высоте.
+    private bool EditsNarRatio
+    {
+        get => Selected is not { TypeName: "Text", FontIsTrueType: true } shape || shape.FontWidth == shape.FontHeightPoints;
+        set
+        {
+            if (Selected is not { TypeName: "Text", FontIsTrueType: true, Locked: false } shape || value == EditsNarRatio) return;
+            if (value)
+            {
+                shape.FontWidth = shape.FontHeightPoints;
+                _ = SetTextPropertyAsync(shape, "FontWidth", shape.FontWidth.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    shape => { });
+            }
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private string EditsTextAlign
+    {
+        get => Selected?.TextAlign is { Length: > 0 } value ? value : "Left";
+        set => _ = SetTextAlign(value);
+    }
+
+    private bool EditsCheckDigit
+    {
+        get => Selected?.IsCheckDigit == true;
+        set { if (Selected is { TypeName: "Text", Locked: false } shape) { shape.IsCheckDigit = value; _ = SetTextFlagAsync(shape, "IsCheckDigit", value); } }
+    }
+
+    private bool EditsInverse
+    {
+        get => Selected?.IsInverse == true;
+        set { if (Selected is { TypeName: "Text", Locked: false } shape) { shape.IsInverse = value; _ = SetTextFlagAsync(shape, "IsInverse", value); } }
+    }
+
+    private bool EditsUtf8
+    {
+        get => Selected?.IsUTF8 == true;
+        set { if (Selected is { TypeName: "Text", Locked: false } shape) { shape.IsUTF8 = value; _ = SetTextFlagAsync(shape, "IsUTF8", value); } }
+    }
+
+    private bool EditsPrinterClock
+    {
+        get => Selected?.UsePrinterClock == true;
+        set { if (Selected is { TypeName: "Text", Locked: false } shape) { shape.UsePrinterClock = value; _ = SetTextFlagAsync(shape, "UsePrinterClock", value); } }
+    }
+
+    private bool EditsRemoveEmpty
+    {
+        get => Selected?.RemoveEmpty == true;
+        set { if (Selected is { TypeName: "Text", Locked: false } shape) { shape.RemoveEmpty = value; _ = SetTextFlagAsync(shape, "RemoveEmpty", value); } }
+    }
+
+    /// <summary>Флаги «Текста» уходят в EZPX при сохранении; предпросмотр холста не меняется
+    /// (отрисовка 1.0.9), поэтому достаточно перерисовки панели.</summary>
+    private async Task SetTextFlagAsync(TemplateEditorShapeDto shape, string key, bool value)
+    {
         await InvokeAsync(StateHasChanged);
     }
 
