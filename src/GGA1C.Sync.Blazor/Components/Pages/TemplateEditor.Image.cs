@@ -15,7 +15,12 @@ public partial class TemplateEditor
         if (shape.ImageProperties.Count != 0)
             await SetImageDimensionAsync(shape, value, horizontal);
         else
+        {
+            var previous = horizontal ? shape.Width : shape.Height;
             SetFigureDimension(value, horizontal);
+            if ((horizontal ? shape.Width : shape.Height) != previous && CanRefreshDataPreview(shape))
+                await RefreshDataPreviewAsync(shape);
+        }
     }
 
     private static double? ImageDimensionRatio(TemplateEditorShapeDto shape, bool horizontal) =>

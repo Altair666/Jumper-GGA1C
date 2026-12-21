@@ -480,4 +480,7 @@ public class TemplatePreviewDto
 
     /// <summary>Размер растра в точках принтера [ширина, высота] по индексу — для рамки на канве.</summary>
     public Dictionary<int, int[]> RasterSizes { get; set; } = new();
+
+    /// <summary>Смещение начала растра от координат объекта [X, Y] в точках принтера.</summary>
+    public Dictionary<int, double[]> RasterOffsets { get; set; } = new();
 }

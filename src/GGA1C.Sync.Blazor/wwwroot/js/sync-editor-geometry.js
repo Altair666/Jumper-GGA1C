@@ -74,19 +74,36 @@ export function resizeCursor(geometry, handle) {
     return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][(octant + 4) % 4];
 }
 
-export function resizeFrame(rect, handle, delta, kind, { shift, alt, minimum, step, maxScale = 50 }) {
+export function resizeFrame(rect, handle, delta, kind, { shift, alt, minimum, step, maxScale = 50, limits = {} }) {
     const [u, v] = positions[handle];
     const signX = 2 * u - 1, signY = 2 * v - 1;
     const center = alt ? .5 : null;
     const anchor = { x: rect.x + rect.w * (center ?? 1 - u), y: rect.y + rect.h * (center ?? 1 - v) };
     const factor = alt ? 2 : 1;
-    const minX = Math.min(1, minimum / rect.w), minY = Math.min(1, minimum / rect.h);
-    const clamp = (k, min) => Math.min(maxScale, Math.max(min, k));
-    let kx = signX ? clamp(1 + delta.x * signX * factor / rect.w, minX) : 1;
-    let ky = signY ? clamp(1 + delta.y * signY * factor / rect.h, minY) : 1;
+    const minX = limits.minX ?? Math.min(1, minimum / rect.w);
+    const minY = limits.minY ?? Math.min(1, minimum / rect.h);
+    const maxX = limits.maxX ?? maxScale, maxY = limits.maxY ?? maxScale;
+    const clamp = (k, min, max) => min <= max ? Math.min(max, Math.max(min, k)) : 1;
+    const area = limits.maxArea ?? Infinity;
+    const rawX = 1 + delta.x * signX * factor / rect.w;
+    const rawY = 1 + delta.y * signY * factor / rect.h;
     if (kind === 'uniform' || kind === 'text' || (shift && signX && signY)) {
-        const k = clamp(Math.max(kx, ky), Math.max(minX, minY));
-        kx = ky = step ? step(k) : k;
+        const raw = signX && signY ? Math.max(rawX, rawY) : signX ? rawX : rawY;
+        const min = Math.max(minX, minY), max = Math.min(maxX, maxY, Math.sqrt(area));
+        const k = clamp(raw, min, max);
+        const scale = step ? clamp(step(k), min, max) : k;
+        return { anchor, kx: scale, ky: scale };
+    }
+    let kx = signX ? clamp(rawX, minX, maxX) : 1;
+    let ky = signY ? clamp(rawY, minY, maxY) : 1;
+    if (kx * ky > area) {
+        if (signX && signY) {
+            const factor = Math.sqrt(area / (kx * ky));
+            // Сохраняем обе минимальные стороны, если одна достигла границы раньше другой.
+            kx = Math.max(minX, Math.min(kx * factor, area / minY));
+            ky = Math.max(minY, Math.min(ky, area / kx));
+        } else if (signX) kx = clamp(kx, minX, Math.min(maxX, area));
+        else if (signY) ky = clamp(ky, minY, Math.min(maxY, area));
     }
     return { anchor, kx, ky };
 }

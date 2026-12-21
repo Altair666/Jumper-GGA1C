@@ -274,16 +274,20 @@ else
     <div @ref="_editorRoot" data-unit="@UnitShort(Unit)" data-units-per-mm="@GeometryNumber(UnitsPerMm)"
          data-settings-open="@(SettingsOpen ? "true" : "false")" data-dots-per-mm="@GeometryNumber(Model.DotsPerMm)"
          data-default-stroke-mm="@GeometryNumber(EzpxShapeFactory.DefaultStrokeMm)"
+         data-max-x-mm="@GeometryNumber(MaximumPosition(true) / (double)Model.DotsPerMm)"
+         data-max-y-mm="@GeometryNumber(MaximumPosition(false) / (double)Model.DotsPerMm)"
          data-cursor-mode="@(_crosshairCursor ? "crosshair" : "arrow")" @onclick="CloseOverlays">
     <MudPaper Class="pa-2 mb-2" Elevation="1">
         <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center" Class="sync-editor-toolbar">
             <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Title="К шаблонам"
                            OnClick="@(() => NavigationManager.NavigateTo("templates"))" />
-            <MudText Typo="Typo.h6" Class="mb-0">@Model.Name</MudText>
-            <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                @FormatNumber(Model.WidthMm) × @FormatNumber(Model.HeightMm) mm · @(Math.Round(Model.Dpi)) dpi ·
-                @Model.FileName (@(Model.Size / 1024) КБ)
-            </MudText>
+            <div class="sync-template-heading">
+                <MudText Typo="Typo.h6" Class="mb-0">@Model.Name</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    @FormatNumber(Model.WidthMm) × @FormatNumber(Model.HeightMm) mm · @(Math.Round(Model.Dpi)) dpi
+                </MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">@Model.FileName (@(Model.Size / 1024) КБ)</MudText>
+            </div>
             <MudSpacer />
             <div class="sync-editor-zoom" role="group" aria-label="Масштаб холста">
                 <input type="range" id="sync-zoom" min="0.1" max="6" step="0.01" value="1" aria-label="Масштаб холста" />
@@ -292,11 +296,8 @@ else
             </div>
             <span id="sync-pos-readout" class="sync-pos-readout">—</span>
             <MudSwitch T="bool" @bind-Value="ShowHidden" Label="Скрытые" Color="Color.Primary" Size="Size.Small" />
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Busy"
-                       StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Сохранить</MudButton>
             <MudButton Variant="Variant.Outlined" Color="Color.Default" Disabled="@Busy"
                        StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadAsync">Скачать</MudButton>
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Busy" StartIcon="@Icons.Material.Filled.Settings" OnClick="OpenSettings">Настройки страницы</MudButton>
         </MudStack>
     </MudPaper>
 
@@ -404,6 +405,15 @@ else
             <MudIconButton Size="Size.Small" Title="Распределить по вертикали (три объекта и больше)"
                            Disabled="@(!MultiSelected)" OnClick="DistributeVertically"><svg width="20" height="20" viewBox="0 0 30 19" aria-hidden="true"><path d="M7 0h16v8H7zM1 2h6v3H1zM23 2h6v3H23zM0 3h1v2H0zM29 3h1v2H29zM5 10h20v2H5zM4 11h1v7H4zM25 11h1v7H25zM5 12h1v7H5zM24 12h1v7H24zM1 13h3v3H1zM26 13h3v3H26zM0 14h1v2H0zM29 14h1v2H29zM6 17h18v2H6z" fill="currentColor"/></svg></MudIconButton>
         </MudStack>
+    </MudPaper>
+
+    <MudPaper Class="pa-1 mb-2" Elevation="1">
+        <div class="sync-ctrlbar sync-editor-actions" role="toolbar" aria-label="Действия с шаблоном">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Disabled="@Busy"
+                       StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Сохранить</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Disabled="@Busy"
+                       StartIcon="@Icons.Material.Filled.Settings" OnClick="OpenSettings">Настройки страницы</MudButton>
+        </div>
     </MudPaper>
 
     <div class="sync-editor-body">
@@ -610,13 +620,9 @@ else
                             <rect class="sync-canvas-paper" width="@GeometryNumber(CanvasWidthMm)" height="@GeometryNumber(CanvasHeightMm)"
                                   rx="@GeometryNumber(CanvasShape == 2 ? RadiusMm(ActiveCanvasOptions, CanvasWidthMm, CanvasHeightMm) : 0)" />
                         }
-                        @* П17 (замечание пользователя 30.11): в GoLabel координаты объектов
-                           отсчитываются от начала подачи, поэтому при непечатаемой длине окно
-                           GoLabel показывает текст на N мм правее края этикетки. Сдвигаем группу
-                           объектов на ту же непечатаемую длину, чтобы канва совпадала с
-                           оригинальным шаблоном; относительно этикетки текст не «плавает» —
-                           двигается только вместе с полосой. *@
-                        <g class="sync-canvas-objects" transform="translate(@GeometryNumber(CanvasNonPrintableMm) 0)">@((MarkupString)ShapesSvg())</g>
+                        @* Полоса слева живёт в отрицательной части viewBox. Начало листа, линейки
+                           и координат объектов — одна и та же точка (0, 0). *@
+                        <g class="sync-canvas-objects">@((MarkupString)ShapesSvg())</g>
                     </svg>
                 </div>
             </div>
@@ -695,7 +701,7 @@ else
                         @if (Selected.ShowsData)
                         {
                             <MudTextField T="string" Label="Данные" Value="@(Selected.HasLinkedData ? DisplayData(Selected) : Selected.Data)"
-                                          ValueChanged="SetSelectedData" ReadOnly="@Selected.HasLinkedData" Lines="3"
+                                          ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@Selected.HasLinkedData" Lines="3"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
                         }
                         <MudText Typo="Typo.subtitle2" Class="mt-2">Управление объектами</MudText>
@@ -706,12 +712,8 @@ else
                                        Color="Color.Error" Size="Size.Small" />
                         </div>
 
-                        @if (Selected is { IsRaster: true, ShowsData: true, HasLinkedData: false })
-                        {
-                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Busy" FullWidth="true"
-                                       OnClick="RebuildRasterAsync">Обновить предпросмотр</MudButton>
-                        }
-                        else if (Selected.TypeName != "Image" && (!Selected.IsRaster || EzpxFigureProperties.IsPainted(Selected.TypeName)))
+                        @if (Selected.TypeName != "Image" && !CanRefreshDataPreview(Selected)
+                            && (!Selected.IsRaster || EzpxFigureProperties.IsPainted(Selected.TypeName)))
                         {
                             <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                 Векторный объект — макет обновляется сразу при правке полей.
@@ -826,6 +828,7 @@ else
         Model = loaded;
         _savedShapes = loaded.Shapes.ToDictionary(s => s.Index, ShapeSnapshot.From);
         _propertyErrors.Clear();
+        _dataPreviewRequests.Clear();
         _fontScales.Clear();
     }
 
@@ -1391,7 +1394,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=figure-properties");
+            "import", "./js/sync-editor-viewport-left-band.js?v=canvas-bounds");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
@@ -1534,13 +1537,8 @@ else
         var shape = Model?.Shapes.FirstOrDefault(s => s.Index == index);
         if (shape == null || shape.Locked || Busy || Model == null)
             return Task.CompletedTask;
-        var x = (float)(xMm * Model.DotsPerMm);
-        var y = (float)(yMm * Model.DotsPerMm);
-        if (CanPlace(shape, x, y))
-        {
-            shape.X = x;
-            shape.Y = y;
-        }
+        shape.X = GesturePosition(shape, xMm, horizontal: true);
+        shape.Y = GesturePosition(shape, yMm, horizontal: false);
         SelectedIndex = index;
         SelectedIndexes = [index];
         return InvokeAsync(StateHasChanged);
@@ -1558,17 +1556,16 @@ else
             return;
         }
 
-        var x = (float)(xMm * Model.DotsPerMm);
-        var y = (float)(yMm * Model.DotsPerMm);
-        if (!CanPlace(shape, x, y)) return;
+        kx = ClampResizeScale(shape, kx, horizontal: true);
+        ky = ClampResizeScale(shape, ky, horizontal: false);
         bool isImage = shape.TypeName == "Image";
         if (isImage && EzpxImageProperties.CheckRasterSize((float)((shape.Width ?? 0) * kx), (float)((shape.Height ?? 0) * ky)) is { } problem)
         {
             await Notify.Error(problem);
             return;
         }
-        shape.X = x;
-        shape.Y = y;
+        shape.X = GesturePosition(shape, xMm, horizontal: true);
+        shape.Y = GesturePosition(shape, yMm, horizontal: false);
         if (shape.ResizeMode == "text")
         {
             var original = shape.FontHeightPoints;
@@ -1594,6 +1591,7 @@ else
 
         SelectedIndex = index;
         if (isImage) await RefreshImageAsync(shape);
+        else if (CanRefreshDataPreview(shape)) await RefreshDataPreviewAsync(shape);
         await InvokeAsync(StateHasChanged);
     }
 
@@ -2130,11 +2128,6 @@ else
         shape.Locked = locked;
     }
 
-    private void SetSelectedData(string data)
-    {
-        if (Selected is { ShowsData: true, HasLinkedData: false } shape) shape.Data = data ?? "";
-    }
-
     private static float MinimumPosition(TemplateEditorShapeDto shape, bool horizontal) => shape.AllowsNegativePosition
         ? -((horizontal ? shape.Width : shape.Height) ?? 0) : 0;
     private float MaximumPosition(bool horizontal) => horizontal ? Model!.MaxObjectXDots : Model!.MaxObjectYDots;
@@ -2142,6 +2135,29 @@ else
         && v >= MinimumPosition(shape, horizontal) && v <= MaximumPosition(horizontal);
     private bool CanPlace(TemplateEditorShapeDto shape, float x, float y) =>
         (x == shape.X || PositionInRange(shape, x, true)) && (y == shape.Y || PositionInRange(shape, y, false));
+
+    private float GesturePosition(TemplateEditorShapeDto shape, double mm, bool horizontal)
+    {
+        var previous = horizontal ? shape.X : shape.Y;
+        var dots = (float)(mm * Model!.DotsPerMm);
+        return !float.IsFinite(dots) || dots == previous ? previous
+            : Math.Clamp(dots, MinimumPosition(shape, horizontal), MaximumPosition(horizontal));
+    }
+
+    private (double Min, double Max)? ResizeScaleBounds(TemplateEditorShapeDto shape, bool horizontal)
+    {
+        if (shape.FigureProperties.Count == 0 && shape.ImageProperties.Count == 0
+            || (horizontal ? shape.Width : shape.Height) is not > 0) return null;
+        float dots = (horizontal ? shape.Width : shape.Height)!.Value;
+        var bounds = PanelDimensionBounds(shape, horizontal);
+        return bounds.Editable ? (UnitToDots(bounds.Min) / (double)dots, UnitToDots(bounds.Max) / (double)dots) : (1, 1);
+    }
+
+    private double ClampResizeScale(TemplateEditorShapeDto shape, double scale, bool horizontal) =>
+        scale != 1 && ResizeScaleBounds(shape, horizontal) is { } bounds ? Math.Clamp(scale, bounds.Min, bounds.Max) : scale;
+
+    private static string ResizeBoundAttributes(string axis, (double Min, double Max)? bounds) => bounds is { } limit
+        ? $"data-scale-{axis}-min=\"{GeometryNumber(limit.Min)}\" data-scale-{axis}-max=\"{GeometryNumber(limit.Max)}\" " : "";
 
     private void SetPosition(double value, bool horizontal)
     {
@@ -2172,7 +2188,7 @@ else
     /// </summary>
     private string DisplayData(TemplateEditorShapeDto shape)
     {
-        var data = shape.LinkedDisplayData ?? shape.Data ?? "";
+        var data = (shape.HasLinkedData ? shape.LinkedDisplayData : null) ?? shape.Data ?? "";
         // П17.4 (1.12): значения — из ТЕКУЩЕЙ записи буфера (навигация в блоке «Лист»).
         var rows = CurrentBuffer?.Rows;
         var row = rows is { Count: > 0 } list ? list[Math.Clamp(_recordIndex, 0, list.Count - 1)] : null;
@@ -2311,7 +2327,15 @@ else
             var selection = SelectedIndexes.Contains(shape.Index) ? " is-selected" : "";
             svg.Append($"<g data-shape-index=\"{shape.Index}\" data-x=\"{GeometryNumber(x)}\" " +
                        $"data-y=\"{GeometryNumber(y)}\" data-locked=\"{(shape.Locked ? "true" : "false")}\" " +
-                       $"data-resize=\"{shape.ResizeMode}\" class=\"sync-shape{selection}\">");
+                       $"data-min-x=\"{GeometryNumber(MinimumPosition(shape, true) / dpm)}\" data-min-y=\"{GeometryNumber(MinimumPosition(shape, false) / dpm)}\" " +
+                       ResizeBoundAttributes("x", ResizeScaleBounds(shape, true)) + ResizeBoundAttributes("y", ResizeScaleBounds(shape, false)));
+            if (shape.ImageProperties.Count != 0 && shape.Width is > 0 && shape.Height is > 0)
+            {
+                // Оставляем запас на одиночное округление двух сторон до float перед созданием растра.
+                var maxAreaScale = (EzpxImageProperties.MaxRasterPixels - 4d) / (shape.Width.Value * (double)shape.Height.Value);
+                svg.Append($"data-max-area-scale=\"{GeometryNumber(maxAreaScale)}\" ");
+            }
+            svg.Append($"data-resize=\"{shape.ResizeMode}\" class=\"sync-shape{selection}\">");
             string hit = $"<rect x=\"{Fmt((float)frameX)}\" y=\"{Fmt((float)frameY)}\" width=\"{Fmt((float)w)}\" " +
                          $"height=\"{Fmt((float)h)}\" class=\"sync-shape-hit\" />";
 
@@ -2494,38 +2518,6 @@ else
     {
         var text = shape.Data ?? "";
         return text.Length <= 32 ? text : text[..32] + "…";
-    }
-
-    private async Task RebuildRasterAsync()
-    {
-        if (Model == null || Selected == null)
-        {
-            return;
-        }
-
-        Busy = true;
-        try
-        {
-            var preview = await EditorService.RenderPreviewAsync(new TemplateEditorChangesDto
-            {
-                TemplateId = Model.TemplateId,
-                Changes = [new TemplateEditorShapeChangeDto { Index = Selected.Index, Data = Selected.Data }],
-            });
-
-            if (preview.Rasters.TryGetValue(Selected.Index, out var raster))
-            {
-                Selected.RasterPngBase64 = raster;
-                await Notify.Success("Предпросмотр объекта обновлён.");
-            }
-        }
-        catch (Exception ex)
-        {
-            await Notify.Error(ex.Message);
-        }
-        finally
-        {
-            Busy = false;
-        }
     }
 
     private async Task SaveAsync()

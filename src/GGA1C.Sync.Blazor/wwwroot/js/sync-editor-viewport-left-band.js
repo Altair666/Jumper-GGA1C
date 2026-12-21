@@ -1,6 +1,6 @@
 import './page-setup.js';
 import { rulerTicks } from './sync-editor-ruler.js';
-import { frameGeometry, HANDLE_PX, pickResizeHandle, placementFrame, resizeCursor, resizeFrame, resizeHandles, scaleAt } from './sync-editor-geometry.js';
+import { frameGeometry, HANDLE_PX, pickResizeHandle, placementFrame, resizeCursor, resizeFrame, resizeHandles, scaleAt } from './sync-editor-geometry.js?v=canvas-bounds';
 
 import { ellipseContour, rectangleContour, resizedContourBox } from './sync-editor-contour.js';
 
@@ -230,6 +230,17 @@ export function initEditor(root, dotnetRef) {
         };
     }
 
+    const objectOrigin = group => ({ x: Number(group.dataset.x), y: Number(group.dataset.y) });
+    function constrainOrigin(group, point) {
+        const origin = objectOrigin(group);
+        const bound = (value, previous, min, max) => Math.abs(value - previous) < 1e-9 ? previous
+            : Math.min(Number(max), Math.max(Number(min), value));
+        return {
+            x: bound(point.x, origin.x, group.dataset.minX, root.dataset.maxXMm),
+            y: bound(point.y, origin.y, group.dataset.minY, root.dataset.maxYMm),
+        };
+    }
+
     function beginResize(group, frame, handle, point, id) {
         const artworkMatrix = artwork.getScreenCTM();
         if (!invertible(artworkMatrix)) return null;
@@ -248,28 +259,38 @@ export function initEditor(root, dotnetRef) {
             const { anchor } = resizeFrame(frame0, handle, { x: 0, y: 0 }, frame.kind, { alt, minimum });
             return transformPoint(frame.matrix, anchor);
         });
-        const origin = transformPoint(toArtwork.inverse(), { x: Number(group.dataset.x), y: Number(group.dataset.y) });
-        return { id, point, group, resize: handle, frame0, toArtwork, screenToLocal, anchors, minimum, step,
+        const origin = transformPoint(toArtwork.inverse(), objectOrigin(group));
+        const read = key => group.dataset[key] === undefined ? undefined : Number(group.dataset[key]);
+        const limits = { minX: read('scaleXMin'), maxX: read('scaleXMax'), minY: read('scaleYMin'), maxY: read('scaleYMax'),
+            maxArea: read('maxAreaScale') };
+        return { id, point, group, resize: handle, frame0, toArtwork, screenToLocal, anchors, minimum, step, limits,
             contour: beginContourGeometry(group), start: transformPoint(screenToLocal, point), origin,
             cursor: resizeCursor(frame.geometry, handle), kind: frame.kind, moved: false };
     }
 
     function resizeTo(point, { shiftKey: shift, altKey: alt }) {
-        const { group, frame0, start, screenToLocal, toArtwork, anchors, kind, step, minimum } = gesture;
+        const { group, frame0, start, screenToLocal, toArtwork, anchors, kind, step, minimum, limits } = gesture;
         const local = transformPoint(screenToLocal, point);
         const delta = { x: local.x - start.x, y: local.y - start.y };
-        const result = resizeFrame(frame0, gesture.resize, delta, kind, { shift, alt, minimum, step });
+        const result = resizeFrame(frame0, gesture.resize, delta, kind, { shift, alt, minimum, step, limits });
         result.anchor = transformPoint(screenToLocal, anchors[alt ? 1 : 0]);
         const { anchor, kx, ky } = result;
+        const rawOrigin = transformPoint(toArtwork, scaleAt(gesture.origin, result));
+        const { x, y } = constrainOrigin(group, rawOrigin);
+        const dx = x - rawOrigin.x, dy = y - rawOrigin.y;
         if (gesture.contour) {
             gesture.contour.update(resizedContourBox(frame0, result));
+            if (dx || dy) group.setAttribute('transform', `translate(${dx} ${dy})`);
+            else group.removeAttribute('transform');
         } else {
             // SVGMatrix.scale() is uniform in Chromium. Build the two-axis affine explicitly.
             const localScale = new DOMMatrix([kx, 0, 0, ky, anchor.x * (1 - kx), anchor.y * (1 - ky)]);
             const matrix = new DOMMatrix([toArtwork.a, toArtwork.b, toArtwork.c, toArtwork.d, toArtwork.e, toArtwork.f]);
-            group.setAttribute('transform', matrixString(matrix.multiply(localScale).multiply(matrix.inverse())));
+            const worldScale = matrix.multiply(localScale).multiply(matrix.inverse());
+            worldScale.e += dx;
+            worldScale.f += dy;
+            group.setAttribute('transform', matrixString(worldScale));
         }
-        const { x, y } = transformPoint(toArtwork, scaleAt(gesture.origin, result));
         gesture.result = { x, y, kx, ky };
     }
 
@@ -593,8 +614,14 @@ export function initEditor(root, dotnetRef) {
         if (!gesture.moved) return;
         const mm = toArtwork(pointer);
         if (mm) {
-            gesture.group.classList.add('is-dragging');
-            gesture.group.setAttribute('transform', `translate(${mm.x - gesture.start.x} ${mm.y - gesture.start.y})`);
+            const group = gesture.group;
+            const origin = objectOrigin(group);
+            const result = constrainOrigin(group, {
+                x: origin.x + mm.x - gesture.start.x, y: origin.y + mm.y - gesture.start.y,
+            });
+            gesture.result = result;
+            group.classList.add('is-dragging');
+            group.setAttribute('transform', `translate(${result.x - origin.x} ${result.y - origin.y})`);
         }
     }
 
@@ -618,14 +645,13 @@ export function initEditor(root, dotnetRef) {
                 .finally(() => { contour?.restore(); restoreGroup(group); committing = false; schedule(); });
             return;
         }
-        const { group, start, moved } = gesture;
+        const { group, result } = gesture;
         if (!group) { clearGesture(); return; }
         const index = Number(group.dataset.shapeIndex);
-        const mm = moved ? toArtwork(position(e)) : null;
-        clearGesture(!!mm);
-        if (!mm) { void invoke('ShapeClicked', index, false); return; }
+        clearGesture(!!result);
+        if (!result) { void invoke('ShapeClicked', index, false); return; }
         committing = true;
-        void invoke('ShapeDragged', index, Number(group.dataset.x) + mm.x - start.x, Number(group.dataset.y) + mm.y - start.y)
+        void invoke('ShapeDragged', index, result.x, result.y)
             .finally(() => { restoreGroup(group); committing = false; });
     }
 

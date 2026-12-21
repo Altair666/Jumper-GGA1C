@@ -85,3 +85,36 @@ test('placement produces native axis-aligned extents in every quadrant and about
         x: 10, y: 20, w: 7, h: 1, vertical: false,
     });
 });
+
+test('canvas resizing stops at the panel limits and keeps the frozen anchor', () => {
+    const limits = { minX: .09 / rect.w, maxX: 104 / rect.w, minY: .09 / rect.h, maxY: 60 / rect.h };
+    const config = { minimum: .25, limits };
+    const grow = resizeFrame(rect, 'se', { x: 900, y: 900 }, 'free', config);
+    near(rect.w * grow.kx, 104);
+    near(rect.h * grow.ky, 60);
+    pointNear(grow.anchor, original.points.nw);
+    const shrink = resizeFrame(rect, 'nw', { x: 900, y: 900 }, 'free', config);
+    near(rect.w * shrink.kx, .09);
+    near(rect.h * shrink.ky, .09);
+    pointNear(shrink.anchor, original.points.se);
+    const side = resizeFrame(rect, 'e', { x: 900, y: 900 }, 'line-x', config);
+    near(rect.w * side.kx, 104);
+    assert.equal(side.ky, 1);
+    const proportional = resizeFrame(rect, 'nw', { x: -900, y: -900 }, 'free', { ...config, shift: true, alt: true });
+    near(proportional.kx, proportional.ky);
+    near(rect.h * proportional.ky, 60);
+    pointNear(proportional.anchor, original.center);
+});
+
+test('raster area is bounded during free and proportional resizing', () => {
+    const config = { minimum: .25, limits: { minX: .1, maxX: 5, minY: .1, maxY: 5, maxArea: 4 } };
+    const free = resizeFrame(rect, 'se', { x: 50, y: 500 }, 'free', config);
+    near(free.kx * free.ky, 4);
+    assert.ok(free.kx < free.ky);
+    const uniform = resizeFrame(rect, 'se', { x: 50, y: 500 }, 'uniform', config);
+    assert.equal(uniform.kx, 2);
+    assert.equal(uniform.ky, 2);
+    const side = resizeFrame(rect, 'e', { x: 900, y: 900 }, 'free', config);
+    assert.equal(side.kx, 4);
+    assert.equal(side.ky, 1);
+});

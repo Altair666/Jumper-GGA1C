@@ -1,5 +1,8 @@
 /* П12: линейки и перекрестие закреплены вокруг единственной области прокрутки. */
 .sync-editor-toolbar { flex-wrap: wrap; }
+.sync-template-heading { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.sync-editor-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.sync-editor-actions .mud-button-root { min-height: 28px; padding-block: 0; }
 .sync-editor-zoom { display: inline-flex; align-items: center; gap: 8px; }
 .sync-editor-zoom input { width: 100px; accent-color: var(--mud-palette-primary); }
 .sync-editor-zoom button {
