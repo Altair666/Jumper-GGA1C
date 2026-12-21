@@ -291,7 +291,7 @@ else
                 <button type="button" id="sync-zoom-fit" title="Показать наклейку целиком">Вписать</button>
             </div>
             <span id="sync-pos-readout" class="sync-pos-readout">—</span>
-            <MudSwitch T="bool" @bind-Value="ShowHidden" Label="Скрытые" Color="Color.Primary" />
+            <MudSwitch T="bool" @bind-Value="ShowHidden" Label="Скрытые" Color="Color.Primary" Size="Size.Small" />
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Busy"
                        StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Сохранить</MudButton>
             <MudButton Variant="Variant.Outlined" Color="Color.Default" Disabled="@Busy"
@@ -672,11 +672,11 @@ else
                         @if (Selected.Width != null)
                         {
                             <div class="sync-prop-row">
-                                <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(true))" Value="@DotsToUnit(Selected.Width.Value)"
+                                <MudNumericField @key="(Selected.Index, Unit, true)" T="double" Label="@UnitLabel(FigureSizeCaption(true))" Value="@DotsToUnit(Selected.Width.Value)"
                                                  ValueChanged="v => SetPanelDimensionAsync(v, true)" Format="0.##" Step="0.1"
                                                  Disabled="@Selected.ImageFromDevice" Error="@(PropertyError("Width") is not null)" ErrorText="@PropertyError("Width")"
                                                  Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
-                                <MudNumericField T="double" Label="@UnitLabel(FigureSizeCaption(false))" Value="@DotsToUnit(Selected.Height ?? 0)"
+                                <MudNumericField @key="(Selected.Index, Unit, false)" T="double" Label="@UnitLabel(FigureSizeCaption(false))" Value="@DotsToUnit(Selected.Height ?? 0)"
                                                  ValueChanged="v => SetPanelDimensionAsync(v, false)" Format="0.##" Step="0.1"
                                                  Disabled="@Selected.ImageFromDevice" Error="@(PropertyError("Height") is not null)" ErrorText="@PropertyError("Height")"
                                                  Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
@@ -698,17 +698,17 @@ else
                         <MudText Typo="Typo.subtitle2" Class="mt-2">Управление объектами</MudText>
                         <div class="sync-prop-row">
                             <MudSwitch T="bool" Value="Selected.Locked" ValueChanged="SetLocked" Label="@EzpxObjectProperties.LockCaption"
-                                       Color="Color.Primary" Size="Size.Small" />
+                                       Color="Color.Error" Size="Size.Small" />
                             <MudSwitch T="bool" @bind-Value="DoNotPrint" Label="@EzpxObjectProperties.NoPrintCaption"
-                                       Color="Color.Primary" Size="Size.Small" />
+                                       Color="Color.Error" Size="Size.Small" />
                         </div>
 
-                        @if (Selected.IsRaster && Selected.TypeName != "Image")
+                        @if (Selected is { IsRaster: true, ShowsData: true, HasLinkedData: false })
                         {
                             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Busy" FullWidth="true"
-                                       OnClick="RebuildRasterAsync">Пересобрать картинку</MudButton>
+                                       OnClick="RebuildRasterAsync">Обновить предпросмотр</MudButton>
                         }
-                        else if (Selected.TypeName != "Image")
+                        else if (Selected.TypeName != "Image" && (!Selected.IsRaster || EzpxFigureProperties.IsPainted(Selected.TypeName)))
                         {
                             <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                 Векторный объект — макет обновляется сразу при правке полей.
@@ -737,7 +737,7 @@ else
                         @foreach (var shape in Model.Shapes)
                         {
                             <MudListItem T="int?" Value="@shape.Index" OnClick="@(() => SetSideTabAsync(SideTab.Properties))">
-                                <MudText Typo="Typo.caption">
+                                <MudText Typo="Typo.body2">
                                     @shape.Index. @shape.KindCaption@(shape.IsPrint ? "" : " · скрыт")
                                 </MudText>
                                 <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="font-family:monospace;">
@@ -2056,17 +2056,46 @@ else
 
     private static double ReadFigureNumber(string value) => double.Parse(value, CultureInfo.InvariantCulture);
 
-    private string? PropertyError(string field) => Selected is { } shape
-        ? _propertyErrors.GetValueOrDefault((shape.Index, field)) ?? ChangedFigureRangeError(shape, field) : null;
+    private string? PropertyError(string field)
+    {
+        if (Selected is not { } shape) return null;
+        if (!_propertyErrors.TryGetValue((shape.Index, field), out var problem))
+            return ChangedFigureRangeError(shape, field);
+        return shape.FigureProperties.Count != 0 && field is ("Width" or "Height")
+            ? FigureSizeRangeMessage(FigureSizeMaximum(field == "Width")) : problem;
+    }
+
+    private float FigureSizeMaximum(bool horizontal) => horizontal ? Model!.MaxFigureWidthDots : Model!.MaxFigureHeightDots;
+
+    private string FigureSizeRangeMessage(float maxDots)
+    {
+        const float minDots = EzpxFigureProperties.MinimumSizeDots;
+        if (maxDots < minDots) return "Размер этикетки меньше одной точки.";
+
+        // Подсказка округляется внутрь диапазона: показанные сотые должны проходить ту же проверку, что и ввод.
+        const double step = 0.01;
+        var min = Math.Round(DotsToUnit(minDots), 2);
+        var max = Math.Round(DotsToUnit(maxDots), 2);
+        if (UnitToDots(min) < minDots) min = Math.Round(min + step, 2);
+        if (UnitToDots(max) > maxDots) max = Math.Round(max - step, 2);
+        return min <= max ? $"Допустимо от {min:0.##} до {max:0.##} {UnitShort(Unit)}."
+            : $"В единицах {UnitShort(Unit)} нет допустимого значения с точностью до 0,01. Смените единицы линейки.";
+    }
+
+    private string? CheckFigureSizeInPanel(float dots, bool horizontal)
+    {
+        var max = FigureSizeMaximum(horizontal);
+        return EzpxFigureProperties.CheckSize(dots, max) is null ? null : FigureSizeRangeMessage(max);
+    }
 
     private string? ChangedFigureRangeError(TemplateEditorShapeDto shape, string key)
     {
         if (shape.FigureProperties.Count == 0) return null;
         var before = _savedShapes[shape.Index];
         if (key == "Width" && shape.Width is { } w && w != before.Width)
-            return EzpxFigureProperties.CheckSize(w, Model!.MaxFigureWidthDots);
+            return CheckFigureSizeInPanel(w, horizontal: true);
         if (key == "Height" && shape.Height is { } h && h != before.Height)
-            return EzpxFigureProperties.CheckSize(h, Model!.MaxFigureHeightDots);
+            return CheckFigureSizeInPanel(h, horizontal: false);
         var field = EzpxFigureProperties.Fields(shape.TypeName).FirstOrDefault(f => f.Key == key);
         if (field is null || !shape.FigureProperties.TryGetValue(key, out var value)
             || before.FigureProperties.GetValueOrDefault(key) == value) return null;
@@ -2082,8 +2111,7 @@ else
         _propertyErrors.Remove(key);
         if (value == Math.Round(DotsToUnit(previous), 2)) return;
         var dots = UnitToDots(value);
-        var max = horizontal ? Model!.MaxFigureWidthDots : Model!.MaxFigureHeightDots;
-        if (shape.FigureProperties.Count != 0 && EzpxFigureProperties.CheckSize(dots, max) is { } problem)
+        if (shape.FigureProperties.Count != 0 && EzpxFigureProperties.CheckSize(dots, FigureSizeMaximum(horizontal)) is { } problem)
         {
             _propertyErrors[key] = problem;
             return;
@@ -2516,7 +2544,7 @@ else
             if (preview.Rasters.TryGetValue(Selected.Index, out var raster))
             {
                 Selected.RasterPngBase64 = raster;
-                await Notify.Success("Картинка объекта пересобрана.");
+                await Notify.Success("Предпросмотр объекта обновлён.");
             }
         }
         catch (Exception ex)

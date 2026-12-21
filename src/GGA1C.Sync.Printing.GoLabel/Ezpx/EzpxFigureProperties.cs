@@ -15,7 +15,7 @@ public static class EzpxFigureProperties
 {
     public const string Width = "Ширина", Height = "Высота", Length = "Длина", Thickness = "Толщина";
     public const string DefaultStroke = "2";
-    public const string Basic = "Базовый параметр", White = "белый", Black = "Чернить";
+    public const string Basic = "Базовый параметр", White = "белый", Black = "Черный";
     public const string Overwrite = "Перезаписать перекрывающиеся объекты";
     public const string Invert = "Антибелые перекрывающиеся объекты";
 
@@ -75,8 +75,10 @@ public static class EzpxFigureProperties
     public static float SizeMaximum(EzpxSetup setup, bool horizontal) =>
         MathF.Floor(EzpxObjectProperties.PositionMaximum(setup, horizontal) / 20);
 
-    public static string? CheckSize(float dots, float maximum) => float.IsFinite(dots) && dots >= 1 && dots <= maximum
-        ? null : $"Допустимо от 1 до {maximum} точек.";
+    public const float MinimumSizeDots = 1;
+
+    public static string? CheckSize(float dots, float maximum) => float.IsFinite(dots) && dots >= MinimumSizeDots && dots <= maximum
+        ? null : $"Допустимо от {MinimumSizeDots} до {maximum} точек.";
 
     public static string SizeCaption(string? orientation, bool horizontal) => orientation switch
     {

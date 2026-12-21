@@ -22,7 +22,13 @@
 .sync-prop-name { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 .sync-prop-delete.mud-icon-button { width: 40px; height: 40px; margin-block-end: 4px; }
 .sync-image-halftones { column-gap: 4px; }
-.sync-image-halftones .mud-typography { font-size: .8125rem; }
+.sync-prop-style-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 8px; }
+.sync-editor-side .mud-switch .mud-typography,
+.sync-editor-side .mud-radio .mud-typography,
+.sync-editor-toolbar .mud-switch .mud-typography {
+    font-size: var(--mud-typography-body2-size);
+    line-height: var(--mud-typography-body2-lineheight);
+}
 /* П17.4: панель добавления объектов — узкая колонка слева от канвы, как в GoLabel2. */
 .sync-addbar {
     flex: 0 0 56px;

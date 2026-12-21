@@ -4,7 +4,8 @@
 @using System.Drawing.Drawing2D
 @using System.Globalization
 
-@foreach (var field in EzpxFigureProperties.Fields(Shape.TypeName))
+@{ var fields = EzpxFigureProperties.Fields(Shape.TypeName); }
+@foreach (var field in fields)
 {
     var value = Shape.FigureProperties[field.Key];
     var disabled = field.DependsOn is { } parent && Shape.FigureProperties[parent] == "false";
@@ -17,33 +18,39 @@
                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
             break;
         case FigureFieldKind.Toggle:
-            <MudSwitch T="bool" Label="@field.Caption" Value="@(value == "true")"
-                ValueChanged="v => SetValue(field, System.Xml.XmlConvert.ToString(v))" Color="Color.Primary" />
+            // У стиля переключатель расположен рядом с выпадающим списком.
             break;
-        case FigureFieldKind.Dash:
-            <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
-                Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="@disabled">
-                @foreach (var option in EzpxFigureProperties.Dashes)
-                {
-                    <MudSelectItem Value="@option.ToString()">
-                        <svg width="96" height="12" role="img" aria-label="@option.ToString()">
-                            <path d="M2 6 H94" stroke="currentColor" stroke-width="2" stroke-dasharray="@DashArray(option)" />
-                        </svg>
-                    </MudSelectItem>
-                }
-            </MudSelect>
-            break;
-        case FigureFieldKind.Hatch:
-            <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
-                Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="@disabled">
-                @foreach (var option in EzpxFigureProperties.Hatches)
-                {
-                    <MudSelectItem Value="@option">
-                        <span class="sync-hatch-swatch" role="img" aria-label="@option"
-                            style="@($"background-image:url(data:image/png;base64,{LabelPreview.HatchTile(option, false)})")"></span>
-                    </MudSelectItem>
-                }
-            </MudSelect>
+        case FigureFieldKind.Dash or FigureFieldKind.Hatch:
+            var toggle = fields.First(f => f.Key == field.DependsOn);
+            <div class="sync-prop-style-row">
+                <MudSwitch T="bool" AriaLabel="@toggle.Caption" Size="Size.Small" Color="Color.Primary"
+                    Value="@(Shape.FigureProperties[toggle.Key] == "true")"
+                    ValueChanged="v => SetValue(toggle, System.Xml.XmlConvert.ToString(v))" />
+                <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
+                    Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="@disabled">
+                    @if (field.Kind == FigureFieldKind.Dash)
+                    {
+                        @foreach (var option in EzpxFigureProperties.Dashes)
+                        {
+                            <MudSelectItem Value="@option.ToString()">
+                                <svg width="96" height="12" role="img" aria-label="@option.ToString()">
+                                    <path d="M2 6 H94" stroke="currentColor" stroke-width="2" stroke-dasharray="@DashArray(option)" />
+                                </svg>
+                            </MudSelectItem>
+                        }
+                    }
+                    else
+                    {
+                        @foreach (var option in EzpxFigureProperties.Hatches)
+                        {
+                            <MudSelectItem Value="@option">
+                                <span class="sync-hatch-swatch" role="img" aria-label="@option"
+                                    style="@($"background-image:url(data:image/png;base64,{LabelPreview.HatchTile(option, false)})")"></span>
+                            </MudSelectItem>
+                        }
+                    }
+                </MudSelect>
+            </div>
             break;
         case FigureFieldKind.Background:
             <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
@@ -55,8 +62,8 @@
         case FigureFieldKind.Operation:
             <MudText Typo="Typo.subtitle2" Class="mt-2">@field.Caption</MudText>
             <MudRadioGroup T="string" Value="@value" ValueChanged="v => SetValue(field, v)">
-                <MudRadio T="string" Value='"111"'>@EzpxFigureProperties.Overwrite</MudRadio>
-                <MudRadio T="string" Value='"101"'>@EzpxFigureProperties.Invert</MudRadio>
+                <MudRadio T="string" Dense="true" Size="Size.Small" Value='"111"'>@EzpxFigureProperties.Overwrite</MudRadio>
+                <MudRadio T="string" Dense="true" Size="Size.Small" Value='"101"'>@EzpxFigureProperties.Invert</MudRadio>
             </MudRadioGroup>
             break;
     }
