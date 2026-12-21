@@ -20,6 +20,16 @@ export function frameGeometry(rect, project) {
     return { points, bounds: { left, right, top, bottom }, center: { x: (left + right) / 2, y: (top + bottom) / 2 } };
 }
 
+// A rotated or aligned frame can begin before its native anchor. Honor both the native
+// coordinate bounds and the left/top bounds of the visual frame (negative for embedded images).
+export function constrainFrameOrigin(point, offset, minimum, maximum) {
+    const bound = (value, inset, min, max) => Math.min(max, Math.max(min, min - inset, value));
+    return {
+        x: bound(point.x, offset.x, minimum.x, maximum.x),
+        y: bound(point.y, offset.y, minimum.y, maximum.y),
+    };
+}
+
 export function resizeHandles(geometry, kind) {
     if (!geometry || kind === 'none') return [];
     const { points } = geometry;

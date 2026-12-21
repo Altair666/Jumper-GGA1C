@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { frameGeometry, pickResizeHandle, placementFrame, resizeCursor, resizeFrame, resizeHandles, scaleAt } from '../../src/GGA1C.Sync.Blazor/wwwroot/js/sync-editor-geometry.js';
+import { constrainFrameOrigin, frameGeometry, pickResizeHandle, placementFrame, resizeCursor, resizeFrame, resizeHandles, scaleAt } from '../../src/GGA1C.Sync.Blazor/wwwroot/js/sync-editor-geometry.js';
 
 const rect = { x: 7, y: 11, w: 42, h: 26 };
 const identities = { nw: 'se', n: 's', ne: 'sw', e: 'w', se: 'nw', s: 'n', sw: 'ne', w: 'e' };
@@ -117,4 +117,34 @@ test('raster area is bounded during free and proportional resizing', () => {
     const side = resizeFrame(rect, 'e', { x: 900, y: 900 }, 'free', config);
     assert.equal(side.kx, 4);
     assert.equal(side.ky, 1);
+});
+
+
+test('canvas left and top are measured from rotated or centered frames, not their anchors', () => {
+    const min = { x: 0, y: 0 }, max = { x: 104, y: 60 };
+    const rect = { x: -10, y: 0, w: 20, h: 5 };
+    for (const [rotate, expected] of [
+        [p => p, { x: 10, y: 0 }],
+        [p => ({ x: -p.y, y: p.x }), { x: 5, y: 10 }],
+        [p => ({ x: -p.x, y: -p.y }), { x: 10, y: 5 }],
+        [p => ({ x: p.y, y: -p.x }), { x: 0, y: 10 }],
+    ]) {
+        const { bounds } = frameGeometry(rect, rotate);
+        const offset = { x: bounds.left, y: bounds.top };
+        pointNear(constrainFrameOrigin({ x: -30, y: -40 }, offset, min, max), expected);
+        pointNear(constrainFrameOrigin({ x: -30, y: 34 }, offset, min, max), { x: expected.x, y: 34 });
+    }
+    pointNear(constrainFrameOrigin({ x: -100, y: -100 }, min, min, max), min);
+    pointNear(constrainFrameOrigin({ x: 150, y: 80 }, min, min, max), max);
+});
+
+test('rotated frame bounds follow the new scale during a resize', () => {
+    const rotate = p => ({ x: 12 - p.x, y: 8 - p.y });
+    const rect = { x: 0, y: 0, w: 10, h: 5 };
+    const result = resizeFrame(rect, 'se', { x: 20, y: 10 }, 'free', { alt: false, minimum: .1 });
+    const project = p => rotate(scaleAt(p, result));
+    const origin = project({ x: 0, y: 0 });
+    const { bounds } = frameGeometry(rect, project);
+    pointNear(constrainFrameOrigin(origin, { x: bounds.left - origin.x, y: bounds.top - origin.y },
+        { x: 0, y: 0 }, { x: 104, y: 60 }), { x: 30, y: 15 });
 });

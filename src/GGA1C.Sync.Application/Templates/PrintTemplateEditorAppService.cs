@@ -632,7 +632,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         EzpxLine { LineShape: LineShape.FillRect } => "Закрашенный прямоугольник",
         EzpxLine => "Линия",
         EzpxRasterShape { TypeName: "Ellipse" } => "Эллипс",
-        EzpxRasterShape { TypeName: "RoundRect" } => "Скруглённый прямоугольник",
+        EzpxRasterShape { TypeName: "RoundRect" } => "Закругленный прямоугольник",
         EzpxRasterShape r when r.TypeName == "Image" => "Картинка",
         EzpxRasterShape => "Текст (Windows)",
         _ => "Прочее",

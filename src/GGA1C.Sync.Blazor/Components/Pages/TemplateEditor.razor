@@ -284,9 +284,9 @@ else
             <div class="sync-template-heading">
                 <MudText Typo="Typo.h6" Class="mb-0">@Model.Name</MudText>
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                    @FormatNumber(Model.WidthMm) × @FormatNumber(Model.HeightMm) mm · @(Math.Round(Model.Dpi)) dpi
+                    @FormatNumber(Model.WidthMm) × @FormatNumber(Model.HeightMm) mm · @(Math.Round(Model.Dpi)) dpi ·
+                    @Model.FileName (@(Model.Size / 1024) КБ)
                 </MudText>
-                <MudText Typo="Typo.caption" Class="mud-text-secondary">@Model.FileName (@(Model.Size / 1024) КБ)</MudText>
             </div>
             <MudSpacer />
             <div class="sync-editor-zoom" role="group" aria-label="Масштаб холста">
@@ -299,6 +299,15 @@ else
             <MudButton Variant="Variant.Outlined" Color="Color.Default" Disabled="@Busy"
                        StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadAsync">Скачать</MudButton>
         </MudStack>
+    </MudPaper>
+
+    <MudPaper Class="pa-1 mb-2" Elevation="1">
+        <div class="sync-ctrlbar sync-editor-actions" role="toolbar" aria-label="Действия с шаблоном">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Disabled="@Busy"
+                       StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Сохранить</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Disabled="@Busy"
+                       StartIcon="@Icons.Material.Filled.Settings" OnClick="OpenSettings">Настройки страницы</MudButton>
+        </div>
     </MudPaper>
 
     @* П17.4 (1.12): блок управления над редактором. Порядок: свойства ТЕКСТА (выравнивание,
@@ -405,15 +414,6 @@ else
             <MudIconButton Size="Size.Small" Title="Распределить по вертикали (три объекта и больше)"
                            Disabled="@(!MultiSelected)" OnClick="DistributeVertically"><svg width="20" height="20" viewBox="0 0 30 19" aria-hidden="true"><path d="M7 0h16v8H7zM1 2h6v3H1zM23 2h6v3H23zM0 3h1v2H0zM29 3h1v2H29zM5 10h20v2H5zM4 11h1v7H4zM25 11h1v7H25zM5 12h1v7H5zM24 12h1v7H24zM1 13h3v3H1zM26 13h3v3H26zM0 14h1v2H0zM29 14h1v2H29zM6 17h18v2H6z" fill="currentColor"/></svg></MudIconButton>
         </MudStack>
-    </MudPaper>
-
-    <MudPaper Class="pa-1 mb-2" Elevation="1">
-        <div class="sync-ctrlbar sync-editor-actions" role="toolbar" aria-label="Действия с шаблоном">
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Disabled="@Busy"
-                       StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Сохранить</MudButton>
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Disabled="@Busy"
-                       StartIcon="@Icons.Material.Filled.Settings" OnClick="OpenSettings">Настройки страницы</MudButton>
-        </div>
     </MudPaper>
 
     <div class="sync-editor-body">
@@ -546,7 +546,7 @@ else
                         <div class="sync-addmenu-sep" />
                         <button type="button" class="sync-addmenu-item" @onclick="@(() => BeginAddShapeAsync("roundrect"))">
                             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-                            <span>Скруглённый прямоугольник</span>
+                            <span>Закругленный прямоугольник</span>
                         </button>
                         <button type="button" class="sync-addmenu-item" disabled title="Печать не перенесена (П2/П5)">
                             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 20 19 H4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
@@ -1394,7 +1394,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=canvas-bounds");
+            "import", "./js/sync-editor-viewport-left-band.js?v=frame-bounds");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
@@ -2128,8 +2128,10 @@ else
         shape.Locked = locked;
     }
 
-    private static float MinimumPosition(TemplateEditorShapeDto shape, bool horizontal) => shape.AllowsNegativePosition
-        ? -((horizontal ? shape.Width : shape.Height) ?? 0) : 0;
+    // Картинки тоже ограничены листом (замечание пользователя 21.12): отрицательные координаты
+    // встроенного изображения печать обрезала по краю, поэтому на новых правках они не нужны.
+    // Значения из старых файлов не переписываем — предел действует на перетаскивание и поля.
+    private static float MinimumPosition(TemplateEditorShapeDto shape, bool horizontal) => 0;
     private float MaximumPosition(bool horizontal) => horizontal ? Model!.MaxObjectXDots : Model!.MaxObjectYDots;
     private bool PositionInRange(TemplateEditorShapeDto shape, float v, bool horizontal) => float.IsFinite(v)
         && v >= MinimumPosition(shape, horizontal) && v <= MaximumPosition(horizontal);
@@ -2146,6 +2148,19 @@ else
 
     private (double Min, double Max)? ResizeScaleBounds(TemplateEditorShapeDto shape, bool horizontal)
     {
+        if (shape.ResizeMode == "text" && shape.FontHeightPoints > 0 && UnclampedFontSizeMm(shape) is > 0 and var em)
+        {
+            // Холст ограничивает видимый кегль. Во время жеста используем тот же предел,
+            // иначе рамка у края будет рассчитана по шрифту крупнее того, который отрисует Razor.
+            var min = Math.Max(.5, shape.FontHeightPoints * MinCanvasFontMm / em);
+            var max = Math.Min(500, shape.FontHeightPoints * MaxCanvasFontMm / em);
+            if (shape.FontIsBuiltIn)
+            {
+                min = Math.Ceiling(min);
+                max = Math.Floor(max);
+            }
+            return (Math.Min(1, min / shape.FontHeightPoints), Math.Clamp(max / shape.FontHeightPoints, 1, 50));
+        }
         if (shape.FigureProperties.Count == 0 && shape.ImageProperties.Count == 0
             || (horizontal ? shape.Width : shape.Height) is not > 0) return null;
         float dots = (horizontal ? shape.Width : shape.Height)!.Value;
@@ -2248,17 +2263,17 @@ else
     /// Размер знака «текста принтера» в мм — как рисует предпросмотр GoLabel
     /// (Text.Draw: FontHeight в пунктах × Dpi/72 точек; в мм — FontHeight × 25.4/72).
     /// </summary>
-    private double FontSizeMm(TemplateEditorShapeDto shape)
-    {
-        // Встроенный шрифт принтера: FontHeight — множитель экранного растра IBfonts
-        // (BuiltInFontPixels — высота растра слота в точках файла, таблица порта печати),
-        // а не пункты → точки файла делим на DotsPerMm. TrueType — пункты, как в команде AT,
-        // сразу в миллиметры (pt × 25.4/72).
-        var emMm = shape.FontIsBuiltIn
-            ? shape.BuiltInFontPixels * shape.FontHeightPoints / (Model?.DotsPerMm ?? 1)
-            : shape.FontHeightPoints * 25.4 / 72.0;
-        return Math.Clamp(emMm, 0.8, 30);
-    }
+    private const double MinCanvasFontMm = .8;
+    private const double MaxCanvasFontMm = 30;
+
+    private double FontSizeMm(TemplateEditorShapeDto shape) =>
+        Math.Clamp(UnclampedFontSizeMm(shape), MinCanvasFontMm, MaxCanvasFontMm);
+
+    // Встроенный шрифт: FontHeight — множитель размера слота IBfonts в точках файла.
+    // TrueType: FontHeight — кегль в пунктах, как в команде AT.
+    private double UnclampedFontSizeMm(TemplateEditorShapeDto shape) => shape.FontIsBuiltIn
+        ? shape.BuiltInFontPixels * shape.FontHeightPoints / (Model?.DotsPerMm ?? 1)
+        : shape.FontHeightPoints * 25.4 / 72.0;
 
     private static string[] TextLines(string? value) =>
         (value ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');

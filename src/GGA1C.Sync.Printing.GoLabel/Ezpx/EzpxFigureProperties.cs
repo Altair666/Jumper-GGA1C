@@ -35,7 +35,7 @@ public static class EzpxFigureProperties
         new("iBackground_color", "Цвет заливки", FigureFieldKind.Background, "4294967295", DependsOn: "bFill"),
     ];
     private static readonly FigureField[] Rounded = [.. Painted,
-        new("ArcRadius", "Угловой диаметр", FigureFieldKind.Radius, "9", DependsOn: "bStroke")];
+        new("ArcRadius", "Радиус", FigureFieldKind.Radius, "9", DependsOn: "bStroke")];
 
     public static IReadOnlyList<FigureField> Fields(string type) => type switch
     {
