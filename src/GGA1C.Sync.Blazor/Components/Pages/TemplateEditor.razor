@@ -789,15 +789,15 @@ else
                         @if (Selected.TypeName == "Text")
                         {
                             <div class="sync-prop-row">
-                                <MudSwitch T="bool" @bind-Value="EditsCheckDigit" Label="Только цифры" Size="Size.Small" />
-                                <MudSwitch T="bool" @bind-Value="EditsUtf8" Label="UTF8" Size="Size.Small" />
+                                <MudSwitch T="bool" @bind-Value="EditsCheckDigit" Label="Только цифры" Color="Color.Primary" Size="Size.Small" />
+                                <MudSwitch T="bool" @bind-Value="EditsUtf8" Label="UTF8" Color="Color.Primary" Size="Size.Small" />
                             </div>
                             <div class="sync-prop-row">
-                                <MudSwitch T="bool" @bind-Value="EditsPrinterClock" Label="Часы принтера" Size="Size.Small" />
-                                <MudSwitch T="bool" @bind-Value="EditsRemoveEmpty" Label="Без текста" Size="Size.Small" />
+                                <MudSwitch T="bool" @bind-Value="EditsPrinterClock" Label="Часы принтера" Color="Color.Primary" Size="Size.Small" />
+                                <MudSwitch T="bool" @bind-Value="EditsRemoveEmpty" Label="Без текста" Color="Color.Primary" Size="Size.Small" />
                             </div>
                             <div class="sync-prop-row sync-switch-nowrap">
-                                <MudSwitch T="bool" @bind-Value="EditsInverse" Label="Антибелая печать" Size="Size.Small" />
+                                <MudSwitch T="bool" @bind-Value="EditsInverse" Label="Антибелая печать" Color="Color.Primary" Size="Size.Small" />
                             </div>
                         }
 
@@ -2622,6 +2622,16 @@ else
                 var badge = shape.Locked && !shape.IsPrint ? "🔒 ×" : shape.Locked ? "🔒" : "×";
                 hit += $"<text data-shape-state=\"true\" x=\"{badgeX}\" y=\"{badgeY}\" pointer-events=\"none\" font-size=\"1.8\" fill=\"#8a3500\">{badge}</text>";
             }
+            else if (shape.TypeName == "Text" && (shape.IsCheckDigit || shape.RemoveEmpty))
+            {
+                // «Только цифры» и «Без текста» вид печати не меняют — состояние показываем
+                // маркером у блока (те же значки, что у блокировки).
+                var badgeX = GeometryNumber(frameX + 0.9);
+                var badgeY = GeometryNumber(frameY + 1.8);
+                var badge = shape.IsCheckDigit && shape.RemoveEmpty ? "123 ␣"
+                    : shape.IsCheckDigit ? "123" : "␣";
+                hit += $"<text data-shape-state=\"true\" x=\"{badgeX}\" y=\"{badgeY}\" pointer-events=\"none\" font-size=\"1.8\" fill=\"#1976d2\">{badge}</text>";
+            }
 
             if (EzpxFigureProperties.IsPainted(shape.TypeName))
             {
@@ -2673,9 +2683,15 @@ else
                         ? $" data-font-mult=\"{Fmt(shape.FontHeightPoints)}\""
                         : "";
                     var lineAdvanceMm = LineAdvanceMm(shape);
-                    var textSvg = new StringBuilder(
+                    // «Антибелая печать» (IsInverse): знаки белым по чёрной плашке блока —
+                    // как показывает предпросмотр GoLabel.
+                    var inversePlate = shape.TypeName == "Text" && shape.IsInverse
+                        ? $"<rect x=\"{Fmt((float)frameX)}\" y=\"{Fmt((float)frameY)}\" width=\"{Fmt((float)w)}\" height=\"{Fmt((float)h)}\" fill=\"black\" opacity=\"{opacity:0.##}\"/>"
+                        : "";
+                    var textFill = shape.TypeName == "Text" && shape.IsInverse ? " fill=\"white\"" : "";
+                    var textSvg = new StringBuilder(inversePlate +
                         $"<text x=\"{Fmt((float)x)}\" y=\"{Fmt((float)y)}\" font-family=\"{CanvasFamilyOf(shape)}\" " +
-                        $"font-size=\"{Fmt((float)FontSizeMm(shape))}\"{textAnchorAttr}{CanvasFontExtras(shape)}{fontMultAttr} opacity=\"{opacity:0.##}\">");
+                        $"font-size=\"{Fmt((float)FontSizeMm(shape))}\"{textAnchorAttr}{CanvasFontExtras(shape)}{fontMultAttr}{textFill} opacity=\"{opacity:0.##}\">");
                     for (int li = 0; li < textLines.Length; li++)
                     {
                         string dy = li == 0
