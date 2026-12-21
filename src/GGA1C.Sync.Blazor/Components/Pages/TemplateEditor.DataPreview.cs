@@ -53,6 +53,8 @@ public partial class TemplateEditor
                     Height = height != before.Height ? height : null,
                     FontScale = scale != 1f ? scale : null,
                     TextProperties = textProperties is { Count: > 0 } ? textProperties : null,
+                    FontHeightPoints = shape.TypeName == "Text" && shape.FontHeightPoints != before.FontHeightPoints
+                        ? shape.FontHeightPoints : null,
                 }],
             });
             if (!IsCurrent() || shownData != DisplayData(shape) || width != shape.Width || height != shape.Height

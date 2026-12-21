@@ -717,6 +717,13 @@ else
                         }
                         @if (Selected.TypeName == "Text")
                         {
+                            // Нативная панель UC_Txt_PrinterText: «Размер точки» у TrueType,
+                            // «Verti. Расширять» (множитель) у встроенного шрифта принтера.
+                            <MudNumericField @key='(Selected.Index, "fontheight")' T="double"
+                                             Label="@(Selected.FontIsTrueType ? EzpxTextProperties.PointSizeCaption : EzpxTextProperties.ExpandVertCaption)"
+                                             @bind-Value="EditsTextVertExpand" Format="@(Selected.FontIsTrueType ? "0.##" : "0")"
+                                             Min="0.5" Max="500" Step="@(Selected.FontIsTrueType ? 0.1 : 1)"
+                                             Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
                             <MudNumericField @key='(Selected.Index, Unit, "fontwidth")' T="double" Label="@EzpxTextProperties.ExpandHorizCaption"
                                              @bind-Value="EditsFontWidth" Format="@(Selected.FontIsTrueType ? "0.##" : "0")"
                                              Min="@(Selected.FontIsTrueType ? 0.5 : 1)" Max="500" Step="@(Selected.FontIsTrueType ? 0.1 : 1)"
@@ -1880,6 +1887,27 @@ else
         }
     }
 
+    /// <summary>«Verti. Расширять» / «Размер точки»: FontHeight черновика; рамка ширины
+    /// строки пересчитывается сразу (замер зависит от высоты знака).</summary>
+    private double EditsTextVertExpand
+    {
+        get => Selected is { TypeName: "Text" } shape ? Math.Round((double)shape.FontHeightPoints, 2) : 1;
+        set
+        {
+            if (Selected is not { TypeName: "Text", Locked: false } shape) return;
+            var points = (float)Math.Clamp(value, 0.5, 500);
+            if (points == shape.FontHeightPoints) return;
+            shape.FontHeightPoints = points;
+            _ = SetTextFontHeightAsync(shape);
+        }
+    }
+
+    private async Task SetTextFontHeightAsync(TemplateEditorShapeDto shape)
+    {
+        await RefreshDataPreviewAsync(shape);
+        await InvokeAsync(StateHasChanged);
+    }
+
     /// <summary>«Соотношение сторон» текста Windows: FontWidth к FontHeight.</summary>
     private double EditsFontWidthRatio
     {
@@ -2530,16 +2558,9 @@ else
                         ? $" data-font-mult=\"{Fmt(shape.FontHeightPoints)}\""
                         : "";
                     var lineAdvanceMm = LineAdvanceMm(shape);
-                    // «Horiz. Расширять» (П17.10): ширина знака — масштаб по X вокруг точки
-                    // выравнивания, как печатает порт (TrueType — ширина к кеглю, встроенный —
-                    // целый множитель растра). Строки остаются на своих точках привязки.
-                    var textScaleX = shape.FontIsBuiltIn ? (double)shape.FontWidth
-                        : shape.FontIsTrueType && shape.FontHeightPoints > 0 ? shape.FontWidth / shape.FontHeightPoints : 1d;
-                    var textScaleAttr = Math.Abs(textScaleX - 1d) > 1e-6
-                        ? $" transform=\"translate({Fmt((float)x)} 0) scale({Fmt((float)textScaleX)} 1) translate({Fmt((float)-x)} 0)\"" : "";
                     var textSvg = new StringBuilder(
                         $"<text x=\"{Fmt((float)x)}\" y=\"{Fmt((float)y)}\" font-family=\"{CanvasFamilyOf(shape)}\" " +
-                        $"font-size=\"{Fmt((float)FontSizeMm(shape))}\"{textAnchorAttr}{CanvasFontExtras(shape)}{fontMultAttr}{textScaleAttr} opacity=\"{opacity:0.##}\">");
+                        $"font-size=\"{Fmt((float)FontSizeMm(shape))}\"{textAnchorAttr}{CanvasFontExtras(shape)}{fontMultAttr} opacity=\"{opacity:0.##}\">");
                     for (int li = 0; li < textLines.Length; li++)
                     {
                         string dy = li == 0

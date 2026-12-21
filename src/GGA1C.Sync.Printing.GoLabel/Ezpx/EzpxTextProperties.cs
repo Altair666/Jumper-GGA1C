@@ -15,6 +15,8 @@ public static class EzpxTextProperties
 {
     public const string RotateCaption = "Повернуть";
     public const string ExpandHorizCaption = "Horiz. Расширять";
+    public const string ExpandVertCaption = "Verti. Расширять";
+    public const string PointSizeCaption = "Размер точки";
     public const string AspectRatioCaption = "Соотношение сторон";
     public const string VerticalAlignCaption = "Verti. Выравнивание";
     public const string AutoFitCaption = "Автоматически настраивать размер шрифта в соответствии с окном";
