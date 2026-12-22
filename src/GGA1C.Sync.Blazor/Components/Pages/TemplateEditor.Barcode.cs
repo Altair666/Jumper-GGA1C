@@ -84,7 +84,7 @@ public partial class TemplateEditor
         {
             var dialog = await DialogService.ShowAsync<BarcodeCaptionFontDialog>("Выбрать шрифт",
                 new DialogParameters<BarcodeCaptionFontDialog> { { d => d.Original, settings } },
-                new DialogOptions { CloseOnEscapeKey = true });
+                new DialogOptions { CloseOnEscapeKey = true, FullWidth = true, MaxWidth = MaxWidth.Small });
             if (await dialog.Result is { Canceled: false, Data: TemplateEditorBarcodeSettingsDto result }
                 && shape.BarcodeSettings == settings)
                 await SetBarcodeSettingsAsync(shape, result);

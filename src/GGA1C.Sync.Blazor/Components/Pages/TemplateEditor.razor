@@ -689,44 +689,53 @@ else
                             <MudTextField T="string" Label="Символика" Value="@symbology" ReadOnly="true"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
                         }
-                        @if (Selected is { BarcodeDimensionsEditable: true } barcode)
-                        {
-                            <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
-                            @foreach (var dimension in Enum.GetValues<BarcodeDimension>())
-                            {
-                                var (min, max, caption) = EzpxBarcodeDimensions.Get(dimension);
-                                <MudNumericField @key="(barcode.Index, Unit, dimension)" T="double" Label="@UnitLabel(caption)"
-                                                 Value="@(BarcodeDots(barcode, dimension) * BarcodeUnitsPerDot)"
-                                                 ValueChanged="v => SetBarcodeDimensionAsync(barcode, dimension, v)" Format="0.###"
-                                                 Disabled="@(Busy || barcode.Locked)" Step="@BarcodeUnitsPerDot"
-                                                 Min="@(min * BarcodeUnitsPerDot)" Max="@(max * BarcodeUnitsPerDot)"
-                                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
-                            }
-                        }
                         @if (Selected is { BarcodeSettings: { } codeSettings } code)
                         {
-                            <MudSelect T="int" Label="Поворот" Value="@codeSettings.Rotation"
-                                       ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { Rotation = v })"
-                                       Disabled="@(Busy || code.Locked)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1">
-                                @foreach (int degrees in BarcodeRotations)
-                                {
-                                    <MudSelectItem T="int" Value="@degrees">@(degrees)°</MudSelectItem>
-                                }
-                            </MudSelect>
+                            <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
+                            <div class="sync-prop-row sync-barcode-pair">
+                                <MudSelect T="int" Label="Поворот" Value="@codeSettings.Rotation"
+                                           ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { Rotation = v })"
+                                           Disabled="@(Busy || code.Locked)" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                    @foreach (int degrees in BarcodeRotations)
+                                    {
+                                        <MudSelectItem T="int" Value="@degrees">@(degrees)°</MudSelectItem>
+                                    }
+                                </MudSelect>
+                                @BarcodeDimensionField(code, BarcodeDimension.Height)
+                            </div>
+                            <div class="sync-prop-row sync-barcode-pair">
+                                @BarcodeDimensionField(code, BarcodeDimension.Narrow)
+                                @BarcodeDimensionField(code, BarcodeDimension.Wide)
+                            </div>
                             <MudText Typo="Typo.subtitle2" Class="mt-2">Настройка кода</MudText>
-                            <MudSelect T="string" Label="Выравнивание" Value="@codeSettings.Alignment"
-                                       ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { Alignment = v })"
-                                       Disabled="@(Busy || code.Locked)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1">
-                                @foreach (var placement in Enum.GetValues<CaptionType>())
-                                {
-                                    <MudSelectItem T="string" Value="@placement.ToString()">@EzpxBarcodeProperties.AlignmentCaption(placement)</MudSelectItem>
-                                }
-                            </MudSelect>
-                            <MudRadioGroup T="bool" Value="@codeSettings.BuiltinFont"
-                                           ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { BuiltinFont = v })">
-                                <MudRadio T="bool" Value="true" Disabled="@(Busy || code.Locked)" Dense="true" Size="Size.Small" Color="Color.Primary">Встроенный шрифт</MudRadio>
-                                <MudRadio T="bool" Value="false" Disabled="@(Busy || code.Locked)" Dense="true" Size="Size.Small" Color="Color.Primary">Системный шрифт</MudRadio>
-                            </MudRadioGroup>
+                            <div class="sync-prop-row sync-barcode-pair sync-barcode-alignment">
+                                <MudSelect T="string" Label="Выравнивание" Value="@codeSettings.Alignment"
+                                           ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { Alignment = v })"
+                                           Disabled="@(Busy || code.Locked)" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                    @foreach (var placement in Enum.GetValues<CaptionType>())
+                                    {
+                                        <MudSelectItem T="string" Value="@placement.ToString()">@EzpxBarcodeProperties.AlignmentCaption(placement)</MudSelectItem>
+                                    }
+                                </MudSelect>
+                                <MudNumericField @key="(code.Index, Unit, nameof(codeSettings.OffsetDots))" T="double"
+                                                 Label="@UnitLabel("Интервал")" Value="@(codeSettings.OffsetDots * BarcodeUnitsPerDot)"
+                                                 ValueChanged="v => SetBarcodeOffsetAsync(code, v)" Format="0.###" Step="@BarcodeUnitsPerDot"
+                                                 Min="@(EzpxBarcodeProperties.MinimumOffset * BarcodeUnitsPerDot)"
+                                                 Max="@(EzpxBarcodeProperties.MaximumOffset * BarcodeUnitsPerDot)"
+                                                 Disabled="@(Busy || code.Locked || codeSettings.BuiltinFont)" HideSpinButtons="true"
+                                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            </div>
+                            <div class="sync-barcode-font-mode">
+                                <MudRadioGroup T="bool" Class="sync-barcode-font-options" Value="@codeSettings.BuiltinFont"
+                                               ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { BuiltinFont = v })">
+                                    <MudRadio T="bool" Value="true" Disabled="@(Busy || code.Locked)" Dense="true" Size="Size.Small" Color="Color.Primary">
+                                        <span title="Встроенный шрифт">Встроенный<span class="sync-barcode-font-word"> шрифт</span></span>
+                                    </MudRadio>
+                                    <MudRadio T="bool" Value="false" Disabled="@(Busy || code.Locked)" Dense="true" Size="Size.Small" Color="Color.Primary">
+                                        <span title="Системный шрифт">Системный<span class="sync-barcode-font-word"> шрифт</span></span>
+                                    </MudRadio>
+                                </MudRadioGroup>
+                            </div>
                             @if (!codeSettings.BuiltinFont)
                             {
                                 <div class="sync-prop-row sync-prop-output">
@@ -735,13 +744,6 @@ else
                                     <MudButton Class="sync-prop-output-button" Variant="Variant.Outlined" Size="Size.Small"
                                                Disabled="@(Busy || code.Locked)" OnClick="() => OpenBarcodeFontAsync(code)">Выбрать шрифт</MudButton>
                                 </div>
-                                <MudNumericField @key="(code.Index, Unit, nameof(codeSettings.OffsetDots))" T="double"
-                                                 Label="@UnitLabel("Компенсировать")" Value="@(codeSettings.OffsetDots * BarcodeUnitsPerDot)"
-                                                 ValueChanged="v => SetBarcodeOffsetAsync(code, v)" Format="0.###" Step="@BarcodeUnitsPerDot"
-                                                 Min="@(EzpxBarcodeProperties.MinimumOffset * BarcodeUnitsPerDot)"
-                                                 Max="@(EzpxBarcodeProperties.MaximumOffset * BarcodeUnitsPerDot)"
-                                                 Disabled="@(Busy || code.Locked)" HideSpinButtons="true"
-                                                 Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
                             }
                         }
                         @if (Selected.Width != null && Selected.TypeName != "BarCode" && !EzpxTextProperties.IsWindowsText(Selected.TypeName))
@@ -2021,9 +2023,20 @@ else
     private static bool IsTextBlock(TemplateEditorShapeDto shape) =>
         shape.TypeName == "Text" || EzpxTextProperties.IsWindowsText(shape.TypeName);
 
+    private RenderFragment BarcodeDimensionField(TemplateEditorShapeDto shape, BarcodeDimension dimension)
+    {
+        var (min, max, caption) = EzpxBarcodeDimensions.Get(dimension);
+        return @<MudNumericField @key="(shape.Index, Unit, dimension)" T="double" Label="@UnitLabel(caption)"
+                                 Value="@(BarcodeDots(shape, dimension) * BarcodeUnitsPerDot)"
+                                 ValueChanged="v => SetBarcodeDimensionAsync(shape, dimension, v)" Format="0.###"
+                                 Disabled="@(Busy || shape.Locked)" Step="@BarcodeUnitsPerDot"
+                                 Min="@(min * BarcodeUnitsPerDot)" Max="@(max * BarcodeUnitsPerDot)"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />;
+    }
+
     private RenderFragment DataField(TemplateEditorShapeDto shape) =>
         @<MudTextField T="string" Label="Данные" Value="@(shape.HasLinkedData ? DisplayData(shape) : shape.Data)"
-                       ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@(shape.HasLinkedData || shape.Locked)" Lines="5"
+                       ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@(shape.HasLinkedData || shape.Locked)" Lines="@(shape.TypeName == "BarCode" ? 2 : 5)"
                        Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />;
 
     private string SelectedFontFamily => IsTextSelected && FontFieldsAvailable ? Selected!.FontFamily : "";
