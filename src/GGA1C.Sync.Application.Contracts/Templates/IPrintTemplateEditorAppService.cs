@@ -272,6 +272,9 @@ public class TemplateEditorShapeDto
     /// <summary>Шрифт Windows (TrueType_Font) — на канве берёт семейство из хранилища шрифтов.</summary>
     public bool FontIsTrueType { get; set; }
 
+    /// <summary>Подпись нативного типа и слота; только для текста принтера.</summary>
+    public string? PrinterFontType { get; set; }
+
     /// <summary>
     /// Встроенный шрифт принтера (BuiltIn_Bitmap_Font): <see cref="FontHeightPoints"/> у него —
     /// множитель экранного растра, а не пункты; размер на канве —

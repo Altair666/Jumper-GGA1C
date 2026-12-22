@@ -7,28 +7,28 @@ namespace GGA1C.Sync.Printing.GoLabel.Ezpx;
 
 /// <summary>
 /// П17.10, этап «текст»: точечные правки текстовых блоков в правой панели. Подписи — из
-/// русских ресурсов GoLabel II (LibView.ObjectControl.UC_Txt_*, QLabelNet.NewToolForms.TextForms).
+/// русских ресурсов GoLabel II с уточнениями пользователя для компактной панели.
 /// </summary>
 public static class EzpxTextProperties
 {
-    public const string RotateCaption = "Повернуть";
+    public const string RotateCaption = "Поворот";
     public const string ExpandHorizCaption = "Horiz. Расширять";
     public const string ExpandVertCaption = "Verti. Расширять";
-    public const string HorizontalAlignCaption = "Horiz. Выравнивание";
-    public const string BoxWidthCaption = "Ширина текстового поля";
-    public const string BoxHeightCaption = "Высота текстового поля";
+    public const string HorizontalAlignCaption = "гориз. выр.";
+    public const string BoxWidthCaption = "Ширина";
+    public const string BoxHeightCaption = "Высота";
     public const string CropCaption = "Обрезка пространства";
     public const string AttachTopCaption = "Прикрепить текст вверх";
     public const string AlignCaption = "Выравнивание";
-    public const string AlignLeftCaption = "Левый";
-    public const string AlignCenterCaption = "Центр";
-    public const string AlignRightCaption = "Правильно";
+    public const string AlignLeftCaption = "слева";
+    public const string AlignCenterCaption = "по центру";
+    public const string AlignRightCaption = "справа";
     public const string PointSizeCaption = "Размер точки";
     public const string AspectRatioCaption = "Соотношение сторон";
-    public const string VerticalAlignCaption = "Verti. Выравнивание";
+    public const string VerticalAlignCaption = "верт. выр.";
     public const string AutoFitCaption = "Автоматически настраивать размер шрифта в соответствии с окном";
 
-    /// <summary>Пункты «Повернуть» — как в нативном списке (UC_Base, comboItem5–8).</summary>
+    /// <summary>Пункты «Поворот» — как в нативном списке (UC_Base, comboItem5–8).</summary>
     public static readonly (int Degrees, string Caption)[] Rotations =
     [
         (0, "По вертикали 0 °"),
@@ -46,6 +46,22 @@ public static class EzpxTextProperties
 
     public static bool IsWindowsText(string typeName) => typeName == "WindowText" || IsTextBoxType(typeName);
 
+    /// <summary>Тип и слот как в боковой панели GoLabel II (SvgArtiste).</summary>
+    public static string? PrinterFontType(EzpxText text) => text.FontType switch
+    {
+        FontSource.BuiltIn_Bitmap_Font => $"Внутренний шрифт ({text.FontId})",
+        FontSource.TrueType_Font => "True Type / Open Type Font " +
+            (text.FontId == FontIDs.Default ? "(Built-in)" : $"(T{text.FontId})"),
+        FontSource.DownLoad_Bitmap_Font => $"Мягкий шрифт (V{text.FontId})",
+        >= FontSource.DownLoad_Asia_Font_1 and <= FontSource.DownLoad_Asia_Font_8 =>
+            $"Азиатский шрифт (AZ{(int)text.FontType - (int)FontSource.DownLoad_Asia_Font_1 + 1})",
+        _ => null,
+    };
+
+    /// <summary>Семейство из того же FontCmd, который читает Windows-растр.</summary>
+    public static string WindowsFontFamily(EzpxShape shape) =>
+        ((string?)shape.Element?.Attribute("FontCmd") ?? "Microsoft Sans Serif,24").Split(',', 2)[0];
+
     public static bool IsInverse(EzpxShape shape) => shape is EzpxText text ? text.IsInverse
         : shape.TypeName is "WindowText" or "GdiWindowTextBox" && ReadBool(shape, "IsInverse", childFirst: true);
 
@@ -53,12 +69,12 @@ public static class EzpxTextProperties
         (childFirst ? (string?)shape.Element?.Element(name) ?? (string?)shape.Element?.Attribute(name)
             : (string?)shape.Element?.Attribute(name)) is "true" or "1";
 
-    /// <summary>Пункты «Verti. Выравнивание» текстового поля (Item_Top/Item_VCenter/Item_Bottom).</summary>
+    /// <summary>Пункты «верт. выр.» текстового поля (Item_Top/Item_VCenter/Item_Bottom).</summary>
     public static readonly (string Value, string Caption)[] BoundingValues =
     [
-        ("Top", "Вверх"),
-        ("Center", "Центр"),
-        ("Bottom", "Нижний"),
+        ("Top", "Сверху"),
+        ("Center", AlignCenterCaption),
+        ("Bottom", "Снизу"),
     ];
 
     public static bool SupportsRotation(EzpxShape shape) =>

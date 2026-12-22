@@ -135,6 +135,7 @@ export function initEditor(root, dotnetRef) {
     const events = new AbortController();
     const listen = (target, type, handler, options) => target.addEventListener(type, handler, { signal: events.signal, ...options });
     let zoom = 1, frame = 0, dirty = true, pointer = null, gesture = null, committing = false;
+    let lastTextClick = null;
     const selectionOverlay = svgElement('g', { class: 'sync-selection-overlay', 'aria-hidden': 'true' });
     const placementOverlay = svgElement('g', { class: 'sync-placement-overlay', 'aria-hidden': 'true' });
     svg.append(placementOverlay, selectionOverlay);
@@ -562,15 +563,34 @@ export function initEditor(root, dotnetRef) {
         if (viewport.hasPointerCapture(current.id)) viewport.releasePointerCapture(current.id);
     }
 
+    // Pointer capture and a Blazor render between clicks can replace the DOM target.
+    // Recognize two completed non-drag clicks on the same text object instead.
+    function clickShape(group, e) {
+        const index = Number(group.dataset.shapeIndex);
+        const previous = lastTextClick;
+        lastTextClick = null;
+        if (group.dataset.textDetails === 'true' && e.pointerType === 'mouse') {
+            if (previous?.index === index && e.timeStamp - previous.time <= 500
+                && Math.hypot(e.clientX - previous.x, e.clientY - previous.y) <= 4) {
+                void invoke('TextShapeDoubleClicked', index);
+                return;
+            }
+            lastTextClick = { index, time: e.timeStamp, x: e.clientX, y: e.clientY };
+        }
+        void invoke('ShapeClicked', index, false);
+    }
+
     function onDown(e) {
         if (!e.isPrimary || gesture || paused()) return;
         const point = position(e);
         if (e.button === 1) {
+            lastTextClick = null;
             gesture = { id: e.pointerId, point, scrollX: viewport.scrollLeft, scrollY: viewport.scrollTop };
             viewport.classList.add('is-panning');
         } else if (e.button === 0 && !committing) {
             const addKind = root.dataset.addMode;
             if (addKind) {
+                lastTextClick = null;
                 const mm = toArtwork(point);
                 if (!mm) return;
                 if (drawKinds.has(addKind)) {
@@ -591,6 +611,7 @@ export function initEditor(root, dotnetRef) {
                 if (handle) {
                     gesture = beginResize(group, frame, handle, point, e.pointerId);
                     if (gesture) {
+                        lastTextClick = null;
                         viewport.focus({ preventScroll: true });
                         viewport.setPointerCapture(e.pointerId);
                         schedule();
@@ -601,12 +622,14 @@ export function initEditor(root, dotnetRef) {
             }
             let group = pickGroup(point);
             if (!group) {
+                lastTextClick = null;
                 if (e.target !== viewport) void invoke('ShapeClicked', null, false);
                 return;
             }
             // П17.4 (1.12): Ctrl/Shift+клик добавляет объект в выделение или снимает его —
             // для выравнивания «между выделенными». Состояние выделения ведёт Blazor.
             if (e.ctrlKey || e.shiftKey || e.metaKey) {
+                lastTextClick = null;
                 void invoke('ShapeClicked', Number(group.dataset.shapeIndex), true);
                 return;
             }
@@ -620,15 +643,15 @@ export function initEditor(root, dotnetRef) {
                     group = current;
                 }
             }
+            if (e.altKey) lastTextClick = null;
             if (group.dataset.locked === "true") {
-                viewport.focus({ preventScroll: true });
-                void invoke('ShapeClicked', Number(group.dataset.shapeIndex), false);
-                return;
+                gesture = { id: e.pointerId, point, group, locked: true, moved: false };
+            } else {
+                const start = toArtwork(point);
+                if (!start) return;
+                const origin = objectOrigin(group);
+                gesture = { id: e.pointerId, point, group, start, origin, offset: dragFrameOffset(group, origin), moved: false };
             }
-            const start = toArtwork(point);
-            if (!start) return;
-            const origin = objectOrigin(group);
-            gesture = { id: e.pointerId, point, group, start, origin, offset: dragFrameOffset(group, origin), moved: false };
         } else return;
         viewport.focus({ preventScroll: true });
         viewport.setPointerCapture(e.pointerId);
@@ -657,7 +680,7 @@ export function initEditor(root, dotnetRef) {
         }
         if (!gesture.group.isConnected) { clearGesture(); return; }
         gesture.moved ||= Math.hypot(pointer.x - gesture.point.x, pointer.y - gesture.point.y) >= 3;
-        if (!gesture.moved) return;
+        if (!gesture.moved || gesture.locked) return;
         const mm = toArtwork(pointer);
         if (mm) {
             const { group, origin, start, offset } = gesture;
@@ -690,10 +713,15 @@ export function initEditor(root, dotnetRef) {
                 .finally(() => { contour?.restore(); text?.restore(); restoreGroup(group); committing = false; schedule(); });
             return;
         }
-        const { group, result } = gesture;
+        const { group, result, moved } = gesture;
         if (!group) { clearGesture(); return; }
         const index = Number(group.dataset.shapeIndex);
         clearGesture(!!result);
+        if (!result && !moved && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+            clickShape(group, e);
+            return;
+        }
+        lastTextClick = null;
         if (!result) { void invoke('ShapeClicked', index, false); return; }
         committing = true;
         void invoke('ShapeDragged', index, result.x, result.y)
@@ -714,6 +742,7 @@ export function initEditor(root, dotnetRef) {
     function onLeave() { pointer = null; schedule(); }
     function cancel(e) {
         if (gesture?.id !== e.pointerId) return;
+        lastTextClick = null;
         clearGesture();
         onLeave();
     }
@@ -743,6 +772,7 @@ export function initEditor(root, dotnetRef) {
     });
     listen(window, 'keydown', e => {
         if (e.key === 'Escape') {
+            lastTextClick = null;
             clearGesture();
             if (root.dataset.addMode) {
                 delete root.dataset.addMode;

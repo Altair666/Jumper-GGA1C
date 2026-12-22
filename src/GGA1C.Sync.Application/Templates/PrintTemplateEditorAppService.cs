@@ -454,7 +454,13 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 Data = s is EzpxGraphic g ? g.Data : "",
                 IsPrint = s.IsPrint,
                 FontHeightPoints = s is EzpxText text ? text.FontHeight : 1f,
-                FontFamily = s is EzpxText ttf && ttf.FontType == FontSource.TrueType_Font ? ttf.FontFamily : "",
+                FontFamily = s switch
+                {
+                    EzpxText { FontType: FontSource.TrueType_Font } ttf => ttf.FontFamily,
+                    _ when EzpxTextProperties.IsWindowsText(s.TypeName) => EzpxTextProperties.WindowsFontFamily(s),
+                    _ => "",
+                },
+                PrinterFontType = s is EzpxText font ? EzpxTextProperties.PrinterFontType(font) : null,
                 FontIsTrueType = s is EzpxText tt && tt.FontType == FontSource.TrueType_Font,
                 FontIsBuiltIn = s is EzpxText bi && bi.FontType == FontSource.BuiltIn_Bitmap_Font,
                 TextAlign = s is EzpxText ta ? ta.TextAlign.ToString() : "",

@@ -14,7 +14,7 @@
 @inherits PrinterProfileComponent
 @implements IAsyncDisposable
 @inject IPrintTemplateEditorAppService EditorService
-@inject IDialogService FormatDialogs
+@inject IDialogService DialogService
 @inject ITemplateTestPrintAppService TestPrintService
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JsRuntime
@@ -273,7 +273,7 @@ else
 
 
     <div @ref="_editorRoot" data-unit="@UnitShort(Unit)" data-units-per-mm="@GeometryNumber(UnitsPerMm)"
-         data-settings-open="@(SettingsOpen ? "true" : "false")" data-dots-per-mm="@GeometryNumber(Model.DotsPerMm)"
+         data-settings-open="@((SettingsOpen || _textDetailsOpen) ? "true" : "false")" data-dots-per-mm="@GeometryNumber(Model.DotsPerMm)"
          data-default-stroke-mm="@GeometryNumber(EzpxShapeFactory.DefaultStrokeMm)"
          data-max-x-mm="@GeometryNumber(MaximumPosition(true) / (double)Model.DotsPerMm)"
          data-max-y-mm="@GeometryNumber(MaximumPosition(false) / (double)Model.DotsPerMm)"
@@ -664,6 +664,7 @@ else
                                            Class="sync-prop-delete" Disabled="@Busy" Title="Удалить объект" aria-label="Удалить объект"
                                            OnClick="@(() => DeleteShapeAsync(Selected.Index))" />
                         </div>
+                        var isTextBlock = IsTextBlock(Selected);
                         var xBounds = PanelBounds(MinimumPosition(Selected, true), MaximumPosition(true));
                         var yBounds = PanelBounds(MinimumPosition(Selected, false), MaximumPosition(false));
                         <div class="sync-prop-row">
@@ -674,6 +675,10 @@ else
                                              Disabled="@(Selected.Locked || !yBounds.Editable)" Min="@yBounds.Min" Max="@yBounds.Max"
                                              Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
                         </div>
+                        @if (isTextBlock && Selected.ShowsData)
+                        {
+                            @DataField(Selected)
+                        }
                         @if (Selected.FigureProperties.Count != 0 || Selected.ImageProperties.Count != 0)
                         {
                             <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
@@ -701,6 +706,21 @@ else
                         }
                         @if (Selected.TypeName == "Text")
                         {
+                            <div class="@(Selected.FontIsTrueType ? "sync-prop-row" : null)">
+                                @if (Selected.FontIsTrueType)
+                                {
+                                    <MudNumericField @key='(Selected.Index, "pointsize")' T="double" Label="@EzpxTextProperties.PointSizeCaption"
+                                                     @bind-Value="EditsTextVertExpand" Format="0.##" Min="1" Max="500" Step="0.1"
+                                                     Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                                }
+                                <MudSelect @key='(Selected.Index, "textalign")' T="string" Label="@EzpxTextProperties.AlignCaption"
+                                           @bind-Value="EditsTextAlign" Disabled="@Selected.Locked"
+                                           Variant="Variant.Outlined" Margin="Margin.Dense">
+                                    <MudSelectItem T="string" Value="@("Left")">@EzpxTextProperties.AlignLeftCaption</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@("Center")">@EzpxTextProperties.AlignCenterCaption</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@("Right")">@EzpxTextProperties.AlignRightCaption</MudSelectItem>
+                                </MudSelect>
+                            </div>
                             <MudSelect @key='(Selected.Index, "rotate")' T="int" Label="@EzpxTextProperties.RotateCaption"
                                        @bind-Value="EditsRotation" Disabled="@(!Selected.DirectionEditable || Selected.Locked)"
                                        Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1">
@@ -709,12 +729,6 @@ else
                                     <MudSelectItem T="int" Value="@degrees">@caption</MudSelectItem>
                                 }
                             </MudSelect>
-                        }
-                        @if (Selected.TypeName == "Text" && Selected.FontIsTrueType)
-                        {
-                            <MudNumericField @key='(Selected.Index, "pointsize")' T="double" Label="@EzpxTextProperties.PointSizeCaption"
-                                             @bind-Value="EditsTextVertExpand" Format="0.##" Min="1" Max="500" Step="0.1"
-                                             Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
                         }
                         @if (Selected.TypeName == "Text" && !Selected.FontIsTrueType)
                         {
@@ -727,15 +741,54 @@ else
                                                  Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
                             </div>
                         }
-                        @if (Selected.TypeName == "Text")
+                        @if (Selected.BoxAlignment is { } horizontalAlignment)
                         {
-                            <MudSelect @key='(Selected.Index, "textalign")' T="string" Label="@EzpxTextProperties.AlignCaption"
-                                       @bind-Value="EditsTextAlign" Disabled="@Selected.Locked"
-                                       Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1">
-                                <MudSelectItem T="string" Value="@("Left")">@EzpxTextProperties.AlignLeftCaption</MudSelectItem>
-                                <MudSelectItem T="string" Value="@("Center")">@EzpxTextProperties.AlignCenterCaption</MudSelectItem>
-                                <MudSelectItem T="string" Value="@("Right")">@EzpxTextProperties.AlignRightCaption</MudSelectItem>
-                            </MudSelect>
+                            var fixedBox = Selected.TypeName == "GdiWindowTextBox";
+                            var widthIsX = fixedBox || !WindowsSideways(Selected.WindowsDirection);
+                            var widthBounds = TextBoxDimensionBounds(Selected, widthIsX);
+                            var heightBounds = TextBoxDimensionBounds(Selected, false);
+                            <div class="@(fixedBox ? "sync-prop-row" : null)">
+                                <MudNumericField @key='(Selected.Index, Unit, "box-width", widthIsX)' T="double"
+                                                 Label="@UnitLabel(EzpxTextProperties.BoxWidthCaption)"
+                                                 Value="@DotsToUnit((widthIsX ? Selected.Width : Selected.Height) ?? 0)"
+                                                 ValueChanged="v => SetTextBoxDimensionAsync(v, widthIsX)" Format="0.##" Step="0.1"
+                                                 Min="@widthBounds.Min" Max="@widthBounds.Max" Disabled="@(Selected.Locked || !widthBounds.Editable)"
+                                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                                @if (fixedBox)
+                                {
+                                    <MudNumericField @key='(Selected.Index, Unit, "box-height")' T="double"
+                                                     Label="@UnitLabel(EzpxTextProperties.BoxHeightCaption)"
+                                                     Value="@DotsToUnit(Selected.Height ?? 0)" ValueChanged="v => SetTextBoxDimensionAsync(v, false)"
+                                                     Format="0.##" Step="0.1" Min="@heightBounds.Min" Max="@heightBounds.Max"
+                                                     Disabled="@(Selected.Locked || !heightBounds.Editable)"
+                                                     Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                                }
+                            </div>
+                            <div class="@(fixedBox ? "sync-prop-row" : null)">
+                                <MudSelect @key='(Selected.Index, "box-alignment")' T="string"
+                                           Label="@(fixedBox ? EzpxTextProperties.HorizontalAlignCaption : EzpxTextProperties.AlignCaption)"
+                                           Value="@horizontalAlignment" ValueChanged="SetBoxAlignmentAsync" Disabled="@Selected.Locked"
+                                           Variant="Variant.Outlined" Margin="Margin.Dense">
+                                    <MudSelectItem T="string" Value="@("Left")">@EzpxTextProperties.AlignLeftCaption</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@("Center")">@EzpxTextProperties.AlignCenterCaption</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@("Right")">@EzpxTextProperties.AlignRightCaption</MudSelectItem>
+                                    @if (fixedBox)
+                                    {
+                                        <MudSelectItem T="string" Value="@("Distributed")">Distributed</MudSelectItem>
+                                    }
+                                </MudSelect>
+                                @if (fixedBox)
+                                {
+                                    <MudSelect @key='(Selected.Index, "bounding")' T="string" Label="@EzpxTextProperties.VerticalAlignCaption"
+                                               @bind-Value="EditsBounding" Disabled="@Selected.Locked"
+                                               Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        @foreach (var (value, caption) in EzpxTextProperties.BoundingValues)
+                                        {
+                                            <MudSelectItem T="string" Value="@value">@caption</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                }
+                            </div>
                         }
                         @if (Selected.WindowsDirection is { } direction)
                         {
@@ -760,58 +813,19 @@ else
                                              @bind-Value="EditsFontWidthRatio" Format="0.##" Min="0.1" Max="10" Step="0.1"
                                              Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
                         }
-                        @if (Selected.BoxAlignment is { } horizontalAlignment)
+                        @if (Selected.PrinterFontType is { } fontType)
                         {
-                            var fixedBox = Selected.TypeName == "GdiWindowTextBox";
-                            var widthIsX = fixedBox || !WindowsSideways(Selected.WindowsDirection);
-                            var widthBounds = TextBoxDimensionBounds(Selected, widthIsX);
-                            var heightBounds = TextBoxDimensionBounds(Selected, false);
-                            <div>
-                                <MudNumericField @key='(Selected.Index, Unit, "box-width", widthIsX)' T="double"
-                                                 Label="@UnitLabel(EzpxTextProperties.BoxWidthCaption)"
-                                                 Value="@DotsToUnit((widthIsX ? Selected.Width : Selected.Height) ?? 0)"
-                                                 ValueChanged="v => SetTextBoxDimensionAsync(v, widthIsX)" Format="0.##" Step="0.1"
-                                                 Min="@widthBounds.Min" Max="@widthBounds.Max" Disabled="@(Selected.Locked || !widthBounds.Editable)"
-                                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
-                                @if (fixedBox)
-                                {
-                                    <MudNumericField @key='(Selected.Index, Unit, "box-height")' T="double"
-                                                     Label="@UnitLabel(EzpxTextProperties.BoxHeightCaption)"
-                                                     Value="@DotsToUnit(Selected.Height ?? 0)" ValueChanged="v => SetTextBoxDimensionAsync(v, false)"
-                                                     Format="0.##" Step="0.1" Min="@heightBounds.Min" Max="@heightBounds.Max"
-                                                     Disabled="@(Selected.Locked || !heightBounds.Editable)"
-                                                     Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
-                                }
-                            </div>
-                            <MudSelect @key='(Selected.Index, "box-alignment")' T="string"
-                                       Label="@(fixedBox ? EzpxTextProperties.HorizontalAlignCaption : EzpxTextProperties.AlignCaption)"
-                                       Value="@horizontalAlignment" ValueChanged="SetBoxAlignmentAsync" Disabled="@Selected.Locked"
-                                       Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1">
-                                <MudSelectItem T="string" Value="@("Left")">@EzpxTextProperties.AlignLeftCaption</MudSelectItem>
-                                <MudSelectItem T="string" Value="@("Center")">@EzpxTextProperties.AlignCenterCaption</MudSelectItem>
-                                <MudSelectItem T="string" Value="@("Right")">@EzpxTextProperties.AlignRightCaption</MudSelectItem>
-                                @if (fixedBox)
-                                {
-                                    <MudSelectItem T="string" Value="@("Distributed")">Distributed</MudSelectItem>
-                                }
-                            </MudSelect>
-                        }
-                        @if (Selected.TypeName == "GdiWindowTextBox")
-                        {
-                            <MudSelect @key='(Selected.Index, "bounding")' T="string" Label="@EzpxTextProperties.VerticalAlignCaption"
-                                       @bind-Value="EditsBounding" Disabled="@Selected.Locked"
-                                       Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1">
-                                @foreach (var (value, caption) in EzpxTextProperties.BoundingValues)
-                                {
-                                    <MudSelectItem T="string" Value="@value">@caption</MudSelectItem>
-                                }
-                            </MudSelect>
-                        }
-                        @if (Selected.ShowsData)
-                        {
-                            <MudTextField T="string" Label="Данные" Value="@(Selected.HasLinkedData ? DisplayData(Selected) : Selected.Data)"
-                                          ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@(Selected.HasLinkedData || Selected.Locked)" Lines="5"
+                            <MudTextField T="string" Label="Тип шрифта" Value="@fontType" ReadOnly="true" title="@fontType"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
+                        }
+                        @if (isTextBlock && (Selected.FontIsTrueType || Selected.WindowsDirection != null))
+                        {
+                            <MudTextField T="string" Label="Шрифт" Value="@Selected.FontFamily" ReadOnly="true" title="@Selected.FontFamily"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
+                        }
+                        @if (!isTextBlock && Selected.ShowsData)
+                        {
+                            @DataField(Selected)
                         }
                         @if (Selected.WindowsFormat != null)
                         {
@@ -1536,7 +1550,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=frame-bounds");
+            "import", "./js/sync-editor-viewport-left-band.js?v=text-details");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
@@ -1746,6 +1760,30 @@ else
         await InvokeAsync(StateHasChanged);
     }
 
+    private bool _textDetailsOpen;
+
+    private async Task OnTextShapeDoubleClicked(int index)
+    {
+        if (Busy || SettingsOpen || _textDetailsOpen
+            || Model?.Shapes.FirstOrDefault(shape => shape.Index == index) is not { } target || !IsTextBlock(target))
+            return;
+
+        _textDetailsOpen = true;
+        try
+        {
+            await OnShapeClicked(index, false);
+            var dialog = await DialogService.ShowAsync<TextObjectDetailsDialog>("Дополнительные настройки",
+                new DialogParameters<TextObjectDetailsDialog> { { d => d.KindCaption, target.KindCaption } },
+                new DialogOptions { CloseOnEscapeKey = true });
+            await dialog.Result;
+        }
+        finally
+        {
+            _textDetailsOpen = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
     private void SelectShape(int? index, bool additive)
     {
         if (!additive || index == null)
@@ -1899,6 +1937,14 @@ else
         "Right" => "Right",
         _ => "Left",
     };
+
+    private static bool IsTextBlock(TemplateEditorShapeDto shape) =>
+        shape.TypeName == "Text" || EzpxTextProperties.IsWindowsText(shape.TypeName);
+
+    private RenderFragment DataField(TemplateEditorShapeDto shape) =>
+        @<MudTextField T="string" Label="Данные" Value="@(shape.HasLinkedData ? DisplayData(shape) : shape.Data)"
+                       ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@(shape.HasLinkedData || shape.Locked)" Lines="5"
+                       Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />;
 
     private string SelectedFontFamily => IsTextSelected && FontFieldsAvailable ? Selected!.FontFamily : "";
 
@@ -2069,7 +2115,7 @@ else
     private async Task OpenWindowsFormatAsync()
     {
         if (Selected is not { Locked: false, WindowsFormat: { } format } shape) return;
-        var dialog = await FormatDialogs.ShowAsync<WindowsTextFormatDialog>("Форматированный вывод",
+        var dialog = await DialogService.ShowAsync<WindowsTextFormatDialog>("Форматированный вывод",
             new DialogParameters<WindowsTextFormatDialog> { { d => d.Original, format } });
         if (await dialog.Result is { Canceled: false, Data: TemplateEditorWindowsFormatDto changed }
             && shape == Selected && changed != format)
@@ -2338,6 +2384,9 @@ else
 
         [JSInvokable]
         public Task ShapeClicked(int? index, bool additive) => page.OnShapeClicked(index, additive);
+
+        [JSInvokable]
+        public Task TextShapeDoubleClicked(int index) => page.OnTextShapeDoubleClicked(index);
 
         [JSInvokable]
         public Task ShapeResized(int index, double xMm, double yMm, double kx, double ky) =>
@@ -2685,6 +2734,7 @@ else
                 var maxAreaScale = (EzpxImageProperties.MaxRasterPixels - 4d) / (shape.Width.Value * (double)shape.Height.Value);
                 svg.Append($"data-max-area-scale=\"{GeometryNumber(maxAreaScale)}\" ");
             }
+            if (IsTextBlock(shape)) svg.Append("data-text-details=\"true\" ");
             svg.Append($"data-resize=\"{shape.ResizeMode}\" class=\"sync-shape{selection}\">");
             string hit = $"<rect x=\"{Fmt((float)frameX)}\" y=\"{Fmt((float)frameY)}\" width=\"{Fmt((float)w)}\" " +
                          $"height=\"{Fmt((float)h)}\" class=\"sync-shape-hit\" />";

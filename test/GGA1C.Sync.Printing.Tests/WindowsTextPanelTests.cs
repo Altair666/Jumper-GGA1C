@@ -35,6 +35,29 @@ public sealed class WindowsTextPanelTests
         return Shape(EzpxEditor.Load(new MemoryStream(stream.ToArray())));
     }
 
+    [Theory]
+    [InlineData("WindowText")]
+    [InlineData("GdiWindowTextBox")]
+    [InlineData("WindowTextBox")]
+    public void Windows_font_label_reads_native_family(string type)
+    {
+        var shape = Shape(Open(type));
+        Assert.Equal("Arial", EzpxTextProperties.WindowsFontFamily(shape));
+        shape.Element!.SetAttributeValue("FontCmd", "Times New Roman,12,BI");
+        Assert.Equal("Times New Roman", EzpxTextProperties.WindowsFontFamily(shape));
+        shape.Element.SetAttributeValue("FontCmd", null);
+        Assert.Equal("Microsoft Sans Serif", EzpxTextProperties.WindowsFontFamily(shape));
+    }
+
+    [Theory]
+    [InlineData(FontSource.BuiltIn_Bitmap_Font, FontIDs.A, "Внутренний шрифт (A)")]
+    [InlineData(FontSource.TrueType_Font, FontIDs.Default, "True Type / Open Type Font (Built-in)")]
+    [InlineData(FontSource.TrueType_Font, FontIDs.B, "True Type / Open Type Font (TB)")]
+    [InlineData(FontSource.DownLoad_Bitmap_Font, FontIDs.C, "Мягкий шрифт (VC)")]
+    [InlineData(FontSource.DownLoad_Asia_Font_8, FontIDs.Default, "Азиатский шрифт (AZ8)")]
+    public void Printer_font_label_preserves_native_slot(FontSource source, FontIDs slot, string label) =>
+        Assert.Equal(label, EzpxTextProperties.PrinterFontType(new EzpxText { FontType = source, FontId = slot }));
+
     [Fact]
     public void WindowsText_round_trips_native_orientation_angle_and_flags()
     {

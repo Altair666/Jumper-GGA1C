@@ -1,0 +1,18 @@
+@using MudBlazor
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.subtitle2">@KindCaption</MudText>
+        <MudText Typo="Typo.body2">Настройки этого окна появятся в следующем этапе.</MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">Закрыть</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+    [Parameter] public string KindCaption { get; set; } = "";
+
+    private void Close() => Dialog.Cancel();
+}
