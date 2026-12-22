@@ -8,6 +8,7 @@
 // переключается на новую ссылку. Так правку можно откатить вручную без механизма версий.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.Versioning;
@@ -472,17 +473,31 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                     ? Attr(s, "FontWidth", 1000f) / Math.Max(1f, Attr(s, "FontHeight", 1000f))
                     : null,
                 DirectionEditable = EzpxTextProperties.SupportsRotation(s),
-                BoundingAlignment = s.TypeName is "WindowTextBox" or "GdiWindowTextBox"
+                WindowsDirection = EzpxTextProperties.IsWindowsText(s.TypeName) ? s.Direction.ToString() : null,
+                WindowsAngle = s.TypeName == "WindowText"
+                    ? float.TryParse((string?)s.Element?.Element("Angle"), CultureInfo.InvariantCulture, out var angle)
+                      && float.IsFinite(angle) ? angle : 0f
+                    : null,
+                BoxAlignment = EzpxTextProperties.IsTextBox(s) ? s.Alignment.ToString() : null,
+                WindowsSpaceCropping = s.TypeName is "WindowText" or "GdiWindowTextBox"
+                    ? EzpxTextProperties.ReadBool(s, "bSpaceCropping") : null,
+                BoundingAlignment = s.TypeName == "GdiWindowTextBox"
                     ? (string?)s.Element?.Attribute("BoundingAlignment") ?? "Top" : "",
                 AutoFontResize = s.TypeName == "GdiWindowTextBox"
-                    ? string.Equals((string?)s.Element?.Attribute("AutoFontResize"), "true", StringComparison.OrdinalIgnoreCase)
+                    ? EzpxTextProperties.ReadBool(s, "AutoFontResize")
                     : null,
                 IsCheckDigit = s is EzpxText cd && cd.IsCheckDigit,
-                IsInverse = s is EzpxText inv && inv.IsInverse,
+                IsInverse = EzpxTextProperties.IsInverse(s),
                 IsUTF8 = s is EzpxText utf && utf.IsUTF8,
                 UsePrinterClock = s is EzpxText clk && clk.UsePrinterClock,
                 RemoveEmpty = s is EzpxGraphic g0 && g0.RemovePreZeroAndEmpty,
             };
+
+            if (EzpxTextProperties.IsWindowsText(s.TypeName) && s is EzpxGraphic windowsText)
+            {
+                var format = EzpxWindowsTextFormat.Read(windowsText);
+                dto.WindowsFormat = new(format.Type, format.P1, format.P2, format.P3, format.P4);
+            }
 
             // П17: у встроенного шрифта принтера FontHeight — множитель экранного растра
             // (IBfonts), поэтому канве отдаём высоту растра слота и её семейство.
@@ -665,6 +680,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         EzpxRasterShape { TypeName: "Ellipse" } => "Эллипс",
         EzpxRasterShape { TypeName: "RoundRect" } => "Закругленный прямоугольник",
         EzpxRasterShape r when r.TypeName == "Image" => "Картинка",
+        EzpxRasterShape { TypeName: "GdiWindowTextBox" } => "Текстовое поле Windows",
+        EzpxRasterShape { TypeName: "WindowTextBox" } => "Текст Windows с переносом строк",
         EzpxRasterShape => "Текст (Windows)",
         _ => "Прочее",
     };

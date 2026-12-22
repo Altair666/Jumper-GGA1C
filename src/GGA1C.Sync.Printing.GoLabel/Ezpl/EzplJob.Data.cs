@@ -23,11 +23,14 @@ public sealed partial class EzplJob
     /// </summary>
     public string FillPrintingData(EzpxGraphic g, bool bformat, bool bcmd = false, bool measureOnly = false)
     {
-        if (g.FormatType != "None")
+        if (g.FormatType != "None" && !EzpxTextProperties.IsWindowsText(g.TypeName))
         {
             throw new NotSupportedException($"Форматирование данных ({g.FormatType}) не перенесено.");
         }
         string text = FillPrintingDataEZPL(g, bformat, bcmd, usePrinterClock: true, measureOnly);
+        // Нативный WindowTextBox.PrintMyToString вызывает FillPrintingDataEZPL напрямую.
+        if (g.FormatType != "None" && g.TypeName != "WindowTextBox")
+            text = EzpxWindowsTextFormat.Render(g, text);
         if (g.CharFilterRule != "None")
         {
             throw new NotSupportedException($"Фильтр символов ({g.CharFilterRule}) не перенесён.");

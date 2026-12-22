@@ -31,6 +31,10 @@ internal sealed class TextBoxRaster
     private readonly int _dotBeforePara;
     private readonly int _dotAfterPara;
     private readonly bool _autoFontResize;
+    private readonly bool _inverse;
+    private readonly bool _attachTop;
+    private bool Sideways => _direction is Orientation.Angle90 or Orientation.Angle270;
+    private float LocalHeight => Sideways ? _rect.Width : _rect.Height;
     private readonly bool _wordWrap;
     private readonly RectF _rect;
     private readonly Orientation _direction;
@@ -60,16 +64,15 @@ internal sealed class TextBoxRaster
         _dotAfterPara = Int(e.Attribute("DotAfterPara"), 0);
         _autoFontResize = !window && Bool(e.Attribute("AutoFontResize"));
         _wordWrap = (e.Element("WrapMode")?.Value ?? "WordWrap") == "WordWrap";
-        if (Bool(e.Attribute("bSpaceCropping")) || Bool(e.Attribute("IsInverse")) || _alignment == TextAlignment.Distributed
-            || (string?)e.Attribute("FontScript") is { } script && script != "Default" || e.Element("BTrueType") is { } tt && !XmlConvert.ToBoolean(tt.Value)
+        _inverse = !window && EzpxTextProperties.IsInverse(shape);
+        _attachTop = !window && EzpxTextProperties.ReadBool(shape, "bSpaceCropping");
+        if ((string?)e.Attribute("FontScript") is { } script && script != "Default" || e.Element("BTrueType") is { } tt && !XmlConvert.ToBoolean(tt.Value)
             || e.Attribute("BTrueType") is { } ta && !XmlConvert.ToBoolean(ta.Value) || Bool(e.Element("SplitDataByAI")))
         {
-            throw new NotSupportedException("GdiWindowTextBox с обрезкой полей, инверсией, распределением, письмом справа налево или не-TrueType шрифтом не перенесён.");
+            throw new NotSupportedException("Текстовое поле с письмом справа налево или не-TrueType шрифтом не перенесено.");
         }
-        if (_direction != Orientation.Angle0)
-        {
-            throw new NotSupportedException("Повёрнутый GdiWindowTextBox не перенесён.");
-        }
+        if (_direction >= Orientation.Angle0_Vertical)
+            throw new NotSupportedException("У текстового поля нет вертикальных направлений.");
         Bounding = (string?)e.Attribute("BoundingAlignment") ?? "Top";
     }
 
@@ -79,40 +82,47 @@ internal sealed class TextBoxRaster
     /// <summary>Готовая картинка рамки (bitmap2 в PrintMyToString), 32 бит ARGB, вне текста — прозрачная.</summary>
     public Bitmap Render(string dispData, int? widthOverride = null)
     {
-        int width = widthOverride ?? (int)_rect.Width;
+        int width = Math.Max(1, widthOverride ?? (int)(Sideways ? _rect.Height : _rect.Width));
         if (_window)
         {
-            return GetRender2Bmp(width, dispData, out _);
+            var wrapped = GetRender2Bmp(width, dispData, out _);
+            if (_direction == Orientation.Angle0) return wrapped;
+            using (wrapped) return TextRasterGeometry.RotateQuarter(wrapped, _direction);
         }
         using var text = GetRender2Bmp(width, dispData, out float textHeight);
-        var box = new Bitmap((int)_rect.Width, (int)_rect.Height);
-        using var g = Graphics.FromImage(box);
-        switch (Bounding)
+        var box = new Bitmap(width, Math.Max(1, (int)LocalHeight));
+        using (var g = Graphics.FromImage(box))
+        {
+            if (_inverse) g.Clear(Color.Black);
+            switch (Bounding)
         {
             case "None" or "Top":
                 g.DrawImage(text, new Rectangle(0, 0, box.Width, box.Height), new Rectangle(0, 0, box.Width, box.Height), GraphicsUnit.Pixel);
                 break;
             case "Center":
             {
-                int shift = (int)((textHeight - _rect.Height) / 2f);
+                int shift = (int)((textHeight - LocalHeight) / 2f);
                 Draw(g, text, box, textHeight, shift);
                 break;
             }
             case "Bottom":
             {
-                int shift = (int)(textHeight - _rect.Height);
+                int shift = (int)(textHeight - LocalHeight);
                 Draw(g, text, box, textHeight, shift);
                 break;
             }
             default:
+                box.Dispose();
                 throw new NotSupportedException($"BoundingAlignment {Bounding} не перенесён.");
+            }
         }
-        return box;
+        if (_direction == Orientation.Angle0) return box;
+        using (box) return TextRasterGeometry.RotateQuarter(box, _direction);
     }
 
     private void Draw(System.Drawing.Graphics g, Bitmap text, Bitmap box, float textHeight, int shift)
     {
-        if (textHeight > _rect.Height)
+        if (textHeight > LocalHeight)
         {
             g.DrawImage(text, new Rectangle(0, 0, box.Width, box.Height), new Rectangle(0, shift, box.Width, box.Height), GraphicsUnit.Pixel);
         }
@@ -149,10 +159,14 @@ internal sealed class TextBoxRaster
         font.Dispose();
         height = total;
         var bitmap = new Bitmap(Math.Max(width, 1), Math.Max(total, 1), PixelFormat.Format24bppRgb);
-        using var draw = NewGraphics(bitmap, clear: true);
-        Draw2BmpTTFont(draw, width, dispData);
-        height = bitmap.Height;
-        return bitmap;
+        using (var draw = NewGraphics(bitmap, clear: true))
+        {
+            if (_inverse) draw.Clear(Color.Black);
+            Draw2BmpTTFont(draw, width, dispData);
+        }
+        var text = _attachTop ? TextRasterGeometry.TrimSpace(bitmap, _inverse, trimWidth: false) : bitmap;
+        height = text.Height;
+        return text;
     }
 
     /// <summary>myDraw2BmpTTFont.</summary>
@@ -179,10 +193,48 @@ internal sealed class TextBoxRaster
         }
         foreach (string paragraph in dispData.Split(["\r\n", "\n"], StringSplitOptions.None))
         {
-            DrawParagraph(g, WrapText(font, paragraph, width, g, format), font, x, ref yPos, format);
+            if (_alignment == TextAlignment.Distributed)
+            {
+                foreach (var line in WrapText(font, paragraph, width, g, format, distributed: true).Split("\r\n"))
+                {
+                    DrawDistributed(g, line, font, width, yPos);
+                    yPos += _lineHeight;
+                }
+            }
+            else
+            {
+                DrawParagraph(g, WrapText(font, paragraph, width, g, format), font, x, ref yPos, format);
+            }
             yPos += _dotBeforePara == _dotAfterPara ? _dotBeforePara : Math.Max(_dotBeforePara, _dotAfterPara);
         }
         font.Dispose();
+    }
+
+    /// <summary>myDrawStringD: разнести символы по ширине, одиночный знак в центре.</summary>
+    private void DrawDistributed(Graphics g, string line, Font font, int width, int y)
+    {
+        if (line.Length == 0) return;
+        using var format = new StringFormat(StringFormat.GenericDefault);
+        var advances = new float[line.Length];
+        // GDI+ допускает 32 CharacterRange за один вызов.
+        for (int start = 0; start < line.Length; start += 32)
+        {
+            int count = Math.Min(32, line.Length - start);
+            format.SetMeasurableCharacterRanges(Enumerable.Range(start, count).Select(i => new CharacterRange(i, 1)).ToArray());
+            var regions = g.MeasureCharacterRanges(line, font, g.VisibleClipBounds, format);
+            for (int i = 0; i < regions.Length; i++)
+            {
+                using var region = regions[i];
+                advances[start + i] = region.GetBounds(g).Width;
+            }
+        }
+        var gap = line.Length > 1 ? (width - advances[0] / 2f - advances.Sum()) / (line.Length - 1) : 0f;
+        var x = line.Length == 1 ? (width - advances[0]) / 2f : 0f;
+        for (int i = 0; i < line.Length; i++)
+        {
+            g.DrawString(line[i].ToString(), font, _inverse ? Brushes.White : Brushes.Black, x, y);
+            x += advances[i] + gap;
+        }
     }
 
     /// <summary>myDrawString.</summary>
@@ -198,7 +250,7 @@ internal sealed class TextBoxRaster
                 "Exact" => yPos + Math.Max(_lineHeight - font.Height, 0),
                 _ => yPos,
             };
-            g.DrawString(s, font, Brushes.Black, x, y, format);
+            g.DrawString(s, font, _inverse ? Brushes.White : Brushes.Black, x, y, format);
             yPos += _lineHeight;
         }
     }
@@ -221,7 +273,7 @@ internal sealed class TextBoxRaster
         string[] lines = dispData.Split(["\r\n", "\n"], StringSplitOptions.None);
         int total = CalPosY(lines, g, format, font, width);
         bool found = false;
-        float limit = _rect.Height;
+        float limit = LocalHeight;
         if (total > limit)
         {
             for (float size = font.Size - 1f; size >= 2f; size--)
@@ -296,9 +348,9 @@ internal sealed class TextBoxRaster
         g.MeasureString(text, font, 32767, format).Width;
 
     /// <summary>WrapText: перенос по словам (или по знакам), строки через «\r\n», в конце строк пробел.</summary>
-    private string WrapText(Font font, string text, float lineWidth, System.Drawing.Graphics g, StringFormat format)
+    private string WrapText(Font font, string text, float lineWidth, System.Drawing.Graphics g, StringFormat format, bool distributed = false)
     {
-        string[] words = _wordWrap ? text.Split(' ') : [text];
+        string[] words = _wordWrap || distributed ? text.Split(' ') : [text];
         float space = StringWidth(font, "H H", g, format) - StringWidth(font, "HH", g, format);
         float rest = lineWidth;
         var sb = new StringBuilder();
@@ -353,7 +405,7 @@ internal sealed class TextBoxRaster
             else
             {
                 rest -= w + space;
-                line = line + word + " ";
+                line = line + word + (distributed ? "" : " ");
             }
         }
         if (line != string.Empty)

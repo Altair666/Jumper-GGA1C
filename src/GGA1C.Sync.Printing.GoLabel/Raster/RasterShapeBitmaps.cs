@@ -171,12 +171,14 @@ internal static class RasterShapeBitmaps
         return new TextBoxRaster(shape, dpi).Render(data);
     }
 
-    /// <summary>WindowTextBox.PrintMyToString(x, y), без поворота. Ширина рамки —
+    /// <summary>WindowTextBox.PrintMyToString(x, y). Ширина рамки —
     /// (int)(W · 0.1) / 0.1: эталон gkv-avto-product — 428 → 420.</summary>
     public static Bitmap WindowTextBoxBitmap(EzpxRasterShape shape, string data, float dpi)
     {
         const float zoom = 0.1f;
-        float drawnWidth = (float)(int)((float)(int)shape.BoundRect.Width * zoom) / zoom;
+        float width = shape.Direction is Orientation.Angle90 or Orientation.Angle270
+            ? shape.BoundRect.Height : shape.BoundRect.Width;
+        float drawnWidth = (float)(int)((float)(int)width * zoom) / zoom;
         return new TextBoxRaster(shape, dpi, window: true).Render(data, (int)drawnWidth);
     }
 

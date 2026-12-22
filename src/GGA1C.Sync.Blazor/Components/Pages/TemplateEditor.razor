@@ -14,6 +14,7 @@
 @inherits PrinterProfileComponent
 @implements IAsyncDisposable
 @inject IPrintTemplateEditorAppService EditorService
+@inject IDialogService FormatDialogs
 @inject ITemplateTestPrintAppService TestPrintService
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JsRuntime
@@ -677,7 +678,7 @@ else
                         {
                             <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
                         }
-                        @if (Selected.Width != null)
+                        @if (Selected.Width != null && !EzpxTextProperties.IsWindowsText(Selected.TypeName))
                         {
                             var widthBounds = PanelDimensionBounds(Selected, true);
                             var heightBounds = PanelDimensionBounds(Selected, false);
@@ -698,12 +699,6 @@ else
                         {
                             <ImageStylePanel @key="Selected" Shape="@Selected" Busy="@Busy" Changed="@SetImagePropertyAsync" />
                         }
-                        @if (Selected.ShowsData)
-                        {
-                            <MudTextField T="string" Label="Данные" Value="@(Selected.HasLinkedData ? DisplayData(Selected) : Selected.Data)"
-                                          ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@Selected.HasLinkedData" Lines="5"
-                                          Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
-                        }
                         @if (Selected.TypeName == "Text")
                         {
                             <MudSelect @key='(Selected.Index, "rotate")' T="int" Label="@EzpxTextProperties.RotateCaption"
@@ -717,33 +712,18 @@ else
                         }
                         @if (Selected.TypeName == "Text" && Selected.FontIsTrueType)
                         {
-                            // Нативные RbtnNARF1/RbtnCARF1: нормальное соотношение — «Размер точки»,
-                            // настраиваемое — пара Horiz/Vert (значения хранятся ×32).
-                            <MudRadioGroup T="bool" @bind-Value="EditsNarRatio" Class="mb-1">
-                                <MudRadio T="bool" Value="true" Class="mb-1">@EzpxTextProperties.NarCaption</MudRadio>
-                                <MudRadio T="bool" Value="false">@EzpxTextProperties.CarCaption</MudRadio>
-                            </MudRadioGroup>
-                        }
-                        @if (Selected.TypeName == "Text" && Selected.FontIsTrueType && EditsNarRatio)
-                        {
                             <MudNumericField @key='(Selected.Index, "pointsize")' T="double" Label="@EzpxTextProperties.PointSizeCaption"
                                              @bind-Value="EditsTextVertExpand" Format="0.##" Min="1" Max="500" Step="0.1"
                                              Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
                         }
-                        @if (Selected.TypeName == "Text" && (!Selected.FontIsTrueType || !EditsNarRatio))
+                        @if (Selected.TypeName == "Text" && !Selected.FontIsTrueType)
                         {
                             <div class="sync-prop-row">
                                 <MudNumericField @key='(Selected.Index, Unit, "fontwidth")' T="double" Label="@EzpxTextProperties.ExpandHorizCaption"
-                                                 @bind-Value="EditsFontWidth" Format="@(Selected.FontIsTrueType ? "0.###" : "0")"
-                                                 Min="@(Selected.FontIsTrueType ? 18 / Model!.Dpi : 1)"
-                                                 Max="@(Selected.FontIsTrueType ? 4500 / Model!.Dpi : 10)"
-                                                 Step="@(Selected.FontIsTrueType ? 0.01 : 1)"
+                                                 @bind-Value="EditsFontWidth" Format="0" Min="1" Max="10" Step="1"
                                                  Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
                                 <MudNumericField @key='(Selected.Index, Unit, "fontheight")' T="double" Label="@EzpxTextProperties.ExpandVertCaption"
-                                                 @bind-Value="EditsTextVertExpand" Format="@(Selected.FontIsTrueType ? "0.###" : "0")"
-                                                 Min="@(Selected.FontIsTrueType ? 18 / Model!.Dpi : 1)"
-                                                 Max="@(Selected.FontIsTrueType ? 4500 / Model!.Dpi : 10)"
-                                                 Step="@(Selected.FontIsTrueType ? 0.01 : 1)"
+                                                 @bind-Value="EditsTextVertExpand" Format="0" Min="1" Max="10" Step="1"
                                                  Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
                             </div>
                         }
@@ -757,13 +737,66 @@ else
                                 <MudSelectItem T="string" Value="@("Right")">@EzpxTextProperties.AlignRightCaption</MudSelectItem>
                             </MudSelect>
                         }
+                        @if (Selected.WindowsDirection is { } direction)
+                        {
+                            <MudSelect @key='(Selected.Index, "windows-direction")' T="string" Label="@EzpxTextProperties.RotateCaption"
+                                       Value="@direction" ValueChanged="SetWindowsDirectionAsync" Disabled="@Selected.Locked"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1">
+                                @foreach (var (value, caption) in EzpxTextProperties.WindowsDirections.Take(Selected.TypeName == "WindowText" ? 8 : 4))
+                                {
+                                    <MudSelectItem T="string" Value="@value">@caption</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                        @if (Selected.WindowsAngle is { } angle)
+                        {
+                            <MudNumericField @key='(Selected.Index, "windows-angle")' T="double" Label="Угол (°)"
+                                             Value="@((double)angle)" ValueChanged="SetWindowsAngleAsync" Format="0" Min="0" Max="359" Step="1"
+                                             Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                        }
                         @if (Selected.FontWidthRatio is { })
                         {
                             <MudNumericField @key='(Selected.Index, "ratio")' T="double" Label="@EzpxTextProperties.AspectRatioCaption"
-                                             @bind-Value="EditsFontWidthRatio" Format="0.##" Min="0.05" Max="20" Step="0.1"
+                                             @bind-Value="EditsFontWidthRatio" Format="0.##" Min="0.1" Max="10" Step="0.1"
                                              Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
                         }
-                        @if (EzpxTextProperties.IsTextBoxType(Selected.TypeName))
+                        @if (Selected.BoxAlignment is { } horizontalAlignment)
+                        {
+                            var fixedBox = Selected.TypeName == "GdiWindowTextBox";
+                            var widthIsX = fixedBox || !WindowsSideways(Selected.WindowsDirection);
+                            var widthBounds = TextBoxDimensionBounds(Selected, widthIsX);
+                            var heightBounds = TextBoxDimensionBounds(Selected, false);
+                            <div>
+                                <MudNumericField @key='(Selected.Index, Unit, "box-width", widthIsX)' T="double"
+                                                 Label="@UnitLabel(EzpxTextProperties.BoxWidthCaption)"
+                                                 Value="@DotsToUnit((widthIsX ? Selected.Width : Selected.Height) ?? 0)"
+                                                 ValueChanged="v => SetTextBoxDimensionAsync(v, widthIsX)" Format="0.##" Step="0.1"
+                                                 Min="@widthBounds.Min" Max="@widthBounds.Max" Disabled="@(Selected.Locked || !widthBounds.Editable)"
+                                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                                @if (fixedBox)
+                                {
+                                    <MudNumericField @key='(Selected.Index, Unit, "box-height")' T="double"
+                                                     Label="@UnitLabel(EzpxTextProperties.BoxHeightCaption)"
+                                                     Value="@DotsToUnit(Selected.Height ?? 0)" ValueChanged="v => SetTextBoxDimensionAsync(v, false)"
+                                                     Format="0.##" Step="0.1" Min="@heightBounds.Min" Max="@heightBounds.Max"
+                                                     Disabled="@(Selected.Locked || !heightBounds.Editable)"
+                                                     Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                                }
+                            </div>
+                            <MudSelect @key='(Selected.Index, "box-alignment")' T="string"
+                                       Label="@(fixedBox ? EzpxTextProperties.HorizontalAlignCaption : EzpxTextProperties.AlignCaption)"
+                                       Value="@horizontalAlignment" ValueChanged="SetBoxAlignmentAsync" Disabled="@Selected.Locked"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1">
+                                <MudSelectItem T="string" Value="@("Left")">@EzpxTextProperties.AlignLeftCaption</MudSelectItem>
+                                <MudSelectItem T="string" Value="@("Center")">@EzpxTextProperties.AlignCenterCaption</MudSelectItem>
+                                <MudSelectItem T="string" Value="@("Right")">@EzpxTextProperties.AlignRightCaption</MudSelectItem>
+                                @if (fixedBox)
+                                {
+                                    <MudSelectItem T="string" Value="@("Distributed")">Distributed</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                        @if (Selected.TypeName == "GdiWindowTextBox")
                         {
                             <MudSelect @key='(Selected.Index, "bounding")' T="string" Label="@EzpxTextProperties.VerticalAlignCaption"
                                        @bind-Value="EditsBounding" Disabled="@Selected.Locked"
@@ -774,10 +807,16 @@ else
                                 }
                             </MudSelect>
                         }
-                        @if (Selected.AutoFontResize is { })
+                        @if (Selected.ShowsData)
                         {
-                            <MudSwitch T="bool" @bind-Value="EditsAutoFont" Label="@EzpxTextProperties.AutoFitCaption"
-                                       Color="Color.Primary" Size="Size.Small" />
+                            <MudTextField T="string" Label="Данные" Value="@(Selected.HasLinkedData ? DisplayData(Selected) : Selected.Data)"
+                                          ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@(Selected.HasLinkedData || Selected.Locked)" Lines="5"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
+                        }
+                        @if (Selected.WindowsFormat != null)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@Selected.Locked"
+                                       OnClick="OpenWindowsFormatAsync">@EzpxWindowsTextFormat.ButtonCaption</MudButton>
                         }
                         <MudText Typo="Typo.subtitle2" Class="mt-2">Управление объектами</MudText>
                         <div class="sync-prop-row">
@@ -794,11 +833,25 @@ else
                             </div>
                             <div class="sync-prop-row">
                                 <MudSwitch T="bool" @bind-Value="EditsPrinterClock" Label="Часы принтера" Color="Color.Primary" Size="Size.Small" />
-                                <MudSwitch T="bool" @bind-Value="EditsRemoveEmpty" Label="Без текста" Color="Color.Primary" Size="Size.Small" />
+                                <MudSwitch T="bool" @bind-Value="EditsRemoveEmpty" Label="без проб/0" Color="Color.Primary" Size="Size.Small" />
                             </div>
                             <div class="sync-prop-row sync-switch-nowrap">
                                 <MudSwitch T="bool" @bind-Value="EditsInverse" Label="Антибелая печать" Color="Color.Primary" Size="Size.Small" />
                             </div>
+                        }
+
+                        @if (Selected.WindowsSpaceCropping is { } spaceCropping)
+                        {
+                            <MudSwitch T="bool" Value="@spaceCropping" ValueChanged="SetWindowsSpaceCroppingAsync"
+                                       Label="@(Selected.TypeName == "WindowText" ? EzpxTextProperties.CropCaption : EzpxTextProperties.AttachTopCaption)"
+                                       Disabled="@Selected.Locked" Color="Color.Primary" Size="Size.Small" />
+                            <MudSwitch T="bool" Value="@Selected.IsInverse" ValueChanged="SetWindowsInverseAsync" Label="Антибелая печать"
+                                       Disabled="@Selected.Locked" Color="Color.Primary" Size="Size.Small" />
+                        }
+                        @if (Selected.AutoFontResize is { })
+                        {
+                            <MudSwitch T="bool" @bind-Value="EditsAutoFont" Label="@EzpxTextProperties.AutoFitCaption"
+                                       Disabled="@Selected.Locked" Color="Color.Primary" Size="Size.Small" />
                         }
 
                         @if (Selected.TypeName != "Image" && !CanRefreshDataPreview(Selected)
@@ -908,12 +961,15 @@ else
         bool Underline, string FontFamily, float FontHeightPoints, Dictionary<string, string> FigureProperties,
         Dictionary<string, string> ImageProperties, float FontWidth, float? FontWidthRatio,
         int RotationDegrees, bool DirectionEditable, string BoundingAlignment, bool? AutoFontResize,
+        string? WindowsDirection, float? WindowsAngle, string? BoxAlignment, bool? WindowsSpaceCropping,
+        TemplateEditorWindowsFormatDto? WindowsFormat,
         bool IsCheckDigit, bool IsInverse, bool IsUTF8, bool UsePrinterClock, bool RemoveEmpty)
     {
         public static ShapeSnapshot From(TemplateEditorShapeDto s) => new(s.X, s.Y, s.Width, s.Height, s.Data,
             s.ItemLabel, s.Locked, s.IsPrint, s.TextAlign, s.Bold, s.Italic, s.Underline, s.FontFamily, s.FontHeightPoints,
             s.FigureProperties, s.ImageProperties, s.FontWidth, s.FontWidthRatio, s.RotationDegrees,
             s.DirectionEditable, s.BoundingAlignment, s.AutoFontResize,
+            s.WindowsDirection, s.WindowsAngle, s.BoxAlignment, s.WindowsSpaceCropping, s.WindowsFormat,
             s.IsCheckDigit, s.IsInverse, s.IsUTF8, s.UsePrinterClock, s.RemoveEmpty);
     }
 
@@ -1025,9 +1081,10 @@ else
         {
             // Штрихкод с ^F в данных сервер не растрирует (Code39 не кодирует «^») —
             // его-то и надо пересобрать; поэтому фильтр только по данным, не по IsRaster.
-            var changes = Model!.Shapes
+            var model = Model!;
+            var changes = model.Shapes
                 .Where(s => (s.Data ?? "").Contains("^F"))
-                .Select(s => new TemplateEditorShapeChangeDto { Index = s.Index, Data = DisplayData(s) })
+                .Select(BuildDataPreviewChange)
                 .ToList();
             if (changes.Count == 0)
             {
@@ -1036,25 +1093,16 @@ else
             }
             var preview = await EditorService.RenderPreviewAsync(new TemplateEditorChangesDto
             {
-                TemplateId = Model.TemplateId,
+                TemplateId = model.TemplateId,
+                ExpectedFileHash = model.FileHash,
                 Changes = changes,
             });
-            foreach (var shape in Model.Shapes)
+            if (Model != model) return;
+            foreach (var change in changes)
             {
-                if (!preview.Rasters.TryGetValue(shape.Index, out var raster))
-                {
-                    continue;
-                }
-                shape.RasterPngBase64 = raster;
-                // Штрихкод с ^F в данных у порта не растрируется (канва рисовала заглушку);
-                // с подставленным значением картинка есть — включаем растровую ветку канвы
-                // с НАТУРАЛЬНЫМ размером bitmap (Width/Height штрихкода — это параметры полос).
-                shape.IsRaster = true;
-                if (preview.RasterSizes.TryGetValue(shape.Index, out var size))
-                {
-                    shape.RasterWidthDots = size[0];
-                    shape.RasterHeightDots = size[1];
-                }
+                if (preview.Rasters.ContainsKey(change.Index) && model.Shapes.FirstOrDefault(s => s.Index == change.Index) is { } shape
+                    && DisplayData(shape) == change.Data)
+                    ApplyDataPreview(shape, change.Index, preview);
             }
         }
         catch (Exception ex)
@@ -1911,8 +1959,7 @@ else
     private int EditsRotation
     {
         get => Selected?.RotationDegrees ?? 0;
-        set => _ = SetTextPropertyAsync(Selected, "Direction", value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            shape => shape.RotationDegrees = value);
+        set => _ = SetTextPropertyAsync(Selected, shape => shape.RotationDegrees = value);
     }
 
     /// <summary>«Horiz. Расширять»: множитель у встроенного шрифта, ширина в пунктах у TrueType.</summary>
@@ -1925,8 +1972,7 @@ else
             if (Selected is not { TypeName: "Text", FontIsTrueType: false } shape) return;
             var clamped = (float)Math.Clamp((float)value, 1, 10);
             if (clamped == shape.FontWidth) return;
-            _ = SetTextPropertyAsync(shape, "FontWidth", clamped.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                shape => shape.FontWidth = clamped);
+            _ = SetTextPropertyAsync(shape, shape => shape.FontWidth = clamped);
         }
     }
 
@@ -1942,11 +1988,10 @@ else
             if (points == shape.FontHeightPoints) return;
             if (Selected.FontIsTrueType)
             {
-                // Нативное «Размер точки» (NumPointSize1): пишутся и ширина, и высота знака.
+                // Изменение кегля не сбрасывает сохранённую пропорцию старого TrueType.
+                shape.FontWidth = shape.FontHeightPoints > 0 ? shape.FontWidth * (points / shape.FontHeightPoints) : points;
                 shape.FontHeightPoints = points;
-                shape.FontWidth = points;
-                _ = SetTextPropertyAsync(shape, "FontWidth", points.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    shape => { });
+                _ = SetTextFontHeightAsync(shape);
             }
             else
             {
@@ -1960,24 +2005,6 @@ else
     {
         await RefreshDataPreviewAsync(shape);
         await InvokeAsync(StateHasChanged);
-    }
-
-    // Нативные переключатели соотношения (RbtnNARF1/RbtnCARF1): состояние выводится из
-    // равенства ширины и высоты знака; выбор NAR приравнивает ширину к высоте.
-    private bool EditsNarRatio
-    {
-        get => Selected is not { TypeName: "Text", FontIsTrueType: true } shape || shape.FontWidth == shape.FontHeightPoints;
-        set
-        {
-            if (Selected is not { TypeName: "Text", FontIsTrueType: true, Locked: false } shape || value == EditsNarRatio) return;
-            if (value)
-            {
-                shape.FontWidth = shape.FontHeightPoints;
-                _ = SetTextPropertyAsync(shape, "FontWidth", shape.FontWidth.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    shape => { });
-            }
-            InvokeAsync(StateHasChanged);
-        }
     }
 
     private string EditsTextAlign
@@ -2033,36 +2060,83 @@ else
             if (current is not { }) return;
             var ratio = (float)value;
             if (ratio <= 0) return;
-            var clamped = (float)Math.Clamp(ratio, 0.05, 20);
-            if (Math.Abs(clamped - (float)current) < 1e-4) return;
-            _ = SetTextPropertyAsync(Selected!, "FontWidthRatio", clamped.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                shape => shape.FontWidthRatio = clamped);
+            var clamped = Math.Clamp(ratio, 0.1f, 10f);
+            if (value == Math.Round((double)current, 2) || clamped == current) return;
+            _ = SetTextPropertyAsync(Selected, shape => shape.FontWidthRatio = clamped);
         }
+    }
+
+    private async Task OpenWindowsFormatAsync()
+    {
+        if (Selected is not { Locked: false, WindowsFormat: { } format } shape) return;
+        var dialog = await FormatDialogs.ShowAsync<WindowsTextFormatDialog>("Форматированный вывод",
+            new DialogParameters<WindowsTextFormatDialog> { { d => d.Original, format } });
+        if (await dialog.Result is { Canceled: false, Data: TemplateEditorWindowsFormatDto changed }
+            && shape == Selected && changed != format)
+            await SetTextPropertyAsync(shape, s => s.WindowsFormat = changed);
+    }
+
+    private static bool WindowsSideways(string? direction) => direction is "Angle90" or "Angle270";
+
+    private async Task SetWindowsDirectionAsync(string direction)
+    {
+        if (Selected is not { Locked: false } shape || shape.WindowsDirection == direction) return;
+        if (EzpxTextProperties.IsTextBoxType(shape.TypeName) && WindowsSideways(shape.WindowsDirection) != WindowsSideways(direction))
+            (shape.Width, shape.Height) = (shape.Height, shape.Width);
+        shape.WindowsDirection = direction;
+        // UC_Base.RotationMove_Text держит видимый левый верхний угол, переставляя
+        // точку привязки надписи при смене направления. Рамка GDI и так привязана к этому углу.
+        await RefreshDataPreviewAsync(shape, keepWindowsOrigin: shape.TypeName is "WindowText" or "WindowTextBox");
+    }
+
+    private Task SetWindowsAngleAsync(double angle) => SetTextPropertyAsync(Selected, shape =>
+        shape.WindowsAngle = (float)Math.Clamp(Math.Round(angle), 0, 359));
+
+    private Task SetBoxAlignmentAsync(string value) => SetTextPropertyAsync(Selected, shape => shape.BoxAlignment = value);
+
+    private Task SetWindowsSpaceCroppingAsync(bool value) => SetTextPropertyAsync(Selected, shape => shape.WindowsSpaceCropping = value);
+
+    private Task SetWindowsInverseAsync(bool value) => SetTextPropertyAsync(Selected, shape => shape.IsInverse = value);
+
+    private (double Min, double Max, bool Editable) TextBoxDimensionBounds(TemplateEditorShapeDto shape, bool horizontal)
+    {
+        var before = _savedShapes[shape.Index];
+        var current = (horizontal ? shape.Width : shape.Height) ?? 0;
+        var old = (horizontal ? before.Width : before.Height) ?? 0;
+        var max = (horizontal ? Model!.WidthMm : Model!.HeightMm) * Model!.DotsPerMm;
+        return PanelBounds(shape.TypeName == "GdiWindowTextBox" && !horizontal ? 2 : 1,
+            Math.Min(EzpxImageProperties.MaxRasterSideDots, Math.Max(max, Math.Max(current, old))));
+    }
+
+    private async Task SetTextBoxDimensionAsync(double value, bool horizontal)
+    {
+        if (Selected is not { Locked: false } shape || !float.IsFinite(UnitToDots(value))) return;
+        var bounds = TextBoxDimensionBounds(shape, horizontal);
+        if (!bounds.Editable) return;
+        await SetPanelDimensionAsync(Math.Clamp(value, bounds.Min, bounds.Max), horizontal);
     }
 
     private string EditsBounding
     {
-        get => Selected?.BoundingAlignment is { Length: > 0 } value ? value : "Top";
-        set => _ = SetTextPropertyAsync(Selected!, "Bounding", value, shape => shape.BoundingAlignment = value);
+        get => Selected?.BoundingAlignment is "Center" or "Bottom" ? Selected.BoundingAlignment : "Top";
+        set => _ = SetTextPropertyAsync(Selected, shape => shape.BoundingAlignment = value);
     }
 
     private bool EditsAutoFont
     {
         get => Selected?.AutoFontResize == true;
-        set => _ = SetTextPropertyAsync(Selected!, "AutoFontResize", value ? "true" : "false",
-            shape => shape.AutoFontResize = value);
+        set => _ = SetTextPropertyAsync(Selected, shape => shape.AutoFontResize = value);
     }
 
     /// <summary>Записать свойство в черновик и пересобрать предпросмотр объекта: растр текста
     /// Windows/текстового поля и рамка ширины строки «Текста» зависят от этих полей.</summary>
-    private async Task SetTextPropertyAsync(TemplateEditorShapeDto? shape, string key, string value,
-        Action<TemplateEditorShapeDto> apply)
+    private async Task SetTextPropertyAsync(TemplateEditorShapeDto? shape, Action<TemplateEditorShapeDto> apply)
     {
         if (shape == null || shape.Locked) return;
         apply(shape);
         if (shape.TypeName is "Text" or "WindowText" or "WindowTextBox" or "GdiWindowTextBox")
         {
-            await RefreshDataPreviewAsync(shape, textProperties: new Dictionary<string, string> { [key] = value });
+            await RefreshDataPreviewAsync(shape);
         }
         else
         {
@@ -2624,7 +2698,7 @@ else
             }
             else if (shape.TypeName == "Text" && (shape.IsCheckDigit || shape.RemoveEmpty))
             {
-                // «Только цифры» и «Без текста» вид печати не меняют — состояние показываем
+                // «Только цифры» и «без проб/0» не меняют черновой рисунок — состояние показываем
                 // маркером у блока (те же значки, что у блокировки).
                 var badgeX = GeometryNumber(frameX + 0.9);
                 var badgeY = GeometryNumber(frameY + 1.8);
@@ -2990,6 +3064,26 @@ else
         void Flag(string key, bool now, bool was)
         {
             if (now != was) changes[key] = now ? "true" : "false";
+        }
+        if (s.WindowsDirection is { } direction && direction != before.WindowsDirection)
+            changes["WindowsDirection"] = direction;
+        if (s.WindowsAngle is { } angle && angle != before.WindowsAngle)
+            changes["Angle"] = Fmt(angle);
+        if (s.BoxAlignment is { } alignment && alignment != before.BoxAlignment)
+            changes["Alignment"] = alignment;
+        if (s.WindowsSpaceCropping is { } crop && crop != before.WindowsSpaceCropping)
+            changes["bSpaceCropping"] = crop ? "true" : "false";
+        if (s.WindowsFormat is { } format && before.WindowsFormat is { } savedFormat && format != savedFormat)
+        {
+            void SetFormatValue(string key, string value, string old)
+            {
+                if (value != old) changes[key] = value;
+            }
+            SetFormatValue("FormatType", format.Type, savedFormat.Type);
+            SetFormatValue("P1", format.P1, savedFormat.P1);
+            SetFormatValue("P2", format.P2, savedFormat.P2);
+            SetFormatValue("P3", format.P3, savedFormat.P3);
+            SetFormatValue("P4", format.P4, savedFormat.P4);
         }
         Flag("IsCheckDigit", s.IsCheckDigit, before.IsCheckDigit);
         Flag("IsInverse", s.IsInverse, before.IsInverse);

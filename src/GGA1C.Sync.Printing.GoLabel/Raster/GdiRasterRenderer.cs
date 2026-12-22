@@ -48,7 +48,8 @@ public sealed class GdiRasterRenderer : IRasterRenderer
                 request.Job.FillPrintingData(shape, bformat: true);
                 string data = request.Job.FillPrintingData(shape, bformat: false);
                 using var text = RasterShapeBitmaps.WindowTextBoxBitmap(shape, data, request.Job.Dpi);
-                Raster1Bit.WriteQ(output, (int)Math.Round(request.OffsetX, 0) + shape.XInPixel, (int)Math.Round(request.OffsetY, 0) + shape.YInPixel, text);
+                var origin = TextRasterGeometry.WrappedTextOrigin(shape, text);
+                Raster1Bit.WriteQ(output, (int)Math.Round(request.OffsetX, 0) + origin.X, (int)Math.Round(request.OffsetY, 0) + origin.Y, text);
                 break;
             }
             case "WindowText":

@@ -1,0 +1,132 @@
+@using GGA1C.Sync.Printing.GoLabel.Ezpx
+@using GGA1C.Sync.Templates
+@using MudBlazor
+
+<MudDialog>
+    <DialogContent>
+        <MudSelect T="string" Label="Формат данных" Value="@Type" ValueChanged="ChangeType"
+                   Variant="Variant.Outlined" Margin="Margin.Dense">
+            @foreach (var (value, caption) in EzpxWindowsTextFormat.Types)
+            {
+                <MudSelectItem T="string" Value="@value">@caption</MudSelectItem>
+            }
+        </MudSelect>
+        @if (Type == "Numeric")
+        {
+            <MudSwitch T="bool" @bind-Value="Group" Label="Тысячный символ" Color="Color.Primary" Size="Size.Small" />
+            <MudSwitch T="bool" @bind-Value="Absolute" Label="Абсолютная величина" Color="Color.Primary" Size="Size.Small" />
+            <MudTextField T="string" @bind-Value="Prefix" Label="Начальный символ" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        }
+        @if (Type is "Numeric" or "Percent")
+        {
+            <MudNumericField T="int" @bind-Value="Decimals" Min="0" Max="10" Label="Десятичные знаки"
+                             Variant="Variant.Outlined" Margin="Margin.Dense" />
+        }
+        @if (EzpxWindowsTextFormat.Patterns(Type) is { Count: > 0 } patterns)
+        {
+            <label>
+                @EzpxWindowsTextFormat.Types.First(item => item.Value == Type).Caption
+                <input class="sync-ctrl-select" list="sync-output-format-patterns" @bind="Pattern" @bind:event="oninput" />
+            </label>
+            <datalist id="sync-output-format-patterns">
+                @foreach (string pattern in patterns)
+                {
+                    <option value="@pattern"></option>
+                }
+            </datalist>
+        }
+        @if (Type == "InsertStr")
+        {
+            <MudTextField T="string" @bind-Value="Symbol" Label="Symbol" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudSelect T="bool" @bind-Value="FromRight" Label="Start From" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="bool" Value="false">Левый</MudSelectItem>
+                <MudSelectItem T="bool" Value="true">Правильно</MudSelectItem>
+            </MudSelect>
+            <MudSwitch T="bool" @bind-Value="Endpoint" Label="Starting from the endpoint" Color="Color.Primary" Size="Size.Small" />
+            <div class="sync-prop-row">
+                <MudNumericField T="int" @bind-Value="Chunk" Min="1" Max="10" Label="Data No. Per Symbol"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudNumericField T="int" @bind-Value="Limit" Min="0" Max="10" Label="Max Symbol No."
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </div>
+            <MudSwitch T="bool" @bind-Value="Hex" Label="Hex to Int" Color="Color.Primary" Size="Size.Small" />
+        }
+        @if (Type == "StrFmt")
+        {
+            <MudTextField T="string" @bind-Value="StringPattern" Label="String Format" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Отмена</MudButton>
+        <MudButton OnClick="Apply" Color="Color.Primary">OK</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+    [Parameter, EditorRequired] public TemplateEditorWindowsFormatDto Original { get; set; } = null!;
+
+    private string Type = "None", Prefix = "", Pattern = "", Symbol = "", StringPattern = "";
+    private bool Group, Absolute, FromRight, Endpoint, Hex;
+    private int Decimals, Chunk = 1, Limit;
+    private TemplateEditorWindowsFormatDto _initialFields = null!;
+
+    protected override void OnInitialized()
+    {
+        Type = Original.Type;
+        switch (Type)
+        {
+            case "Numeric":
+                Group = Original.P1 == "1";
+                Absolute = Original.P2 == "1";
+                Decimals = Number(Original.P3);
+                Prefix = Original.P4;
+                break;
+            case "Percent":
+                Decimals = Number(Original.P1);
+                break;
+            case "Date" or "Time" or "DateTime":
+                Pattern = Original.P1;
+                break;
+            case "InsertStr":
+                Symbol = Original.P1;
+                var dir = Original.P2.Split(',');
+                var opts = Original.P4.Split(',');
+                FromRight = dir[0] == "1";
+                Endpoint = dir.ElementAtOrDefault(1) == "1";
+                Chunk = Math.Clamp(Number(Original.P3), 1, 10);
+                Limit = Number(opts[0]);
+                Hex = opts.ElementAtOrDefault(1) == "1";
+                break;
+            case "StrFmt": StringPattern = Original.P1; break;
+        }
+        _initialFields = ReadFields();
+    }
+
+    private static int Number(string value) => int.TryParse(value, out var n) ? n : 0;
+
+    private void ChangeType(string value)
+    {
+        Type = value;
+        Pattern = EzpxWindowsTextFormat.Patterns(value).FirstOrDefault() ?? "";
+    }
+
+    private void Cancel() => Dialog.Cancel();
+
+    private TemplateEditorWindowsFormatDto ReadFields() => Type switch
+    {
+            "Numeric" => new TemplateEditorWindowsFormatDto(Type, Group ? "1" : "", Absolute ? "1" : "", $"{Decimals}", Prefix),
+            "Percent" => new TemplateEditorWindowsFormatDto(Type, $"{Decimals}"),
+            "Date" or "Time" or "DateTime" => new TemplateEditorWindowsFormatDto(Type, Pattern),
+            "InsertStr" => new TemplateEditorWindowsFormatDto(Type, Symbol, $"{(FromRight ? 1 : 0)},{(Endpoint ? 1 : 0)}",
+                $"{Chunk}", $"{Limit},{(Hex ? 1 : 0)}"),
+            "StrFmt" => new TemplateEditorWindowsFormatDto(Type, StringPattern),
+            _ => new TemplateEditorWindowsFormatDto("None"),
+    };
+
+    private void Apply()
+    {
+        var result = ReadFields();
+        Dialog.Close(DialogResult.Ok(result == _initialFields ? Original : result));
+    }
+}

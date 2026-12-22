@@ -8,16 +8,17 @@ namespace GGA1C.Sync.Printing.GoLabel.Ezpx;
 /// <summary>
 /// П17.10, этап «текст»: точечные правки текстовых блоков в правой панели. Подписи — из
 /// русских ресурсов GoLabel II (LibView.ObjectControl.UC_Txt_*, QLabelNet.NewToolForms.TextForms).
-/// Поля, которые печать не переносит, панель не показывает: произвольный угол и
-/// «Обрезка пространства» текста Windows, иврит, поворот текстовых полей.
 /// </summary>
 public static class EzpxTextProperties
 {
     public const string RotateCaption = "Повернуть";
     public const string ExpandHorizCaption = "Horiz. Расширять";
     public const string ExpandVertCaption = "Verti. Расширять";
-    public const string NarCaption = "Шрифт с нормальным соотношением сторон";
-    public const string CarCaption = "Шрифт с настраиваемым соотношением сторон";
+    public const string HorizontalAlignCaption = "Horiz. Выравнивание";
+    public const string BoxWidthCaption = "Ширина текстового поля";
+    public const string BoxHeightCaption = "Высота текстового поля";
+    public const string CropCaption = "Обрезка пространства";
+    public const string AttachTopCaption = "Прикрепить текст вверх";
     public const string AlignCaption = "Выравнивание";
     public const string AlignLeftCaption = "Левый";
     public const string AlignCenterCaption = "Центр";
@@ -36,6 +37,22 @@ public static class EzpxTextProperties
         (270, "Вертикальный 270 °"),
     ];
 
+    public static readonly (string Value, string Caption)[] WindowsDirections =
+    [
+        ("Angle0", "0°"), ("Angle90", "90°"), ("Angle180", "180°"), ("Angle270", "270°"),
+        ("Angle0_Vertical", "По вертикали 0 °"), ("Angle90_Vertical", "Вертикальный 90 °"),
+        ("Angle180_Vertical", "Вертикальный 180 °"), ("Angle270_Vertical", "Вертикальный 270 °"),
+    ];
+
+    public static bool IsWindowsText(string typeName) => typeName == "WindowText" || IsTextBoxType(typeName);
+
+    public static bool IsInverse(EzpxShape shape) => shape is EzpxText text ? text.IsInverse
+        : shape.TypeName is "WindowText" or "GdiWindowTextBox" && ReadBool(shape, "IsInverse", childFirst: true);
+
+    public static bool ReadBool(EzpxShape shape, string name, bool childFirst = false) =>
+        (childFirst ? (string?)shape.Element?.Element(name) ?? (string?)shape.Element?.Attribute(name)
+            : (string?)shape.Element?.Attribute(name)) is "true" or "1";
+
     /// <summary>Пункты «Verti. Выравнивание» текстового поля (Item_Top/Item_VCenter/Item_Bottom).</summary>
     public static readonly (string Value, string Caption)[] BoundingValues =
     [
@@ -53,8 +70,7 @@ public static class EzpxTextProperties
 
     public static bool IsTextBoxType(string typeName) => typeName is "WindowTextBox" or "GdiWindowTextBox";
 
-    /// <summary>Применить точечные правки текста. Ключи: Direction (0/90/180/270),
-    /// FontWidth (Текст принтера), FontWidthRatio (Текст Windows), Bounding, AutoFontResize.</summary>
+    /// <summary>Применить точечные правки нативных полей текста.</summary>
     public static void Apply(EzpxShape shape, IReadOnlyDictionary<string, string> patch)
     {
         var e = shape.Element!;
@@ -77,6 +93,47 @@ public static class EzpxTextProperties
                     shape.Direction = direction;
                     SetAttr(e, "Direction", direction.ToString());
                     break;
+                case "FormatType" or "P1" or "P2" or "P3" or "P4":
+                    if (!IsWindowsText(shape.TypeName) || shape is not EzpxGraphic formatted)
+                        throw new InvalidOperationException("Этот объект не поддерживает формат вывода Windows-текста.");
+                    if (key == "FormatType")
+                    {
+                        if (!EzpxWindowsTextFormat.Types.Any(option => option.Value == raw))
+                            throw new InvalidOperationException("Неизвестный формат вывода текста.");
+                        formatted.FormatType = raw;
+                    }
+                    e.SetElementValue(key, raw);
+                    break;
+                case "WindowsDirection":
+                    if (!IsWindowsText(shape.TypeName) || !WindowsDirections.Any(option => option.Value == raw)
+                        || (shape.TypeName != "WindowText" && raw.EndsWith("_Vertical", StringComparison.Ordinal)))
+                        throw new InvalidOperationException("Недопустимое направление текста Windows.");
+                    shape.Direction = Enum.Parse<Orientation>(raw);
+                    SetAttr(e, "Direction", raw);
+                    break;
+                case "Angle":
+                    if (shape.TypeName != "WindowText" || !int.TryParse(raw, CultureInfo.InvariantCulture, out var angle)
+                        || angle is < 0 or > 359)
+                        throw new InvalidOperationException("Угол 0–359° доступен только у надписи Windows.");
+                    e.SetElementValue("Angle", XmlConvert.ToString(angle));
+                    break;
+                case "Alignment":
+                    if (!IsTextBox(shape) || !(raw is "Left" or "Center" or "Right"
+                        || raw == "Distributed" && shape.TypeName == "GdiWindowTextBox"))
+                        throw new InvalidOperationException("Недопустимое выравнивание текстового поля.");
+                    shape.Alignment = Enum.Parse<TextAlignment>(raw);
+                    SetAttr(e, "Alignment", raw);
+                    break;
+                case "bSpaceCropping":
+                    if (shape.TypeName is not ("WindowText" or "GdiWindowTextBox"))
+                        throw new InvalidOperationException("У этого типа нет обрезки пространства.");
+                    SetAttr(e, key, XmlConvert.ToString(bool.Parse(raw)));
+                    break;
+                case "IsInverse" when shape.TypeName is "WindowText" or "GdiWindowTextBox":
+                    var inverse = XmlConvert.ToString(bool.Parse(raw));
+                    e.SetElementValue("IsInverse", inverse);
+                    if (e.Attribute("IsInverse") is not null) SetAttr(e, "IsInverse", inverse);
+                    break;
                 case "FontWidth":
                     if (shape is not EzpxText text)
                         throw new InvalidOperationException("Ширина знака есть только у «Текста» принтера.");
@@ -96,15 +153,14 @@ public static class EzpxTextProperties
                     if (shape.TypeName != "WindowText")
                         throw new InvalidOperationException("Соотношение сторон есть только у текста Windows.");
                     var ratio = float.Parse(raw, CultureInfo.InvariantCulture);
-                    if (!float.IsFinite(ratio) || ratio <= 0)
-                        throw new InvalidOperationException("Соотношение сторон должно быть положительным числом.");
-                    var height = float.Parse((string?)e.Attribute("FontHeight") ?? "1000", CultureInfo.InvariantCulture);
-                    var fontWidth = ratio * height;
-                    shape.Element!.SetAttributeValue("FontWidth", EzpxXml.Num(fontWidth));
+                    if (!float.IsFinite(ratio) || ratio is < 0.1f or > 10f)
+                        throw new InvalidOperationException("Соотношение сторон должно быть от 0,1 до 10.");
+                    SetAttr(e, "FontHeight", "1000");
+                    SetAttr(e, "FontWidth", EzpxXml.Num(ratio * 1000f));
                     break;
                 case "Bounding":
-                    if (!IsTextBox(shape))
-                        throw new InvalidOperationException("Вертикальное выравнивание есть только у текстовых полей.");
+                    if (shape.TypeName != "GdiWindowTextBox")
+                        throw new InvalidOperationException("Вертикальное выравнивание есть только у GdiWindowTextBox.");
                     var bounding = raw switch
                     {
                         "None" or "Top" => "Top",

@@ -191,6 +191,8 @@ public class TemplateSetupDto
     public bool DirectThermal { get; set; }
 }
 
+public sealed record TemplateEditorWindowsFormatDto(string Type, string P1 = "", string P2 = "", string P3 = "", string P4 = "");
+
 public class TemplateEditorShapeDto
 {
     public string? LineOrientation { get; set; }
@@ -324,6 +326,11 @@ public class TemplateEditorShapeDto
     /// сторон»); null — у объекта его нет. П17.10.
     /// </summary>
     public float? FontWidthRatio { get; set; }
+    public string? WindowsDirection { get; set; }
+    public float? WindowsAngle { get; set; }
+    public string? BoxAlignment { get; set; }
+    public bool? WindowsSpaceCropping { get; set; }
+    public TemplateEditorWindowsFormatDto? WindowsFormat { get; set; }
 
     /// <summary>«Повернуть» доступно: plain-углы Direction у текста принтера и Windows (П17.10).</summary>
     public bool DirectionEditable { get; set; }
@@ -408,8 +415,7 @@ public class TemplateEditorShapeChangeDto
     public Dictionary<string, string>? FigureProperties { get; set; }
     public Dictionary<string, string>? ImageProperties { get; set; }
 
-    /// <summary>Точечные правки текста (П17.10): Direction, FontWidth, FontWidthRatio,
-    /// Bounding, AutoFontResize. Ключи валидирует EzpxTextProperties.</summary>
+    /// <summary>Точечные правки текста; нативные ключи валидирует EzpxTextProperties.</summary>
     public IReadOnlyDictionary<string, string>? TextProperties { get; set; }
     public string? ItemLabel { get; set; }
     public bool? Locked { get; set; }

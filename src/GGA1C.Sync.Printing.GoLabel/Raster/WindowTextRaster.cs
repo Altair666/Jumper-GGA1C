@@ -4,6 +4,7 @@
 // Ветка без GDI (UseGDI = false: TrueType, интервал между знаками 0, Windows 10+).
 // Сглаживание задаём явно, как в TextBoxRaster (p5-plan.md, «Главный вывод»).
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.Versioning;
 using System.Xml;
@@ -31,20 +32,18 @@ internal static class WindowTextRaster
             | (styleText.Contains('U') ? 4 : 0) | (styleText.Contains('S') ? 8 : 0));
         float fontHeight = Float(e.Attribute("FontHeight"), 1000f);
         float fontWidth = Float(e.Attribute("FontWidth"), 1000f);
-        if (Bool(e.Attribute("bSpaceCropping")) || Bool(e.Element("IsInverse")) || Bool(e.Attribute("IsInverse"))
-            || Int(e.Element("VerticalKerningOffset")) != 0 || Int(e.Element("CharacterSpacingRate")) != 0
+        bool crop = EzpxTextProperties.ReadBool(shape, "bSpaceCropping");
+        bool inverse = EzpxTextProperties.IsInverse(shape);
+        var angleDegrees = Float(e.Element("Angle"), 0f);
+        if (Int(e.Element("VerticalKerningOffset")) != 0 || Int(e.Element("CharacterSpacingRate")) != 0
             || Int(e.Attribute("TextSpace")) != 0
             || e.Element("BTrueType") is { } tt && !XmlConvert.ToBoolean(tt.Value)
-            || (string?)e.Attribute("FontScript") is { } script && script != "Default"
-            || Float(e.Element("Angle"), 0f) != 0f)
+            || (string?)e.Attribute("FontScript") is { } script && script != "Default")
         {
-            throw new NotSupportedException("WindowText с обрезкой полей, инверсией, интервалами, поворотом на угол, письмом справа налево или не-TrueType шрифтом не перенесён.");
+            throw new NotSupportedException("WindowText с особыми интервалами, письмом справа налево или не-TrueType шрифтом не перенесён.");
         }
-        var direction = shape.Direction;
-        if (direction > Orientation.Angle270)
-        {
-            throw new NotSupportedException("Вертикальный WindowText (по знаку в столбик) не перенесён.");
-        }
+        bool vertical = shape.Direction >= Orientation.Angle0_Vertical;
+        var direction = (Orientation)((int)shape.Direction % 4);
         if (dispData == "")
         {
             dispData = " ";
@@ -65,7 +64,18 @@ internal static class WindowTextRaster
             Alignment = typographic.Alignment,
         };
         SizeF size = measure.MeasureString(dispData, font, 32767, defaultWithTypoFlags);
-        if (font.Italic)
+        string[] columns = vertical ? dispData.Replace("\r\n", "\n").Split('\n') : [];
+        float columnWidth = 1f, rowHeight = 1f;
+        if (vertical)
+        {
+            rowHeight = measure.MeasureString("H", font, 32767, typographic).Height;
+            foreach (var column in columns)
+            foreach (char c in column)
+                columnWidth = Math.Max(columnWidth, measure.MeasureString(c.ToString(), font, 32767, typographic).Width);
+            size = new SizeF(columnWidth * columns.Length, rowHeight * columns.Max(column => column.Length));
+            if (font.Italic) size.Width += size.Width / 3f;
+        }
+        else if (font.Italic)
         {
             // sizeV.Width/3 — ширина самого широкого знака × число строк.
             float widest = 1f;
@@ -78,12 +88,13 @@ internal static class WindowTextRaster
         }
         size.Width = size.Width * fontWidth / fontHeight;
         int width = (int)size.Width > 0 ? (int)(size.Width + 0.99) : 10;
-        int height = (int)size.Height > 0 ? (int)(size.Height + 1.5) : 10;
+        int height = (int)size.Height > 0 ? (int)(size.Height + (vertical ? 0.99 : 1.5)) : 10;
 
         var render = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+        RectangleF? trim = null;
         using (var g = Graphics.FromImage(render))
         {
-            g.Clear(Color.White);
+            g.Clear(inverse ? Color.Black : Color.White);
             g.TextRenderingHint = TextBoxRaster.Hint;
             using var format = new StringFormat(StringFormat.GenericTypographic);
             var alignment = shape.Alignment;
@@ -105,8 +116,51 @@ internal static class WindowTextRaster
             }
             g.ScaleTransform(fontWidth / fontHeight, 1f);
             using var drawFont = new Font(family, points * (dpi / g.DpiX), style);
-            g.DrawString(dispData, drawFont, Brushes.Black, anchor, 0f, format);
+            var brush = inverse ? Brushes.White : Brushes.Black;
+            if (vertical)
+            {
+                for (int col = 0; col < columns.Length; col++)
+                for (int row = 0; row < columns[col].Length; row++)
+                    g.DrawString(columns[col][row].ToString(), drawFont, brush, col * (int)columnWidth, row * rowHeight, format);
+            }
+            else if (crop && !string.IsNullOrWhiteSpace(dispData))
+            {
+                // GoLabel Draw2BmpTTFont: контур глифов, затем обрезка по TrimRec с запасом 2 точки.
+                using var glyphs = new GraphicsPath();
+                glyphs.AddString(dispData.Trim(), drawFont.FontFamily, (int)style, g.DpiY * drawFont.Size / 72f,
+                    new PointF(anchor, 0), format);
+                g.FillPath(brush, glyphs);
+                var bounds = glyphs.GetBounds();
+                float scale = fontWidth / fontHeight;
+                trim = new RectangleF(bounds.X * scale, bounds.Y, bounds.Width * scale, bounds.Height);
+            }
+            else
+            {
+                g.DrawString(dispData, drawFont, brush, anchor, 0f, format);
+            }
         }
+        if (trim is { Width: > 0, Height: > 0 } boundsToCrop)
+        {
+            var limits = RectangleF.Intersect(boundsToCrop, new RectangleF(0, 0, width, height));
+            if (!limits.IsEmpty)
+            {
+                var source = new Rectangle((int)limits.X, (int)limits.Y, (int)limits.Width + 2, (int)limits.Height + 2);
+                var cropped = TextRasterGeometry.Crop(render, source, inverse);
+                render.Dispose();
+                render = cropped;
+            }
+        }
+        else if (crop && vertical)
+        {
+            render = TextRasterGeometry.TrimSpace(render, inverse, trimWidth: true);
+        }
+        if (angleDegrees != 0f)
+        {
+            var angled = TextRasterGeometry.RotateAngle(render, angleDegrees);
+            render.Dispose();
+            render = angled;
+        }
+        width = render.Width;
 
         // MeasureAdjustPosition(width): точка по BoundRect и выравниванию.
         var r = shape.BoundRect;
@@ -161,29 +215,7 @@ internal static class WindowTextRaster
 
         // Поворот: картинка 24 бит на белом, ImageAccess.GraphicsRotation, затем растр.
         int angle = direction switch { Orientation.Angle90 => 90, Orientation.Angle180 => 180, _ => 270 };
-        var rotated = angle == 180
-            ? new Bitmap(width, height, PixelFormat.Format24bppRgb)
-            : new Bitmap(height, width, PixelFormat.Format24bppRgb);
-        using (var g = Graphics.FromImage(rotated))
-        {
-            g.Clear(Color.White);
-            switch (angle)
-            {
-                case 90:
-                    g.TranslateTransform(height, 0f);
-                    g.RotateTransform(90f);
-                    break;
-                case 180:
-                    g.TranslateTransform(width, height);
-                    g.RotateTransform(180f);
-                    break;
-                default:
-                    g.TranslateTransform(0f, width);
-                    g.RotateTransform(270f);
-                    break;
-            }
-            g.DrawImage(render, 0, 0);
-        }
+        var rotated = TextRasterGeometry.RotateQuarter(render, direction);
         render.Dispose();
         return angle switch
         {
@@ -192,10 +224,6 @@ internal static class WindowTextRaster
             _ => (rotated, px, py - rotated.Height),
         };
     }
-
-    private static bool Bool(XAttribute? a) => a != null && XmlConvert.ToBoolean(a.Value);
-
-    private static bool Bool(XElement? e) => e != null && XmlConvert.ToBoolean(e.Value);
 
     private static int Int(XAttribute? a) => a == null ? 0 : XmlConvert.ToInt32(a.Value);
 

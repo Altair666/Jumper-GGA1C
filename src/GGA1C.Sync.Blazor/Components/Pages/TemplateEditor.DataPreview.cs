@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using GGA1C.Sync.Printing.GoLabel.Ezpx;
 using GGA1C.Sync.Templates;
 
 namespace GGA1C.Sync.Blazor.Components.Pages;
@@ -23,8 +24,27 @@ public partial class TemplateEditor
         if (CanRefreshDataPreview(shape)) await RefreshDataPreviewAsync(shape, debounce: true);
     }
 
+    private TemplateEditorShapeChangeDto BuildDataPreviewChange(TemplateEditorShapeDto shape)
+    {
+        var before = _savedShapes[shape.Index];
+        var textProperties = ChangedTextProperties(shape, before);
+        var scale = _fontScales.GetValueOrDefault(shape.Index, 1f);
+        return new TemplateEditorShapeChangeDto
+        {
+            Index = shape.Index, Data = DisplayData(shape),
+            X = EzpxTextProperties.IsWindowsText(shape.TypeName) && shape.X != before.X ? shape.X : null,
+            Y = EzpxTextProperties.IsWindowsText(shape.TypeName) && shape.Y != before.Y ? shape.Y : null,
+            Width = shape.Width != before.Width ? shape.Width : null,
+            Height = shape.Height != before.Height ? shape.Height : null,
+            FontScale = scale != 1f ? scale : null,
+            TextProperties = textProperties.Count > 0 ? textProperties : null,
+            FontHeightPoints = shape.TypeName == "Text" && shape.FontHeightPoints != before.FontHeightPoints
+                ? shape.FontHeightPoints : null,
+        };
+    }
+
     private async Task RefreshDataPreviewAsync(TemplateEditorShapeDto shape, bool debounce = false,
-        IReadOnlyDictionary<string, string>? textProperties = null)
+        bool keepWindowsOrigin = false)
     {
         if (Model is not { } model) return;
         var index = shape.Index;
@@ -38,7 +58,11 @@ public partial class TemplateEditor
             if (debounce) await Task.Delay(150);
             if (!IsCurrent()) return;
             var shownData = DisplayData(shape);
-            var before = _savedShapes[index];
+            var change = BuildDataPreviewChange(shape);
+            var x = shape.X;
+            var y = shape.Y;
+            var oldOffsetX = shape.RasterOffsetXDots;
+            var oldOffsetY = shape.RasterOffsetYDots;
             var width = shape.Width;
             var height = shape.Height;
             var scale = _fontScales.GetValueOrDefault(index, 1f);
@@ -46,25 +70,17 @@ public partial class TemplateEditor
             {
                 TemplateId = model.TemplateId,
                 ExpectedFileHash = model.FileHash,
-                Changes = [new TemplateEditorShapeChangeDto
-                {
-                    Index = index, Data = shownData,
-                    Width = width != before.Width ? width : null,
-                    Height = height != before.Height ? height : null,
-                    FontScale = scale != 1f ? scale : null,
-                    TextProperties = textProperties is { Count: > 0 } ? textProperties : null,
-                    FontHeightPoints = shape.TypeName == "Text" && shape.FontHeightPoints != before.FontHeightPoints
-                        ? shape.FontHeightPoints : null,
-                }],
+                Changes = [change],
             });
             if (!IsCurrent() || shownData != DisplayData(shape) || width != shape.Width || height != shape.Height
-                || scale != _fontScales.GetValueOrDefault(index, 1f)) return;
+                || scale != _fontScales.GetValueOrDefault(index, 1f)
+                || change.X.HasValue && x != shape.X || change.Y.HasValue && y != shape.Y) return;
             ApplyDataPreview(shape, index, preview);
-            // Правки панелей не перерисовывают канву после ответа — растр и рамка строки
-            // «Текста» применяются здесь (П17.10).
-            await InvokeAsync(StateHasChanged);
-            // Правки панелей не перерисовывают канву после ответа — растр и рамка строки
-            // «Текста» применяются здесь (П17.10).
+            if (keepWindowsOrigin && shape.RasterPngBase64 != null && x == shape.X && y == shape.Y)
+            {
+                shape.X = (float)Math.Clamp(Math.Ceiling(Math.Max(0, x + oldOffsetX) - shape.RasterOffsetXDots), 0, MaximumPosition(true));
+                shape.Y = (float)Math.Clamp(Math.Ceiling(Math.Max(0, y + oldOffsetY) - shape.RasterOffsetYDots), 0, MaximumPosition(false));
+            }
             await InvokeAsync(StateHasChanged);
         }
         catch (Exception ex)

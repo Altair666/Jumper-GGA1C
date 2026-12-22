@@ -88,7 +88,7 @@ public static class LabelPreview
     /// </summary>
     public static (byte[] Png, int WidthDots, int HeightDots, double OffsetXDots, double OffsetYDots, Size SourceSize)? RenderShapePng(EzpxShape shape, float dpi)
     {
-        string data = shape is EzpxGraphic graphic ? graphic.Data : "";
+        string data = PreviewData(shape);
 
         Bitmap? bitmap;
         double offsetX = 0, offsetY = 0;
@@ -100,6 +100,12 @@ public static class LabelPreview
                 bitmap = rendered.Bitmap;
                 offsetX = rendered.X - (double)shape.X;
                 offsetY = rendered.Y - (double)shape.Y;
+                break;
+            case EzpxRasterShape { TypeName: "WindowTextBox" } wrapped:
+                bitmap = RasterShapeBitmaps.WindowTextBoxBitmap(wrapped, data, dpi);
+                var origin = TextRasterGeometry.WrappedTextOrigin(wrapped, bitmap);
+                offsetX = origin.X - (double)shape.X;
+                offsetY = origin.Y - (double)shape.Y;
                 break;
             case EzpxRasterShape { TypeName: "Image" } image:
                 try
@@ -116,7 +122,6 @@ public static class LabelPreview
             case EzpxRasterShape raster:
                 bitmap = shape.TypeName switch
                 {
-                    "WindowTextBox" => RasterShapeBitmaps.WindowTextBoxBitmap(raster, data, dpi),
                     "GdiWindowTextBox" => RasterShapeBitmaps.GdiTextBoxBitmap(raster, data, dpi),
                     "Ellipse" => RasterShapeBitmaps.EllipseBitmap(raster),
                     _ => null,
@@ -142,7 +147,8 @@ public static class LabelPreview
             // Белый → прозрачный, как Image.Draw → MakeTransparent(White) у GoLabel: иначе
             // растровые тексты-картинки рисуют на канве белую плашку поверх соседних объектов
             // (замечено пользователем 30.11 на блоках 7 и 9; в печати белого не видно).
-            bitmap.MakeTransparent(Color.White);
+            if (!EzpxTextProperties.IsWindowsText(shape.TypeName) || !EzpxTextProperties.IsInverse(shape))
+                bitmap.MakeTransparent(Color.White);
             using var stream = new MemoryStream();
             bitmap.Save(stream, ImageFormat.Png);
             return (stream.ToArray(), bitmap.Width, bitmap.Height, offsetX, offsetY, sourceSize);
@@ -184,11 +190,15 @@ public static class LabelPreview
         return stream.ToArray();
     }
 
+    private static string PreviewData(EzpxShape shape) => shape is not EzpxGraphic graphic ? ""
+        : graphic.FormatType != "None" && EzpxTextProperties.IsWindowsText(shape.TypeName)
+            ? EzpxWindowsTextFormat.Render(graphic, graphic.Data) : graphic.Data;
+
     private static void DrawShape(Graphics g, EzpxShape shape, float dpi)
     {
         int x = shape.XInPixel;
         int y = shape.YInPixel;
-        var data = shape is EzpxGraphic graphic ? graphic.Data : "";
+        var data = PreviewData(shape);
         bool hidden = !shape.IsPrint;
 
         try
@@ -252,6 +262,11 @@ public static class LabelPreview
             _ => null,
         };
 
+        if (bitmap != null && shape.TypeName == "WindowTextBox")
+        {
+            var origin = TextRasterGeometry.WrappedTextOrigin(shape, bitmap);
+            (x, y) = (origin.X, origin.Y);
+        }
         if (bitmap == null || hidden)
         {
             // Скрытый объект рисуем серой рамкой: он виден в редакторе, но не печатается.
