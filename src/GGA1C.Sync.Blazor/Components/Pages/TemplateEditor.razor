@@ -683,7 +683,21 @@ else
                         {
                             <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
                         }
-                        @if (Selected.Width != null && !EzpxTextProperties.IsWindowsText(Selected.TypeName))
+                        @if (Selected is { BarcodeDimensionsEditable: true } barcode)
+                        {
+                            <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
+                            @foreach (var dimension in Enum.GetValues<BarcodeDimension>())
+                            {
+                                var (min, max, caption) = EzpxBarcodeDimensions.Get(dimension);
+                                <MudNumericField @key="(barcode.Index, Unit, dimension)" T="double" Label="@UnitLabel(caption)"
+                                                 Value="@(BarcodeDots(barcode, dimension) * BarcodeUnitsPerDot)"
+                                                 ValueChanged="v => SetBarcodeDimensionAsync(barcode, dimension, v)" Format="0.###"
+                                                 Disabled="@(Busy || barcode.Locked)" Step="@BarcodeUnitsPerDot"
+                                                 Min="@(min * BarcodeUnitsPerDot)" Max="@(max * BarcodeUnitsPerDot)"
+                                                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                            }
+                        }
+                        @if (Selected.Width != null && Selected.TypeName != "BarCode" && !EzpxTextProperties.IsWindowsText(Selected.TypeName))
                         {
                             var widthBounds = PanelDimensionBounds(Selected, true);
                             var heightBounds = PanelDimensionBounds(Selected, false);
@@ -979,7 +993,7 @@ else
     private Dictionary<int, ShapeSnapshot> _savedShapes = new();
     private readonly Dictionary<(int Index, string Field), string> _propertyErrors = new();
 
-    private sealed record ShapeSnapshot(float X, float Y, float? Width, float? Height, string Data,
+    private sealed record ShapeSnapshot(float X, float Y, float? Width, float? Height, float? BarcodeNarrowDots, string Data,
         string ItemLabel, bool Locked, bool IsPrint, string TextAlign, bool Bold, bool Italic,
         bool Underline, string FontFamily, float FontHeightPoints, Dictionary<string, string> FigureProperties,
         Dictionary<string, string> ImageProperties, float FontWidth, float? FontWidthRatio,
@@ -988,7 +1002,7 @@ else
         TemplateEditorWindowsFormatDto? WindowsFormat,
         bool IsCheckDigit, bool IsInverse, bool IsUTF8, bool UsePrinterClock, bool RemoveEmpty)
     {
-        public static ShapeSnapshot From(TemplateEditorShapeDto s) => new(s.X, s.Y, s.Width, s.Height, s.Data,
+        public static ShapeSnapshot From(TemplateEditorShapeDto s) => new(s.X, s.Y, s.Width, s.Height, s.BarcodeNarrowDots, s.Data,
             s.ItemLabel, s.Locked, s.IsPrint, s.TextAlign, s.Bold, s.Italic, s.Underline, s.FontFamily, s.FontHeightPoints,
             s.FigureProperties, s.ImageProperties, s.FontWidth, s.FontWidthRatio, s.RotationDegrees,
             s.DirectionEditable, s.BoundingAlignment, s.AutoFontResize,
@@ -1125,7 +1139,12 @@ else
             {
                 if (preview.Rasters.ContainsKey(change.Index) && model.Shapes.FirstOrDefault(s => s.Index == change.Index) is { } shape
                     && DisplayData(shape) == change.Data)
-                    ApplyDataPreview(shape, change.Index, preview);
+                {
+                    var current = BuildDataPreviewChange(shape);
+                    if (current.Width == change.Width && current.Height == change.Height
+                        && current.BarcodeNarrowDots == change.BarcodeNarrowDots)
+                        ApplyDataPreview(shape, change.Index, preview);
+                }
             }
         }
         catch (Exception ex)
@@ -1738,9 +1757,14 @@ else
             if (original > 0)
                 _fontScales[index] = _fontScales.GetValueOrDefault(index, 1f) * shape.FontHeightPoints / original;
         }
+        else if (shape.BarcodeDimensionsEditable)
+        {
+            if (kx != 1)
+                foreach (var dimension in Enum.GetValues<BarcodeDimension>())
+                    SetBarcodeDots(shape, dimension, (float)(BarcodeDots(shape, dimension) * kx));
+        }
         else if (shape.Width is { } width && shape.Height is { } height)
         {
-            // Width штатного штрихкода — ширина модуля, а не всего растра.
             shape.Width = (float)(width * kx);
             shape.Height = (float)(height * ky);
             if (shape.TypeName == "WindowText")
@@ -2541,6 +2565,7 @@ else
 
     private (double Min, double Max)? ResizeScaleBounds(TemplateEditorShapeDto shape, bool horizontal)
     {
+        if (shape.BarcodeDimensionsEditable) return BarcodeResizeBounds(shape);
         if (shape.ResizeMode == "text" && shape.FontHeightPoints > 0 && UnclampedFontSizeMm(shape) is > 0 and var em)
         {
             // Холст ограничивает видимый кегль. Во время жеста используем тот же предел,
@@ -2617,7 +2642,7 @@ else
 
     private (double Width, double Height) BboxMm(TemplateEditorShapeDto shape)
     {
-        if (shape.IsRaster && shape.TypeName is not ("Image" or "Ellipse"))
+        if (shape.TypeName == "BarCode" || shape.IsRaster && shape.TypeName is not ("Image" or "Ellipse"))
         {
             return (shape.RasterWidthDots / Model!.DotsPerMm, shape.RasterHeightDots / Model!.DotsPerMm);
         }
@@ -2979,6 +3004,9 @@ else
             });
             AdoptObjectModel(saved);
             SetupEdits = ToSetupEdits(Model.Setup);
+            // Сохранённый EZPX содержит ^F, а не значения открытого буфера.
+            if (CurrentBuffer != null && saved.Shapes.Any(s => s.TypeName == "BarCode" && s.Data.Contains("^F")))
+                await RefreshBufferSubstitutionAsync();
             await Notify.Success("Правки сохранены новой версией файла.");
         }
         catch (Exception ex)
@@ -3038,6 +3066,7 @@ else
                 Y = s.Y != before.Y ? s.Y : null,
                 Width = s.Width != before.Width ? s.Width : null,
                 Height = s.Height != before.Height ? s.Height : null,
+                BarcodeNarrowDots = s.BarcodeNarrowDots != before.BarcodeNarrowDots ? s.BarcodeNarrowDots : null,
                 Data = s.ShowsData && !s.HasLinkedData && s.Data != before.Data ? s.Data : null,
                 ItemLabel = s.ItemLabel != before.ItemLabel ? s.ItemLabel : null,
                 Locked = s.Locked != before.Locked ? s.Locked : null,

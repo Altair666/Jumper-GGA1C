@@ -228,6 +228,9 @@ public class TemplateEditorShapeDto
 
     public float? Height { get; set; }
 
+    /// <summary>Ширина узкой полосы 1D-штрихкода в точках; null — не задана.</summary>
+    public float? BarcodeNarrowDots { get; set; }
+
     public string Data { get; set; } = "";
 
     public bool IsPrint { get; set; }
@@ -240,6 +243,8 @@ public class TemplateEditorShapeDto
 
     /// <summary>Растр объекта в PNG (base64); размеры в точках — <see cref="RasterWidthDots"/> и высота.</summary>
     public string? RasterPngBase64 { get; set; }
+
+    public bool BarcodeDimensionsEditable { get; set; }
 
     public int RasterWidthDots { get; set; }
 
@@ -433,6 +438,9 @@ public class TemplateEditorShapeChangeDto
     public float? Width { get; set; }
 
     public float? Height { get; set; }
+
+    /// <summary>Ширина узкой полосы 1D-штрихкода в точках; null — не задана.</summary>
+    public float? BarcodeNarrowDots { get; set; }
 
     /// <summary>Данные объекта: текст, код переменной, подпись штрихкода. null — не менять.</summary>
     public string? Data { get; set; }

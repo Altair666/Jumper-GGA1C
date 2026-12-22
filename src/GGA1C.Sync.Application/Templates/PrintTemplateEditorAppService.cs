@@ -450,6 +450,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 Y = s.Y,
                 Width = SizeOf(s).Width,
                 Height = SizeOf(s).Height,
+                BarcodeNarrowDots = (s as EzpxBarCode)?.Narrow,
+                BarcodeDimensionsEditable = s is EzpxBarCode code && EzpxBarcodeDimensions.CanEdit(code),
                 ResizeMode = ResizeModeOf(s),
                 Data = s is EzpxGraphic g ? g.Data : "",
                 IsPrint = s.IsPrint,
@@ -544,6 +546,12 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 };
             }
 
+            // Для пустых или неподдержанных кодов используем рамку из EZPX, не Width полосы.
+            if (s is EzpxBarCode barcode)
+            {
+                dto.RasterWidthDots = Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Width));
+                dto.RasterHeightDots = Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Height));
+            }
             if (LabelPreview.RenderShapePng(s, dpi) is { } raster)
             {
                 dto.IsRaster = true;
@@ -641,13 +649,13 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             c.Index, c.X, c.Y, c.Width, c.Height, c.Data, c.Remove, c.FontScale,
             c.TextAlign, c.Bold, c.Italic, c.Underline, c.FontFamily, c.FontHeightPoints,
             c.ItemLabel, c.Locked, c.IsPrint, c.FigureProperties, c.ImageProperties,
-            c.TextProperties)).ToArray();
+            c.TextProperties, c.BarcodeNarrowDots)).ToArray();
     }
 
     private static string ResizeModeOf(EzpxShape shape) => shape switch
     {
         EzpxText => "text",
-        EzpxBarCode => "uniform",
+        EzpxBarCode barcode => EzpxBarcodeDimensions.CanEdit(barcode) ? "uniform" : "none",
         EzpxRectangle => "free",
         EzpxLine { LineShape: LineShape.HLine } => "line-x",
         EzpxLine { LineShape: LineShape.VLine } => "line-y",

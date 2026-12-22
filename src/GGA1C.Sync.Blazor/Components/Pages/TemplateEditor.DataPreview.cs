@@ -36,6 +36,7 @@ public partial class TemplateEditor
             Y = EzpxTextProperties.IsWindowsText(shape.TypeName) && shape.Y != before.Y ? shape.Y : null,
             Width = shape.Width != before.Width ? shape.Width : null,
             Height = shape.Height != before.Height ? shape.Height : null,
+            BarcodeNarrowDots = shape.BarcodeNarrowDots != before.BarcodeNarrowDots ? shape.BarcodeNarrowDots : null,
             FontScale = scale != 1f ? scale : null,
             TextProperties = textProperties.Count > 0 ? textProperties : null,
             FontHeightPoints = shape.TypeName == "Text" && shape.FontHeightPoints != before.FontHeightPoints
@@ -65,6 +66,7 @@ public partial class TemplateEditor
             var oldOffsetY = shape.RasterOffsetYDots;
             var width = shape.Width;
             var height = shape.Height;
+            var narrow = shape.BarcodeNarrowDots;
             var scale = _fontScales.GetValueOrDefault(index, 1f);
             var preview = await EditorService.RenderPreviewAsync(new TemplateEditorChangesDto
             {
@@ -73,7 +75,7 @@ public partial class TemplateEditor
                 Changes = [change],
             });
             if (!IsCurrent() || shownData != DisplayData(shape) || width != shape.Width || height != shape.Height
-                || scale != _fontScales.GetValueOrDefault(index, 1f)
+                || narrow != shape.BarcodeNarrowDots || scale != _fontScales.GetValueOrDefault(index, 1f)
                 || change.X.HasValue && x != shape.X || change.Y.HasValue && y != shape.Y) return;
             ApplyDataPreview(shape, index, preview);
             if (keepWindowsOrigin && shape.RasterPngBase64 != null && x == shape.X && y == shape.Y)

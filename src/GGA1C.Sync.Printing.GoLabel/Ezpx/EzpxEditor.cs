@@ -61,7 +61,8 @@ public sealed record EzpxShapeEdit(
     bool? IsPrint = null,
     IReadOnlyDictionary<string, string>? FigureProperties = null,
     IReadOnlyDictionary<string, string>? ImageProperties = null,
-    IReadOnlyDictionary<string, string>? TextProperties = null);
+    IReadOnlyDictionary<string, string>? TextProperties = null,
+    float? BarcodeNarrowDots = null);
 
 public sealed partial class EzpxEditor
 {
@@ -224,6 +225,9 @@ public sealed partial class EzpxEditor
             if (edit.TextProperties is { Count: > 0 } textPatch)
                 EzpxTextProperties.Apply(shape, textPatch);
 
+            if (edit.BarcodeNarrowDots.HasValue && shape is not EzpxBarCode)
+                throw new InvalidOperationException("Узкая линия относится только к штрихкоду.");
+
             switch (shape)
             {
                 case EzpxRasterShape raster:
@@ -344,15 +348,28 @@ public sealed partial class EzpxEditor
 
     private static void ApplySizeToBarCode(EzpxBarCode barcode, XElement e, EzpxShapeEdit edit)
     {
-        if (edit.Width is { } w)
+        var wide = edit.Width != barcode.Width ? edit.Width : null;
+        var height = edit.Height != barcode.Height ? edit.Height : null;
+        var narrow = edit.BarcodeNarrowDots != barcode.Narrow ? edit.BarcodeNarrowDots : null;
+        if (wide is null && height is null && narrow is null) return;
+        if (!EzpxBarcodeDimensions.CanEdit(barcode))
+            throw new InvalidOperationException("Редактирование размеров этого штрихкода не поддерживается.");
+
+        Check(wide, BarcodeDimension.Wide);
+        Check(height, BarcodeDimension.Height);
+        Check(narrow, BarcodeDimension.Narrow);
+        // Нативный GoLabel читает размеры полос только из атрибутов. Старые дочерние
+        // элементы, если они уже есть, не переписываем и не используем как источник.
+        if (wide is { } w) SetAttr(e, "Width", barcode.Width = w);
+        if (height is { } h) SetAttr(e, "Height", barcode.Height = h);
+        if (narrow is { } n) SetAttr(e, "Narrow", barcode.Narrow = n);
+
+        static void Check(float? value, BarcodeDimension dimension)
         {
-            barcode.Width = w;
-            SetChild(e, "Width", w);
-        }
-        if (edit.Height is { } h)
-        {
-            barcode.Height = h;
-            SetChild(e, "Height", h);
+            if (value is not { } dots) return;
+            var (min, max, caption) = EzpxBarcodeDimensions.Get(dimension);
+            if (!float.IsFinite(dots) || dots < min || dots > max)
+                throw new InvalidOperationException($"{caption}: допустимо от {min} до {max} точек.");
         }
     }
 
