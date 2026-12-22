@@ -19,19 +19,74 @@
 .sync-editor-zoom button:hover { background: var(--mud-palette-action-default-hover); }
 #sync-zoom-reset { min-width: 62px; font-variant-numeric: tabular-nums; }
 .sync-editor-body { display: flex; gap: 8px; align-items: stretch; }
-.sync-editor-side { flex: 0 0 320px; min-width: 0; max-height: 80vh; display: flex; flex-direction: column; overflow: hidden; }
+.sync-editor-side {
+    --sync-side-font-size: var(--mud-typography-body2-size);
+    --sync-side-line-height: var(--mud-typography-body2-lineheight);
+    --sync-side-field-padding: 6px;
+    --sync-side-control-height: calc(1lh + 2 * var(--sync-side-field-padding));
+    flex: 0 0 320px;
+    min-width: 0;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
 .sync-editor-side-tabs { flex: 0 0 auto; }
 .sync-editor-side-tabs button { flex: 1 1 0; }
 .sync-editor-side-pane { flex: 1 1 auto; min-height: 0; overflow: auto; }
 /* Общие компактные ряды свойств — для любого типа объекта. */
 .sync-prop-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; align-items: start; }
 .sync-prop-row > * { min-width: 0; }
-.sync-prop-name { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
-.sync-prop-delete.mud-icon-button { width: 40px; height: 40px; margin-block-end: 4px; }
+.sync-prop-name, .sync-prop-output { grid-template-columns: minmax(0, 1fr) max-content; align-items: end; }
+.sync-prop-rotation { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .sync-image-halftones { column-gap: 4px; }
 .sync-prop-style-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 8px; }
+.sync-editor-side-tabs button,
 .sync-editor-side .mud-switch .mud-typography,
 .sync-editor-side .mud-radio .mud-typography,
+.sync-editor-side .mud-typography-subtitle2,
+.sync-editor-side .mud-input.mud-input-outlined,
+.sync-editor-side .mud-input-control > .mud-input-control-input-container > .mud-input-label-outlined,
+.sync-editor-side .sync-prop-delete.mud-icon-button,
+.sync-editor-side .sync-prop-output-button.mud-button-root {
+    font-size: var(--sync-side-font-size);
+    line-height: var(--sync-side-line-height);
+}
+.sync-editor-side-tabs button { font-family: var(--mud-typography-default-family); }
+.sync-editor-side .mud-input.mud-input-outlined > :is(input, div.mud-input-slot).mud-input-root-outlined {
+    padding-block: var(--sync-side-field-padding);
+}
+.sync-editor-side .mud-input.mud-input-outlined > textarea.mud-input-root-outlined {
+    margin-block-start: 0;
+    padding-block: var(--sync-side-field-padding);
+    mask-image: linear-gradient(to bottom, transparent var(--sync-side-field-padding), black var(--sync-side-field-padding));
+}
+.sync-editor-side .sync-prop-output .mud-input.mud-input-outlined > input.mud-input-root-outlined {
+    padding-inline: 8px;
+    text-overflow: ellipsis;
+}
+.sync-editor-side .mud-input.mud-input-outlined:not(.mud-shrink, :focus-within, :has(:-webkit-autofill))
+    ~ .mud-input-label-outlined.mud-input-label-margin-dense {
+    transform: translate(14px, var(--sync-side-field-padding));
+}
+.sync-editor-side .mud-input.mud-input-outlined > .mud-input-outlined-border legend {
+    font-size: calc(.75 * var(--sync-side-font-size));
+}
+.sync-editor-side .sync-prop-delete.mud-icon-button,
+.sync-editor-side .sync-prop-output-button.mud-button-root {
+    height: var(--sync-side-control-height);
+    margin-block-end: 4px;
+}
+.sync-editor-side .sync-prop-delete.mud-icon-button {
+    width: var(--sync-side-control-height);
+    padding: 0;
+}
+.sync-prop-delete.mud-icon-button svg { width: 18px; height: 18px; }
+.sync-editor-side .sync-prop-output-button.mud-button-root {
+    padding: 0 8px;
+    text-transform: none;
+    white-space: nowrap;
+}
 .sync-editor-toolbar .mud-switch .mud-typography {
     font-size: var(--mud-typography-body2-size);
     line-height: var(--mud-typography-body2-lineheight);

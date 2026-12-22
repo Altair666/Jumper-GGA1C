@@ -792,20 +792,22 @@ else
                         }
                         @if (Selected.WindowsDirection is { } direction)
                         {
-                            <MudSelect @key='(Selected.Index, "windows-direction")' T="string" Label="@EzpxTextProperties.RotateCaption"
-                                       Value="@direction" ValueChanged="SetWindowsDirectionAsync" Disabled="@Selected.Locked"
-                                       Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1">
-                                @foreach (var (value, caption) in EzpxTextProperties.WindowsDirections.Take(Selected.TypeName == "WindowText" ? 8 : 4))
+                            <div class="@(Selected.WindowsAngle.HasValue ? "sync-prop-row sync-prop-rotation" : null)">
+                                <MudSelect @key='(Selected.Index, "windows-direction")' T="string" Label="@EzpxTextProperties.RotateCaption"
+                                           Value="@direction" ValueChanged="SetWindowsDirectionAsync" Disabled="@Selected.Locked"
+                                           Variant="Variant.Outlined" Margin="Margin.Dense">
+                                    @foreach (var (value, caption) in EzpxTextProperties.WindowsDirections.Take(Selected.TypeName == "WindowText" ? 8 : 4))
+                                    {
+                                        <MudSelectItem T="string" Value="@value">@caption</MudSelectItem>
+                                    }
+                                </MudSelect>
+                                @if (Selected.WindowsAngle is { } angle)
                                 {
-                                    <MudSelectItem T="string" Value="@value">@caption</MudSelectItem>
+                                    <MudNumericField @key='(Selected.Index, "windows-angle")' T="double" Label="Угол (°)"
+                                                     Value="@((double)angle)" ValueChanged="SetWindowsAngleAsync" Format="0" Min="0" Max="359" Step="1"
+                                                     Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
                                 }
-                            </MudSelect>
-                        }
-                        @if (Selected.WindowsAngle is { } angle)
-                        {
-                            <MudNumericField @key='(Selected.Index, "windows-angle")' T="double" Label="Угол (°)"
-                                             Value="@((double)angle)" ValueChanged="SetWindowsAngleAsync" Format="0" Min="0" Max="359" Step="1"
-                                             Disabled="@Selected.Locked" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" Class="mb-1" />
+                            </div>
                         }
                         @if (Selected.FontWidthRatio is { })
                         {
@@ -818,7 +820,19 @@ else
                             <MudTextField T="string" Label="Тип шрифта" Value="@fontType" ReadOnly="true" title="@fontType"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
                         }
-                        @if (isTextBlock && (Selected.FontIsTrueType || Selected.WindowsDirection != null))
+                        @if (Selected.WindowsDirection != null)
+                        {
+                            <div class="sync-prop-row sync-prop-output">
+                                <MudTextField T="string" Label="Шрифт" Value="@Selected.FontFamily" ReadOnly="true" title="@Selected.FontFamily"
+                                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                @if (Selected.WindowsFormat != null)
+                                {
+                                    <MudButton Class="sync-prop-output-button" Size="Size.Small" Variant="Variant.Outlined" Disabled="@Selected.Locked"
+                                               OnClick="OpenWindowsFormatAsync">@EzpxWindowsTextFormat.ButtonCaption</MudButton>
+                                }
+                            </div>
+                        }
+                        else if (Selected.FontIsTrueType)
                         {
                             <MudTextField T="string" Label="Шрифт" Value="@Selected.FontFamily" ReadOnly="true" title="@Selected.FontFamily"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
@@ -826,11 +840,6 @@ else
                         @if (!isTextBlock && Selected.ShowsData)
                         {
                             @DataField(Selected)
-                        }
-                        @if (Selected.WindowsFormat != null)
-                        {
-                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@Selected.Locked"
-                                       OnClick="OpenWindowsFormatAsync">@EzpxWindowsTextFormat.ButtonCaption</MudButton>
                         }
                         <MudText Typo="Typo.subtitle2" Class="mt-2">Управление объектами</MudText>
                         <div class="sync-prop-row">

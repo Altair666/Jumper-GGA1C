@@ -6,7 +6,7 @@ namespace GGA1C.Sync.Printing.GoLabel.Ezpx;
 /// <summary>FrmDataFormat/clsFormat GoLabel II: сохраняются только FormatType и P1–P4.</summary>
 public sealed record EzpxWindowsTextFormat(string Type, string P1 = "", string P2 = "", string P3 = "", string P4 = "")
 {
-    public const string ButtonCaption = "Форматировать настройки вывода";
+    public const string ButtonCaption = "Настройки вывода";
     public static readonly (string Value, string Caption)[] Types =
     [
         ("None", "Никто"), ("Numeric", "Числовые данные"), ("Date", "Дата"), ("Time", "Время"),
