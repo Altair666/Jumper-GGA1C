@@ -1,0 +1,81 @@
+@using GGA1C.Sync.Printing.GoLabel.Ezpx
+@using GGA1C.Sync.Templates
+@using System.Drawing
+
+<MudDialog>
+    <DialogContent>
+        <MudSelect T="string" Label="Шрифт" Value="@_draft.FontFamily" ValueChanged="SelectFamily"
+                   Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2">
+            @foreach (var family in AvailableFamilies)
+            {
+                <MudSelectItem T="string" Value="@family">@family</MudSelectItem>
+            }
+        </MudSelect>
+        <MudNumericField T="float" Label="Размер точки" Value="@_draft.FontPoints"
+                         ValueChanged="v => _draft = _draft with { FontPoints = v }" Format="0.##"
+                         Max="@EzpxBarcodeProperties.MaximumFontPoints" Step="1" HideSpinButtons="true"
+                         Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudSwitch T="bool" Value="@HasStyle(FontStyle.Bold)" ValueChanged="v => SetStyle(FontStyle.Bold, v)" Color="MudBlazor.Color.Primary">Полужирный</MudSwitch>
+        <MudSwitch T="bool" Value="@HasStyle(FontStyle.Italic)" ValueChanged="v => SetStyle(FontStyle.Italic, v)" Color="MudBlazor.Color.Primary">Курсив</MudSwitch>
+        <MudSwitch T="bool" Value="@HasStyle(FontStyle.Underline)" ValueChanged="v => SetStyle(FontStyle.Underline, v)" Color="MudBlazor.Color.Primary">Подчёркнутый</MudSwitch>
+        <MudSwitch T="bool" Value="@HasStyle(FontStyle.Strikeout)" ValueChanged="v => SetStyle(FontStyle.Strikeout, v)" Color="MudBlazor.Color.Primary">Зачёркнутый</MudSwitch>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Отмена</MudButton>
+        <MudButton Variant="Variant.Filled" Color="MudBlazor.Color.Primary" Disabled="@(!CanApply)"
+                   OnClick="() => Dialog.Close(DialogResult.Ok(_draft))">ОК</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+    [Parameter, EditorRequired] public TemplateEditorBarcodeSettingsDto Original { get; set; } = null!;
+
+    private TemplateEditorBarcodeSettingsDto _draft = null!;
+    private readonly Dictionary<string, int> _families = new(StringComparer.OrdinalIgnoreCase);
+    private string[] AvailableFamilies { get; set; } = [];
+
+    protected override void OnInitialized()
+    {
+        _draft = Original;
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (var family in FontFamily.Families)
+            {
+                using (family)
+                {
+                    var name = family.Name;
+                    if (name.IndexOfAny([',', '\r', '\n']) >= 0) continue;
+                    var styles = 0;
+                    for (int i = 0; i < 4; i++)
+                        if (family.IsStyleAvailable((FontStyle)i)) styles |= 1 << i;
+                    if (styles != 0) _families.TryAdd(name, styles);
+                }
+            }
+        }
+        AvailableFamilies = _families.Keys.Append(Original.FontFamily).Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+
+    private bool CanApply => _draft == Original || float.IsFinite(_draft.FontPoints)
+        && _draft.FontPoints is > 0 and <= EzpxBarcodeProperties.MaximumFontPoints
+        && _families.TryGetValue(_draft.FontFamily, out int styles) && (styles & (1 << (_draft.FontStyle & 3))) != 0;
+
+    private bool HasStyle(FontStyle style) => (_draft.FontStyle & (int)style) != 0;
+
+    private void SetStyle(FontStyle style, bool on) => _draft = _draft with
+    {
+        FontStyle = on ? _draft.FontStyle | (int)style : _draft.FontStyle & ~(int)style,
+    };
+
+    private void SelectFamily(string family)
+    {
+        var fontStyle = _draft.FontStyle;
+        if (_families.TryGetValue(family, out int available) && (available & (1 << (fontStyle & 3))) == 0)
+        {
+            for (int i = 0; i < 4; i++)
+                if ((available & (1 << i)) != 0) { fontStyle = (fontStyle & ~3) | i; break; }
+        }
+        _draft = _draft with { FontFamily = family, FontStyle = fontStyle };
+    }
+}

@@ -6,8 +6,8 @@ public enum BarcodeDimension { Height, Narrow, Wide }
 public static class EzpxBarcodeDimensions
 {
     public static bool CanEdit(EzpxBarCode barcode) =>
-        barcode.Symbology == BarCodeType.Code39 && barcode.Direction == Orientation.Angle0
-        && barcode.CaptionAlignment is CaptionType.TopAndLeft or CaptionType.BottomAndCenter;
+        barcode.Symbology == BarCodeType.Code39 && barcode.Direction is >= Orientation.Angle0 and <= Orientation.Angle270
+        && Enum.IsDefined(barcode.CaptionAlignment);
 
     public static (float Min, float Max, string Caption) Get(BarcodeDimension dimension) => dimension switch
     {

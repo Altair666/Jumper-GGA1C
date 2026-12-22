@@ -21,7 +21,8 @@ public partial class TemplateEditor
         shape.Data = data;
         // Векторный текст меняется сразу при рендере Razor. Растр нужен также для штрихкода,
         // который сейчас показывался заглушкой (пустые/некодируемые данные).
-        if (CanRefreshDataPreview(shape)) await RefreshDataPreviewAsync(shape, debounce: true);
+        if (CanRefreshDataPreview(shape)) await RefreshDataPreviewAsync(shape, debounce: true,
+            keepRasterOrigin: shape.BarcodeSettings is { Rotation: not 0 });
     }
 
     private TemplateEditorShapeChangeDto BuildDataPreviewChange(TemplateEditorShapeDto shape)
@@ -37,6 +38,7 @@ public partial class TemplateEditor
             Width = shape.Width != before.Width ? shape.Width : null,
             Height = shape.Height != before.Height ? shape.Height : null,
             BarcodeNarrowDots = shape.BarcodeNarrowDots != before.BarcodeNarrowDots ? shape.BarcodeNarrowDots : null,
+            BarcodeSettings = shape.BarcodeSettings != before.BarcodeSettings ? shape.BarcodeSettings : null,
             FontScale = scale != 1f ? scale : null,
             TextProperties = textProperties.Count > 0 ? textProperties : null,
             FontHeightPoints = shape.TypeName == "Text" && shape.FontHeightPoints != before.FontHeightPoints
@@ -45,7 +47,7 @@ public partial class TemplateEditor
     }
 
     private async Task RefreshDataPreviewAsync(TemplateEditorShapeDto shape, bool debounce = false,
-        bool keepWindowsOrigin = false)
+        bool keepRasterOrigin = false)
     {
         if (Model is not { } model) return;
         var index = shape.Index;
@@ -67,6 +69,7 @@ public partial class TemplateEditor
             var width = shape.Width;
             var height = shape.Height;
             var narrow = shape.BarcodeNarrowDots;
+            var barcodeSettings = shape.BarcodeSettings;
             var scale = _fontScales.GetValueOrDefault(index, 1f);
             var preview = await EditorService.RenderPreviewAsync(new TemplateEditorChangesDto
             {
@@ -75,10 +78,11 @@ public partial class TemplateEditor
                 Changes = [change],
             });
             if (!IsCurrent() || shownData != DisplayData(shape) || width != shape.Width || height != shape.Height
-                || narrow != shape.BarcodeNarrowDots || scale != _fontScales.GetValueOrDefault(index, 1f)
+                || narrow != shape.BarcodeNarrowDots || barcodeSettings != shape.BarcodeSettings
+                || scale != _fontScales.GetValueOrDefault(index, 1f)
                 || change.X.HasValue && x != shape.X || change.Y.HasValue && y != shape.Y) return;
             ApplyDataPreview(shape, index, preview);
-            if (keepWindowsOrigin && shape.RasterPngBase64 != null && x == shape.X && y == shape.Y)
+            if (keepRasterOrigin && shape.RasterPngBase64 != null && x == shape.X && y == shape.Y)
             {
                 shape.X = (float)Math.Clamp(Math.Ceiling(Math.Max(0, x + oldOffsetX) - shape.RasterOffsetXDots), 0, MaximumPosition(true));
                 shape.Y = (float)Math.Clamp(Math.Ceiling(Math.Max(0, y + oldOffsetY) - shape.RasterOffsetYDots), 0, MaximumPosition(false));

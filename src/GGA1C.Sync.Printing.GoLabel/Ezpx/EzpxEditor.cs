@@ -62,7 +62,8 @@ public sealed record EzpxShapeEdit(
     IReadOnlyDictionary<string, string>? FigureProperties = null,
     IReadOnlyDictionary<string, string>? ImageProperties = null,
     IReadOnlyDictionary<string, string>? TextProperties = null,
-    float? BarcodeNarrowDots = null);
+    float? BarcodeNarrowDots = null,
+    EzpxBarcodeSettings? BarcodeSettings = null);
 
 public sealed partial class EzpxEditor
 {
@@ -225,6 +226,8 @@ public sealed partial class EzpxEditor
             if (edit.TextProperties is { Count: > 0 } textPatch)
                 EzpxTextProperties.Apply(shape, textPatch);
 
+            if (edit.BarcodeSettings is { } barcodeSettings)
+                EzpxBarcodeProperties.Apply(shape, e, barcodeSettings);
             if (edit.BarcodeNarrowDots.HasValue && shape is not EzpxBarCode)
                 throw new InvalidOperationException("Узкая линия относится только к штрихкоду.");
 

@@ -26,12 +26,14 @@ public sealed class GdiRasterRenderer : IRasterRenderer
             {
                 var b = (EzpxBarCode)request.Shape;
                 string data = request.Job.FillPrintingData(b, bformat: false);
-                using var bitmap = RasterShapeBitmaps.BarCodeBitmap(b, data);
+                using var bitmap = RasterShapeBitmaps.BarCodeBitmap(b, data, request.Job.Dpi);
                 if (bitmap == null)
                 {
                     break;
                 }
-                Raster1Bit.WriteQ(output, b.XInPixel + (int)request.OffsetX, b.YInPixel + (int)request.OffsetY, bitmap);
+                var (dx, dy) = Code39Raster.RasterOffset(b.Direction, bitmap);
+                Raster1Bit.WriteQ(output, b.XInPixel + (int)request.OffsetX + dx,
+                    b.YInPixel + (int)request.OffsetY + dy, bitmap);
                 break;
             }
             case "GdiWindowTextBox":

@@ -7,7 +7,7 @@ using Xunit;
 
 namespace GGA1C.Sync.Printing.Tests;
 
-public sealed class BarcodePanelTests
+public sealed partial class BarcodePanelTests
 {
     private static EzpxEditor Open(Action<XElement>? configure = null)
     {
@@ -91,8 +91,8 @@ public sealed class BarcodePanelTests
 
     [Theory]
     [InlineData("Symbology", "Logmars")]
-    [InlineData("Direction", "Angle90")]
-    [InlineData("CaptionAlignment", "BottomAndLeft")]
+    [InlineData("Symbology", "EAN13")]
+    [InlineData("CaptionAlignment", "99")]
     public void Keeps_unsupported_barcode_sizes_unchanged(string attribute, string value)
     {
         var editor = Open(e => e.SetAttributeValue(attribute, value));

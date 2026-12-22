@@ -193,6 +193,9 @@ public class TemplateSetupDto
 
 public sealed record TemplateEditorWindowsFormatDto(string Type, string P1 = "", string P2 = "", string P3 = "", string P4 = "");
 
+public sealed record TemplateEditorBarcodeSettingsDto(int Rotation, string Alignment, bool BuiltinFont, float OffsetDots,
+    string FontFamily, float FontPoints, int FontStyle);
+
 public class TemplateEditorShapeDto
 {
     public string? LineOrientation { get; set; }
@@ -231,6 +234,8 @@ public class TemplateEditorShapeDto
     /// <summary>Ширина узкой полосы 1D-штрихкода в точках; null — не задана.</summary>
     public float? BarcodeNarrowDots { get; set; }
 
+    public TemplateEditorBarcodeSettingsDto? BarcodeSettings { get; set; }
+
     public string Data { get; set; } = "";
 
     public bool IsPrint { get; set; }
@@ -243,6 +248,8 @@ public class TemplateEditorShapeDto
 
     /// <summary>Растр объекта в PNG (base64); размеры в точках — <see cref="RasterWidthDots"/> и высота.</summary>
     public string? RasterPngBase64 { get; set; }
+
+    public string? BarcodeSymbology { get; set; }
 
     public bool BarcodeDimensionsEditable { get; set; }
 
@@ -441,6 +448,8 @@ public class TemplateEditorShapeChangeDto
 
     /// <summary>Ширина узкой полосы 1D-штрихкода в точках; null — не задана.</summary>
     public float? BarcodeNarrowDots { get; set; }
+
+    public TemplateEditorBarcodeSettingsDto? BarcodeSettings { get; set; }
 
     /// <summary>Данные объекта: текст, код переменной, подпись штрихкода. null — не менять.</summary>
     public string? Data { get; set; }

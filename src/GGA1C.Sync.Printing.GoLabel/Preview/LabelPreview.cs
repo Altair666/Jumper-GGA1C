@@ -131,7 +131,8 @@ public static class LabelPreview
                 // П17 (замечено пользователем: «не работают штрихкоды»): EzpxBarCode — не
                 // EzpxRasterShape, и раньше RenderShapePng возвращал null до проверки Code39 —
                 // штрихкод на канве никогда не рисовался.
-                bitmap = rasterBarcode(barcode, data);
+                bitmap = rasterBarcode(barcode, data, dpi);
+                if (bitmap != null) (offsetX, offsetY) = Code39Raster.RasterOffset(barcode.Direction, bitmap);
                 break;
             default:
                 return null;
@@ -154,7 +155,7 @@ public static class LabelPreview
             return (stream.ToArray(), bitmap.Width, bitmap.Height, offsetX, offsetY, sourceSize);
         }
 
-        static Bitmap? rasterBarcode(EzpxBarCode barcode, string data)
+        static Bitmap? rasterBarcode(EzpxBarCode barcode, string data, float dpi)
         {
             // Code39 канва рисует нашим кодером и как «командный» — тем же путём, что
             // LabelPreview.DrawBarCode; недопустимые для Code39 символы (например, код
@@ -167,10 +168,10 @@ public static class LabelPreview
                 }
                 if (barcode.IsRaster)
                 {
-                    return RasterShapeBitmaps.BarCodeBitmap(barcode, data);
+                    return RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi);
                 }
                 bool code39Family = barcode.Symbology is BarCodeType.Code39 or BarCodeType.Code39Extended;
-                return code39Family ? RasterShapeBitmaps.BarCodeBitmap(barcode, data) : null;
+                return code39Family ? RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi) : null;
             }
             catch (NotSupportedException)
             {
@@ -313,17 +314,12 @@ public static class LabelPreview
     {
         if (barcode.IsRaster)
         {
-            using var bitmap = RasterShapeBitmaps.BarCodeBitmap(barcode, data);
+            using var bitmap = RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi);
             if (bitmap == null)
             {
                 return;
             }
-            if (hidden)
-            {
-                DrawFrame(g, x, y, bitmap.Width, bitmap.Height, 1, hidden: true, dashed: true, caption: "скрыт");
-                return;
-            }
-            g.DrawImage(bitmap, new Rectangle(x, y, bitmap.Width, bitmap.Height));
+            DrawBitmap(bitmap);
             return;
         }
 
@@ -334,15 +330,10 @@ public static class LabelPreview
         {
             try
             {
-                using var bitmap = RasterShapeBitmaps.BarCodeBitmap(barcode, data);
+                using var bitmap = RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi);
                 if (bitmap != null)
                 {
-                    if (hidden)
-                    {
-                        DrawFrame(g, x, y, bitmap.Width, bitmap.Height, 1, hidden: true, dashed: true, caption: "скрыт");
-                        return;
-                    }
-                    g.DrawImage(bitmap, new Rectangle(x, y, bitmap.Width, bitmap.Height));
+                    DrawBitmap(bitmap);
                     return;
                 }
             }
@@ -361,6 +352,15 @@ public static class LabelPreview
         g.DrawRectangle(Pens.Black, x, y, width, barcode.HeightInPixel);
         using var small = new Font("Microsoft Sans Serif", 8f, FontStyle.Regular, GraphicsUnit.Pixel);
         g.DrawString(data, small, Brushes.Black, x + 2, y + 2);
+
+        void DrawBitmap(Bitmap bitmap)
+        {
+            var (dx, dy) = Code39Raster.RasterOffset(barcode.Direction, bitmap);
+            if (hidden)
+                DrawFrame(g, x + dx, y + dy, bitmap.Width, bitmap.Height, 1, hidden: true, dashed: true, caption: "скрыт");
+            else
+                g.DrawImage(bitmap, new Rectangle(x + dx, y + dy, bitmap.Width, bitmap.Height));
+        }
     }
 
     private static void DrawFrame(Graphics g, int x, int y, int width, int height, int stroke,

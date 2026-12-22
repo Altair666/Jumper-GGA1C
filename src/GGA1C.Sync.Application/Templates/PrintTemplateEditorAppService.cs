@@ -450,6 +450,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 Y = s.Y,
                 Width = SizeOf(s).Width,
                 Height = SizeOf(s).Height,
+                BarcodeSymbology = (s as EzpxBarCode)?.Symbology.ToString(),
                 BarcodeNarrowDots = (s as EzpxBarCode)?.Narrow,
                 BarcodeDimensionsEditable = s is EzpxBarCode code && EzpxBarcodeDimensions.CanEdit(code),
                 ResizeMode = ResizeModeOf(s),
@@ -549,6 +550,12 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             // Для пустых или неподдержанных кодов используем рамку из EZPX, не Width полосы.
             if (s is EzpxBarCode barcode)
             {
+                if (dto.BarcodeDimensionsEditable)
+                {
+                    var codeSettings = EzpxBarcodeProperties.Read(barcode);
+                    dto.BarcodeSettings = new(codeSettings.Rotation, codeSettings.Alignment, codeSettings.BuiltinFont,
+                        codeSettings.OffsetDots, codeSettings.FontFamily, codeSettings.FontPoints, codeSettings.FontStyle);
+                }
                 dto.RasterWidthDots = Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Width));
                 dto.RasterHeightDots = Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Height));
             }
@@ -649,7 +656,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             c.Index, c.X, c.Y, c.Width, c.Height, c.Data, c.Remove, c.FontScale,
             c.TextAlign, c.Bold, c.Italic, c.Underline, c.FontFamily, c.FontHeightPoints,
             c.ItemLabel, c.Locked, c.IsPrint, c.FigureProperties, c.ImageProperties,
-            c.TextProperties, c.BarcodeNarrowDots)).ToArray();
+            c.TextProperties, c.BarcodeNarrowDots, c.BarcodeSettings is { } b ? new EzpxBarcodeSettings(b.Rotation,
+                b.Alignment, b.BuiltinFont, b.OffsetDots, b.FontFamily, b.FontPoints, b.FontStyle) : null)).ToArray();
     }
 
     private static string ResizeModeOf(EzpxShape shape) => shape switch

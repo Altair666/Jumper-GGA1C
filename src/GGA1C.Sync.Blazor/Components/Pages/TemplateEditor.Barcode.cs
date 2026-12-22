@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using GGA1C.Sync.Printing;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
 using GGA1C.Sync.Templates;
+using MudBlazor;
 
 namespace GGA1C.Sync.Blazor.Components.Pages;
 
@@ -36,7 +37,8 @@ public partial class TemplateEditor
         var previous = BarcodeDots(shape, dimension);
         if (value == Math.Round(previous * BarcodeUnitsPerDot, 3)) return;
         SetBarcodeDots(shape, dimension, (float)(value / BarcodeUnitsPerDot));
-        if (BarcodeDots(shape, dimension) != previous) await RefreshDataPreviewAsync(shape);
+        if (BarcodeDots(shape, dimension) != previous)
+            await RefreshDataPreviewAsync(shape, keepRasterOrigin: shape.BarcodeSettings is { Rotation: not 0 });
     }
 
     private static (double Min, double Max) BarcodeResizeBounds(TemplateEditorShapeDto shape)
@@ -52,5 +54,45 @@ public partial class TemplateEditor
             upper = Math.Min(upper, Math.Max(1, max / (double)dots));
         }
         return (lower, upper);
+    }
+
+    private static readonly int[] BarcodeRotations = [0, 90, 180, 270];
+    private bool _barcodeFontOpen;
+
+    private async Task SetBarcodeSettingsAsync(TemplateEditorShapeDto shape, TemplateEditorBarcodeSettingsDto value)
+    {
+        if (Selected != shape || Busy || shape.Locked || shape.BarcodeSettings is not { } before || before == value) return;
+        shape.BarcodeSettings = value;
+        await RefreshDataPreviewAsync(shape, keepRasterOrigin: before.Rotation != 0 || value.Rotation != 0);
+    }
+
+    private Task SetBarcodeOffsetAsync(TemplateEditorShapeDto shape, double value)
+    {
+        if (shape.BarcodeSettings is not { BuiltinFont: false } settings || !double.IsFinite(value)
+            || value == Math.Round(settings.OffsetDots * BarcodeUnitsPerDot, 3)) return Task.CompletedTask;
+        var dots = (float)Math.Clamp(value / BarcodeUnitsPerDot,
+            EzpxBarcodeProperties.MinimumOffset, EzpxBarcodeProperties.MaximumOffset);
+        return SetBarcodeSettingsAsync(shape, settings with { OffsetDots = dots });
+    }
+
+    private async Task OpenBarcodeFontAsync(TemplateEditorShapeDto shape)
+    {
+        if (_barcodeFontOpen || Busy || Selected != shape || shape.Locked
+            || shape.BarcodeSettings is not { BuiltinFont: false } settings) return;
+        _barcodeFontOpen = true;
+        try
+        {
+            var dialog = await DialogService.ShowAsync<BarcodeCaptionFontDialog>("Выбрать шрифт",
+                new DialogParameters<BarcodeCaptionFontDialog> { { d => d.Original, settings } },
+                new DialogOptions { CloseOnEscapeKey = true });
+            if (await dialog.Result is { Canceled: false, Data: TemplateEditorBarcodeSettingsDto result }
+                && shape.BarcodeSettings == settings)
+                await SetBarcodeSettingsAsync(shape, result);
+        }
+        finally
+        {
+            _barcodeFontOpen = false;
+            await InvokeAsync(StateHasChanged);
+        }
     }
 }
