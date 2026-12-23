@@ -32,7 +32,7 @@ public static class EzpxBarcodeProperties
         if (next.Symbology != before.Symbology && !EzpxBarcodeSymbologies.TryParse(next.Symbology, out symbology))
             throw new InvalidOperationException("Неизвестная символика одномерного штрихкода.");
 
-        // Смена типа не переписывает свойства, даже если у веб-редактора ещё нет кодера для него.
+        // Смена типа не переписывает свойства, даже если специальные настройки этого типа не редактируются.
         if ((next with { Symbology = before.Symbology }) == before)
         {
             WriteSymbology();

@@ -759,7 +759,11 @@ else
                         else if (Selected.BarcodeSettings is { Symbology: { } chosenSymbol }
                             && EzpxBarcodeSymbologies.TryParse(chosenSymbol, out var chosenType) && !EzpxBarcodeProperties.Supports(chosenType))
                         {
-                            <MudText Typo="Typo.body2" Class="mt-1 mb-1">Символика сохраняется в EZPX. Полосы и специальные настройки этого типа в редакторе пока недоступны.</MudText>
+                            <MudText Typo="Typo.body2" Class="mt-1 mb-1">Специальные настройки этой символики пока недоступны для редактирования.</MudText>
+                        }
+                        @if (Selected is { TypeName: "BarCode", RasterPngBase64: null } noBars && !string.IsNullOrWhiteSpace(noBars.Data))
+                        {
+                            <MudText Typo="Typo.body2" Class="mt-1 mb-1">Полосы не построены. Проверьте данные для выбранной символики или подставьте значение из буфера.</MudText>
                         }
                         @if (Selected.Width != null && Selected.TypeName != "BarCode" && !EzpxTextProperties.IsWindowsText(Selected.TypeName))
                         {

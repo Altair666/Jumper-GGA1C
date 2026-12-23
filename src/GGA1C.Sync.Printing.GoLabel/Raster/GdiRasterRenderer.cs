@@ -31,7 +31,7 @@ public sealed class GdiRasterRenderer : IRasterRenderer
                 {
                     break;
                 }
-                var (dx, dy) = Code39Raster.RasterOffset(b.Direction, bitmap);
+                var (dx, dy) = BarcodeRaster.RasterOffset(b.Direction, bitmap);
                 Raster1Bit.WriteQ(output, b.XInPixel + (int)request.OffsetX + dx,
                     b.YInPixel + (int)request.OffsetY + dy, bitmap);
                 break;

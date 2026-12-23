@@ -369,6 +369,8 @@ public sealed class EzpxBarCode : EzpxGraphic
     public bool SetBuiltinFontSize { get; set; }
     public Code128Subset Code128Subset { get; set; }
     public CheckDigitType CheckDigitType { get; set; } = CheckDigitType.MOD_43;
+    public bool DisplayStartStop { get; set; }
+    public bool IsbtAutoChecksum { get; set; } = true;
     public int BearerBarStyle { get; set; } = 3;
     public int BearerBarWidth { get; set; } = 5;
     public int QuietZoneWidth { get; set; } = 9;

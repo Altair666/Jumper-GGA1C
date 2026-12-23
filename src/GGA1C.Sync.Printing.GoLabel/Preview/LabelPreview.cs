@@ -133,7 +133,7 @@ public static class LabelPreview
                 // EzpxRasterShape, и раньше RenderShapePng возвращал null до проверки Code39 —
                 // штрихкод на канве никогда не рисовался.
                 bitmap = rasterBarcode(barcode, data, dpi);
-                if (bitmap != null) (offsetX, offsetY) = Code39Raster.RasterOffset(barcode.Direction, bitmap);
+                if (bitmap != null) (offsetX, offsetY) = BarcodeRaster.RasterOffset(barcode.Direction, bitmap);
                 break;
             default:
                 return null;
@@ -158,25 +158,14 @@ public static class LabelPreview
 
         static Bitmap? rasterBarcode(EzpxBarCode barcode, string data, float dpi)
         {
-            // Code39 канва рисует нашим кодером и как «командный» — тем же путём, что
-            // LabelPreview.DrawBarCode; недопустимые для Code39 символы (например, код
-            // переменной «^F01») дают заглушку до подстановки значения из буфера.
+            if (EzpxBarcodeData.HasPrinterVariable(data)) return null;
             try
             {
-                if (data.Length == 0 || HasUnresolvedExtendedBarcodeData(barcode, data))
-                {
-                    return null;
-                }
-                if (barcode.IsRaster)
-                {
-                    return RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi);
-                }
-                return EzpxBarcodeProperties.Supports(barcode.Symbology) ? RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi) : null;
+                return RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi);
             }
-            catch (NotSupportedException)
+            catch (Exception ex) when (ex is NotSupportedException or ArgumentException)
             {
-                // Недопустимые для Code39 символы (например, код переменной «^F01») —
-                // канва покажет заглушку, пока не придёт значение из буфера.
+                // Некорректное значение показываем рамкой, а не произвольными полосами.
                 return null;
             }
         }
@@ -309,29 +298,11 @@ public static class LabelPreview
         }
     }
 
-    // Full ASCII, в отличие от Code 39, может закодировать сам текст макроса.
-    // До подстановки поля, переменной или счётчика показываем рамку, а не читаемые полосы с макросом.
-    private static bool HasUnresolvedExtendedBarcodeData(EzpxBarCode barcode, string data) =>
-        barcode.Symbology == BarCodeType.Code39Extended && Regex.IsMatch(data, @"\^[FVC][0-9]{1,2}");
-
     private static void DrawBarCode(Graphics g, EzpxBarCode barcode, int x, int y, string data,
         float dpi, bool hidden)
     {
-        bool unresolved = HasUnresolvedExtendedBarcodeData(barcode, data);
-        if (!unresolved && barcode.IsRaster)
-        {
-            using var bitmap = RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi);
-            if (bitmap == null)
-            {
-                return;
-            }
-            DrawBitmap(bitmap);
-            return;
-        }
-
-        // Командный штрихкод рисует принтер. Для Code39 есть наш кодер — им и рисуем; остальное —
-        // рамка с данными: точное начертание принтера превью не даёт, положение и размер — даёт.
-        if (!unresolved && EzpxBarcodeProperties.Supports(barcode.Symbology))
+        if (data is "" or " ") return;
+        if (!EzpxBarcodeData.HasPrinterVariable(data))
         {
             try
             {
@@ -342,9 +313,9 @@ public static class LabelPreview
                     return;
                 }
             }
-            catch (NotSupportedException)
+            catch (Exception ex) when (ex is NotSupportedException or ArgumentException)
             {
-                // ниже — рамка
+                // ниже — рамка для невалидного значения
             }
         }
 
@@ -360,7 +331,7 @@ public static class LabelPreview
 
         void DrawBitmap(Bitmap bitmap)
         {
-            var (dx, dy) = Code39Raster.RasterOffset(barcode.Direction, bitmap);
+            var (dx, dy) = BarcodeRaster.RasterOffset(barcode.Direction, bitmap);
             if (hidden)
                 DrawFrame(g, x + dx, y + dy, bitmap.Width, bitmap.Height, 1, hidden: true, dashed: true, caption: "скрыт");
             else

@@ -185,11 +185,11 @@ internal static class RasterShapeBitmaps
     /// <summary>BarCode.PrintBmpBarcode: пустые данные — ничего не печатается (null).</summary>
     public static Bitmap? BarCodeBitmap(EzpxBarCode b, string data, float dpi)
     {
-        if (data == " ")
+        if (data is "" or " ")
         {
             return null;
         }
-        return Code39Raster.Render(b, data, dpi);
+        return BarcodeRaster.Render(b, data, dpi);
     }
 
 }

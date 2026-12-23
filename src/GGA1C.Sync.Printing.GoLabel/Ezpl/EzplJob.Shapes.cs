@@ -3,6 +3,7 @@
 // Encoding_SendCommand/DrawInternalTTFont (QLabelSDK/Text.cs:3633, :3728, :690, :3978, :2190),
 // Graphic.PrintTimeDateEZPL/GetTimeDateEZPL (Graphic.cs:2475), BarCode.MyToStringEZPL/
 // GetBarcodeCommand_EZPL (BarCode.cs:3061).
+using System.Globalization;
 using System.Text;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
 using GGA1C.Sync.Printing.GoLabel.Fonts;
@@ -28,7 +29,7 @@ public sealed partial class EzplJob
     private static readonly string[] BarCodeSymbol =
     [
         "A", "A2", "A3", "A4", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "N2", "O", "P",
-        "Q", "Q2", "R", "S", "T", "U", "7", "V", "W", "X", "Z", "1", "2", "3", "4", "Y", "Y2", "Y3", "Y4", "001",
+        "Q", "Q2", "R", "S", "T2", "U", "7", "V", "W", "X", "Z", "1", "2", "3", "4", "Y", "Y2", "Y3", "Y4", "001",
         "S1", "050", "N4", "N5", "A7", "QI", "A8", "A5", "A6", "N6", "002", "Q", "E2",
     ];
 
@@ -260,7 +261,7 @@ public sealed partial class EzplJob
     /// <summary>Ширина строки в точках так, как её напечатает принтер (см. PrinterTextWidth).</summary>
     private float LineWidth(EzpxText t, string line, float dotsPerPoint)
     {
-        if (!OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsWindowsVersionAtLeast(6, 1))
         {
             throw new NotSupportedException("Выравнивание текста принтера портом считается шрифтами Windows (GDI+).");
         }
@@ -359,21 +360,59 @@ public sealed partial class EzplJob
         {
             return "";
         }
-        // В командном режиме Data завершает строку EZPL. Управляющие ASCII
-        // допускаются только в растровом режиме, где они кодируются внутри изображения.
-        if (b.Symbology == BarCodeType.Code39Extended && data.Any(c => c is < ' ' or > '~'))
-            throw new NotSupportedException("Code 39 Extended командой принимает только печатные символы ASCII.");
-        switch (b.Symbology)
+        // Управляющие знаки нельзя писать прямо в поток EZPL. Для Code 128
+        // оставляем текстовые последовательности GoLabel (&S(13), &S(10), &G) как есть.
+        if (data.Any(c => c is < ' ' or '\x7f')
+            || (b.Symbology is BarCodeType.Code39Extended or BarCodeType.Code39ExtendedCheckDigit && data.Any(c => c > '~')))
+            throw EzpxBarcodeData.Invalid(b.Symbology);
+        if (!Enum.IsDefined(b.Symbology)) throw EzpxBarcodeData.Invalid(b.Symbology);
+
+        if (b.Symbology == BarCodeType.Code128Subset)
+            data = (b.Code128Subset switch { Code128Subset.A => "A", Code128Subset.C => "C", _ => "B" }) + data;
+        if (b.Symbology == BarCodeType.Planet)
         {
-            case BarCodeType.Code39Extended or BarCodeType.Code39 or BarCodeType.Code93 or BarCodeType.Code128Auto
-                or BarCodeType.I2of5 or BarCodeType.Codabar or BarCodeType.Code39Start or BarCodeType.Logmars:
-                break;
-            default:
-                throw new NotSupportedException($"Штрихкод {b.Symbology} командой не перенесён.");
+            int h = b.HeightInPixel;
+            (posX, posY) = b.Direction switch
+            {
+                Orientation.Angle0 => (posX, posY + h),
+                Orientation.Angle90 => (posX - h, posY),
+                Orientation.Angle180 => (posX, posY - h),
+                Orientation.Angle270 => (posX + h, posY),
+                _ => (posX, posY),
+            };
         }
+
+        int caption = (int)b.CaptionAlignment;
+        string suffix = "";
+        if (EzpxBarcodeData.IsRetail(b.Symbology))
+        {
+            if (b.CustomizeGuardBar) suffix = "G" + b.GuardBarHeight.ToString(CultureInfo.InvariantCulture).PadLeft(3, '0');
+            if (b.CaptionAlignment is CaptionType.BottomAndJustify or CaptionType.TopAndJustify) caption -= 6;
+            if (b.Symbology == BarCodeType.EAN13P7) data = EzpxBarcodeData.Ean13P7(data);
+        }
+        else if (EzpxBarcodeData.HasCode39CheckDigit(b.Symbology))
+            suffix = FormattableString.Invariant($"C{(int)b.CheckDigitType}");
+        else if (b.Symbology == BarCodeType.DUN14 && b.BearerBarStyle <= 2)
+            suffix = FormattableString.Invariant($"B{b.BearerBarStyle}{b.BearerBarWidth:00}{b.QuietZoneWidth:00}");
+        else if (b.SetBuiltinFontSize && (b.Symbology == BarCodeType.EAN128
+            || (b.Symbology == BarCodeType.ISBT && b.CaptionAlignment is CaptionType.BottomAndLeft or CaptionType.TopAndLeft)))
+            suffix = BarcodeFontMetrics(b);
+
         string timeDate = (!string.IsNullOrEmpty(b.DateFormat) ? "D" + b.DateFormat + "\r\n" : "")
             + (!string.IsNullOrEmpty(b.TimeFormat) ? "T" + b.TimeFormat + "\r\n" : "");
-        return timeDate + b.Name + BarCodeSymbol[(int)b.Symbology] + "," + posX + "," + posY + "," + b.NarrowInPixel + ","
-            + b.WidthInPixel + "," + b.HeightInPixel + "," + (int)b.Direction + "," + (int)b.CaptionAlignment + "," + data;
+        string extra = b.Symbology == BarCodeType.Code11 ? "1," : "";
+        return timeDate + FormattableString.Invariant($"{b.Name}{BarCodeSymbol[(int)b.Symbology]},{posX},{posY},{b.NarrowInPixel},{b.WidthInPixel},{b.HeightInPixel},{(int)b.Direction}{suffix},{caption},{extra}{data}");
+    }
+
+    private static string BarcodeFontMetrics(EzpxBarCode b)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(6, 1))
+            throw new PlatformNotSupportedException("Метрики шрифта штрихкода EZPL требуют Windows.");
+        var (family, size, style) = b.CaptionFont;
+        using var bitmap = new System.Drawing.Bitmap(1, 1);
+        using var graphics = System.Drawing.Graphics.FromImage(bitmap);
+        using var font = new System.Drawing.Font(family, size, style);
+        var metrics = graphics.MeasureString("e", font);
+        return FormattableString.Invariant($"R{Math.Round(metrics.Width * 1.17):000}{Math.Round(metrics.Height * 0.7):000}");
     }
 }

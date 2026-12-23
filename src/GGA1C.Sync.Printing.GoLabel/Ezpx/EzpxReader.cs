@@ -336,6 +336,8 @@ public static class EzpxReader
         b.BearerBarWidth = Int(e.Attribute("BearerBarWidth"), 5);
         b.QuietZoneWidth = Int(e.Attribute("QuietZoneWidth"), 9);
         b.CheckDigitType = Enum(e.Element("CheckDigitType"), CheckDigitType.MOD_43);
+        b.DisplayStartStop = Bool(e.Attribute("bDisplayStartStopChar"), false);
+        b.IsbtAutoChecksum = Bool(e.Element("ISBT_AutoCheckSum"), true);
         b.CustomizeGuardBar = Bool(e.Element("CustomizeGuardBar"), false);
         b.GuardBarHeight = Float(e.Element("GuardBarHeight"), 0f);
         b.Offset = Float(e.Attribute("Offset"), 1f);
