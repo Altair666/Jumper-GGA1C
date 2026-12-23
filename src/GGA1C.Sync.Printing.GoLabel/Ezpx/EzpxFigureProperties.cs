@@ -5,7 +5,7 @@ using System.Xml.Linq;
 
 namespace GGA1C.Sync.Printing.GoLabel.Ezpx;
 
-public enum FigureFieldKind { Length, Radius, Toggle, Dash, Hatch, Background, Operation }
+public enum FigureFieldKind { Length, Radius, Toggle, Dash, Hatch, Background, Operation, Count, Polygon }
 
 public sealed record FigureField(string Key, string Caption, FigureFieldKind Kind, string Default,
     bool Attribute = false, string? DependsOn = null);
@@ -42,11 +42,19 @@ public static class EzpxFigureProperties
         "QRectangle" => Box,
         "Line" => Line,
         "Ellipse" => Painted,
+        "VarShape" => Polygon,
+        "TableForm" => Table,
         "RoundRect" => Rounded,
         _ => [],
     };
 
-    public static bool IsPainted(string type) => type is "Ellipse" or "RoundRect";
+    private static readonly FigureField[] Polygon = [new("ShapeType", "Форма", FigureFieldKind.Polygon, "Diamond"), .. Painted];
+    private static readonly FigureField[] Table = [.. Box,
+        new("Row", "Строки", FigureFieldKind.Count, "2", Attribute: true),
+        new("Column", "Столбцы", FigureFieldKind.Count, "2", Attribute: true),
+        new("LineThick", "Толщина разделителей", FigureFieldKind.Radius, "4", Attribute: true)];
+
+    public static bool IsPainted(string type) => type is "Ellipse" or "RoundRect" or "VarShape";
     public static IReadOnlyList<DashStyle> Dashes { get; } = [DashStyle.Solid, DashStyle.Dash, DashStyle.Dot,
         DashStyle.DashDot, DashStyle.DashDotDot];
     public static IReadOnlyList<string> Hatches { get; } = Enumerable.Range(0, 53)
@@ -69,6 +77,7 @@ public static class EzpxFigureProperties
         "VStroke" => (1, MathF.Floor(width / 2)),
         "Stroke" => (1, Math.Clamp(MathF.Floor(Math.Min(width, height) / 2), 0, 99)),
         "ArcRadius" => (1, 99),
+        "LineThick" => (1, Math.Clamp(MathF.Floor(Math.Min(width, height) / 2), 0, 99)),
         _ => throw new ArgumentOutOfRangeException(nameof(field)),
     };
 
@@ -104,6 +113,9 @@ public static class EzpxFigureProperties
             FigureFieldKind.Dash => Dashes.Any(d => d.ToString() == value),
             FigureFieldKind.Hatch => Hatches.Contains(value),
             FigureFieldKind.Background => value is "0" or "4294967295",
+            FigureFieldKind.Count => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n)
+                && n >= 1 && n <= EzpxTable.MaxRowsOrColumns,
+            FigureFieldKind.Polygon => EzpxPolygon.Types.ContainsKey(value),
             FigureFieldKind.Operation => value is "111" or "101",
             _ => false,
         };

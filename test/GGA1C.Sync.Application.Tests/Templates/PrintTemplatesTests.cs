@@ -242,6 +242,41 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
     }
 
     [Fact]
+    public async Task NewObjectsCanBeGroupedMovedReorderedAndReopened()
+    {
+        var template = await UploadEditableLabelAsync();
+        var editor = await _editor.OpenAsync(template.Id);
+        foreach (var kind in new[] { "triangle", "diamond", "table", "barcode" })
+            editor = await _editor.AddShapeAsync(new TemplateEditorAddShapeDto
+            {
+                TemplateId = template.Id, ExpectedFileHash = editor.FileHash, Kind = kind, XMm = 5, YMm = 5,
+                BarcodeSymbology = kind == "barcode" ? "EAN13" : null,
+            });
+        editor.Shapes.Select(s => s.TypeName).ShouldBe(["BarCode", "TableForm", "VarShape", "VarShape"]);
+        editor.Shapes[0].BarcodeSettings!.Symbology.ShouldBe("EAN13");
+        editor.Shapes[0].RasterPngBase64.ShouldNotBeNullOrEmpty();
+        editor.EzplOk.ShouldBeTrue(editor.EzplText);
+        editor = await _editor.SaveAsync(new TemplateEditorChangesDto
+        {
+            TemplateId = template.Id, ExpectedFileHash = editor.FileHash, GroupSelection = [2, 3], ShapeOrder = [3, 0, 2, 1],
+        });
+        editor = await _editor.OpenAsync(template.Id);
+        editor.Shapes.Select(s => s.RootGroupId).ShouldBe([1, 0, 1, 0]);
+        editor.Shapes[0].KindCaption.ShouldBe("Треугольник вверх");
+        editor.Shapes[2].KindCaption.ShouldBe("Ромб");
+        editor = await _editor.SaveAsync(new TemplateEditorChangesDto
+        {
+            TemplateId = template.Id, ExpectedFileHash = editor.FileHash, GroupSelection = [0], Ungroup = true,
+            Changes = [new() { Index = 0, X = 60 }, new() { Index = 2, X = 60 }],
+        });
+        editor = await _editor.OpenAsync(template.Id);
+        editor.Shapes.Select(s => s.RootGroupId).ShouldBe([0, 0, 0, 0]);
+        editor.Shapes[0].X.ShouldBe(60);
+        editor.Shapes[2].X.ShouldBe(60);
+        editor.EzplOk.ShouldBeTrue(editor.EzplText);
+    }
+
+    [Fact]
     public async Task TrialPrintSendsCroppedImageAndOmitsHiddenFrame()
     {
         var template = await UploadEditableLabelAsync();

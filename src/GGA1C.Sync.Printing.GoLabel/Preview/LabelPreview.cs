@@ -218,6 +218,17 @@ public static class LabelPreview
                 case EzpxLine line:
                     DrawFrame(g, x, y, (int)line.Width, (int)line.Height, 1, hidden, dashed: true);
                     break;
+                case EzpxRasterShape { TypeName: "VarShape" } polygon when !hidden:
+                    RasterShapeBitmaps.DrawPolygon(g, polygon, x, y);
+                    break;
+                case EzpxRasterShape { TypeName: "VarShape" or "TableForm" } hiddenFigure when hidden:
+                    DrawFrame(g, x, y, (int)hiddenFigure.Width, (int)hiddenFigure.Height, 1, hidden, dashed: true);
+                    break;
+                case EzpxRasterShape { TypeName: "TableForm" } table when !hidden:
+                    var (horizontal, vertical) = EzpxTable.Stroke(table);
+                    foreach (var band in EzpxTable.Borders(table.Width, table.Height, horizontal, vertical).Concat(EzpxTable.Dividers(table)))
+                        g.FillRectangle(Brushes.Black, x + band.X, y + band.Y, band.Width, band.Height);
+                    break;
                 case EzpxRasterShape raster:
                     DrawRaster(g, raster, x, y, data, dpi, hidden);
                     break;

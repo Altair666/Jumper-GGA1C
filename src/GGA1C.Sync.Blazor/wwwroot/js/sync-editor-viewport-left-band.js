@@ -339,7 +339,7 @@ export function initEditor(root, dotnetRef) {
         gesture.result = { x, y, kx, ky };
     }
 
-    const drawKinds = new Set(['rect', 'rectfill', 'ellipse', 'roundrect', 'line']);
+    const drawKinds = new Set(['rect', 'rectfill', 'ellipse', 'roundrect', 'line', 'triangle', 'diamond', 'table']);
 
     function updatePlacement(point, { shiftKey: shift, altKey: alt }) {
         const local = toArtwork(point);
@@ -359,7 +359,17 @@ export function initEditor(root, dotnetRef) {
             ? { cx: outline.x + outline.w / 2, cy: outline.y + outline.h / 2, rx: outline.w / 2, ry: outline.h / 2 }
             : { x: outline.x, y: outline.y, width: outline.w, height: outline.h };
         placementOverlay.setAttribute('transform', artwork.getAttribute('transform') ?? '');
-        placementOverlay.replaceChildren(svgElement(gesture.place === 'ellipse' ? 'ellipse' : 'rect', {
+        let tag = gesture.place === 'ellipse' ? 'ellipse' : 'rect';
+        if (gesture.place === 'diamond' || gesture.place === 'triangle') {
+            const { x, y, w, h } = outline;
+            const points = gesture.place === 'diamond'
+                ? [[x + w / 2, y], [x + w, y + h / 2], [x + w / 2, y + h], [x, y + h / 2]]
+                : [[x + w / 2, y], [x + w, y + h], [x, y + h]];
+            tag = 'polygon';
+            attrs.points = points.map(p => p.join(',')).join(' ');
+            for (const key of ['x', 'y', 'width', 'height']) delete attrs[key];
+        }
+        placementOverlay.replaceChildren(svgElement(tag, {
             ...attrs, class: gesture.place === 'rectfill' || gesture.place === 'line' ? 'is-filled' : '',
         }));
         gesture.result = outline;
@@ -555,7 +565,7 @@ export function initEditor(root, dotnetRef) {
         if (current.group && !keepPreview) {
             current.contour?.restore();
             current.text?.restore();
-            restoreGroup(current.group);
+            (current.members ?? [current.group]).forEach(restoreGroup);
         }
         if (current.place && !keepPreview) placementOverlay.replaceChildren();
         schedule();
@@ -604,7 +614,7 @@ export function initEditor(root, dotnetRef) {
                 return;
             }
             const selected = selection();
-            if (selected.length === 1) {
+            if (selected.length === 1 && !selected[0].dataset.rootGroup) {
                 const group = selected[0];
                 const frame = screenFrame(group);
                 const handle = frame && group.dataset.locked !== "true" && pickResizeHandle(frame.geometry, frame.kind, point);
@@ -644,13 +654,19 @@ export function initEditor(root, dotnetRef) {
                 }
             }
             if (e.altKey) lastTextClick = null;
-            if (group.dataset.locked === "true") {
+            const id = group.dataset.rootGroup;
+            const members = id ? [...svg.querySelectorAll(`g[data-root-group="${id}"]`)] : [group];
+            if (members.some(member => member.dataset.locked === 'true')) {
                 gesture = { id: e.pointerId, point, group, locked: true, moved: false };
             } else {
                 const start = toArtwork(point);
                 if (!start) return;
                 const origin = objectOrigin(group);
-                gesture = { id: e.pointerId, point, group, start, origin, offset: dragFrameOffset(group, origin), moved: false };
+                gesture = { id: e.pointerId, point, group, start, origin, members, moved: false,
+                    anchors: members.map(node => {
+                        const anchor = objectOrigin(node);
+                        return { node, anchor, offset: dragFrameOffset(node, anchor) };
+                    }) };
             }
         } else return;
         viewport.focus({ preventScroll: true });
@@ -683,13 +699,21 @@ export function initEditor(root, dotnetRef) {
         if (!gesture.moved || gesture.locked) return;
         const mm = toArtwork(pointer);
         if (mm) {
-            const { group, origin, start, offset } = gesture;
-            const result = constrainOrigin(group, {
-                x: origin.x + mm.x - start.x, y: origin.y + mm.y - start.y,
-            }, offset);
-            gesture.result = result;
-            group.classList.add('is-dragging');
-            group.setAttribute('transform', `translate(${result.x - origin.x} ${result.y - origin.y})`);
+            const { origin, start, anchors } = gesture;
+            const requested = { x: mm.x - start.x, y: mm.y - start.y };
+            const deltas = anchors.map(({ node, anchor, offset }) => {
+                const next = constrainOrigin(node, { x: anchor.x + requested.x, y: anchor.y + requested.y }, offset);
+                return { x: next.x - anchor.x, y: next.y - anchor.y };
+            });
+            const clamp = axis => requested[axis] >= 0
+                ? Math.max(0, Math.min(...deltas.map(p => p[axis]))) : Math.min(0, Math.max(...deltas.map(p => p[axis])));
+            const dx = anchors.length === 1 ? deltas[0].x : clamp('x');
+            const dy = anchors.length === 1 ? deltas[0].y : clamp('y');
+            gesture.result = { x: origin.x + dx, y: origin.y + dy };
+            for (const { node } of anchors) {
+                node.classList.add('is-dragging');
+                node.setAttribute('transform', `translate(${dx} ${dy})`);
+            }
         }
     }
 
@@ -713,7 +737,7 @@ export function initEditor(root, dotnetRef) {
                 .finally(() => { contour?.restore(); text?.restore(); restoreGroup(group); committing = false; schedule(); });
             return;
         }
-        const { group, result, moved } = gesture;
+        const { group, result, moved, members } = gesture;
         if (!group) { clearGesture(); return; }
         const index = Number(group.dataset.shapeIndex);
         clearGesture(!!result);
@@ -725,7 +749,7 @@ export function initEditor(root, dotnetRef) {
         if (!result) { void invoke('ShapeClicked', index, false); return; }
         committing = true;
         void invoke('ShapeDragged', index, result.x, result.y)
-            .finally(() => { restoreGroup(group); committing = false; });
+            .finally(() => { (members ?? [group]).forEach(restoreGroup); committing = false; });
     }
 
     function commitPlacement(kind, start, rect) {

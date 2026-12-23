@@ -557,6 +557,18 @@ public sealed partial class EzplJob
             case EzpxBarCode barCode when !barCode.IsRaster:
                 PrintBarCode(barCode, x, y, output);
                 break;
+            case EzpxRasterShape { TypeName: "TableForm" } table:
+                var tx = x + table.XInPixel;
+                var ty = y + table.YInPixel;
+                var (horizontal, vertical) = EzpxTable.Stroke(table);
+                output.WriteLine("R" + Fmt.F(tx) + "," + Fmt.F(ty) + ","
+                    + Fmt.F(tx + (int)Math.Round(table.Width, 0) - 1) + "," + Fmt.F(ty + (int)Math.Round(table.Height, 0) - 1)
+                    + "," + (int)Math.Round(vertical, 0) + "," + (int)Math.Round(horizontal, 0));
+                foreach (var band in EzpxTable.Dividers(table))
+                    output.WriteLine("Lo," + Fmt.F(x + (int)Math.Round(table.X + band.X, 0)) + "," + Fmt.F(y + (int)Math.Round(table.Y + band.Y, 0))
+                        + "," + Fmt.F(x + (int)Math.Round(table.X + band.X, 0) + (int)Math.Round(band.Width, 0) - 1)
+                        + "," + Fmt.F(y + (int)Math.Round(table.Y + band.Y, 0) + (int)Math.Round(band.Height, 0) - 1));
+                break;
             case EzpxRectangle rect:
                 output.WriteLine(rect.Name + Fmt.F(x + rect.XInPixel) + "," + Fmt.F(y + rect.YInPixel) + ","
                     + Fmt.F(x + rect.XInPixel + (int)Math.Round(rect.Width, 0) - 1f) + ","

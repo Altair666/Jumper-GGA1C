@@ -15,6 +15,32 @@ public sealed partial class BarcodeRenderingTests
     public void Reference_cases_cover_each_symbol_once() =>
         Assert.Equal(Enum.GetValues<BarCodeType>(), NativeSamples.Select(x => (BarCodeType)x[0]));
 
+    public static IEnumerable<object[]> InsertionTypes => Enum.GetValues<BarCodeType>().Select(type => new object[] { type });
+
+    [Theory]
+    [MemberData(nameof(InsertionTypes))]
+    public void Direct_insertion_uses_native_symbol_and_valid_data(BarCodeType type)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        using var source = Template(BarCodeType.Code39, "1234");
+        var editor = EzpxEditor.Load(source);
+        var shape = EzpxShapeFactory.Create(EzpxShapeKind.BarCode, 20, 30, editor.NextShapeId(), 8, barcodeType: type);
+        var index = editor.AddShape(shape);
+        editor.AdjustNewShapeBounds(index);
+        using var saved = new MemoryStream();
+        editor.Save(saved);
+        saved.Position = 0;
+        var reopened = EzpxReader.Load(saved);
+        var barcode = Assert.IsType<EzpxBarCode>(reopened.Label.Shapes[index]);
+        Assert.Equal(type.ToString(), (string?)barcode.Element?.Attribute("Symbology"));
+        Assert.NotEmpty(barcode.Data);
+        Assert.NotNull(LabelPreview.RenderShapePng(barcode, reopened.Setup.Dpi));
+        saved.Position = 0;
+        var job = new GoLabelDriver().Build(saved, new PrintValues());
+        Assert.NotEmpty(job);
+    }
+
     [Theory]
     [MemberData(nameof(NativeSamples))]
     public void GoLabel_example_matches_reference_bars_and_production_job(

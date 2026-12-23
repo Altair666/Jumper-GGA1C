@@ -315,6 +315,7 @@
     display: flex;
     flex-direction: column;
 }
+.sync-addmenu-scroll { max-height: min(45vh, 360px); overflow-y: auto; }
 /* Селектор с тегом (0-1-1): старый кэш/чужие классные правила (0-1-0) не перебьют
    выравнивание — текст пунктов меню всегда по ЛЕВОМУ краю, иконка слева. */
 button.sync-addmenu-item {

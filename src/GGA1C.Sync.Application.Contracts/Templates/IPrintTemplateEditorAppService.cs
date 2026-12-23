@@ -198,6 +198,9 @@ public sealed record TemplateEditorBarcodeSettingsDto(int Rotation, string Align
 
 public class TemplateEditorShapeDto
 {
+    public int RootGroupId { get; set; }
+    public float[] TableManualRows { get; set; } = [];
+    public float[] TableManualColumns { get; set; } = [];
     public string? LineOrientation { get; set; }
     public Dictionary<string, string> FigureProperties { get; set; } = new();
     public Dictionary<string, string> ImageProperties { get; set; } = new();
@@ -388,6 +391,11 @@ public class TemplateEditorChangesDto
 
     public List<TemplateEditorShapeChangeDto> Changes { get; set; } = [];
 
+    /// <summary>Порядок слоёв сверху вниз, по индексам исходного файла.</summary>
+    public List<int>? ShapeOrder { get; set; }
+    public List<int>? GroupSelection { get; set; }
+    public bool Ungroup { get; set; }
+
     /// <summary>Правка настроек страницы; null — не менять.</summary>
     public TemplateSetupChangeDto? Setup { get; set; }
 
@@ -404,6 +412,9 @@ public class TemplateEditorAddShapeDto
     public int TemplateId { get; set; }
 
     public string Kind { get; set; } = "";
+
+    /// <summary>Нативное имя 1D-символики для kind=barcode. Без выбора вставляется Code 39.</summary>
+    public string? BarcodeSymbology { get; set; }
 
     public float XMm { get; set; }
 

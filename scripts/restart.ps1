@@ -98,7 +98,7 @@ try {
             if (!$newApp -or $newApp.ExecutablePath -ne $exe -or $newApp.CreationDate -lt $startedAt) {
                 throw 'The hub ports are not served by the new Release process.'
             }
-            $status = & $curlExe --noproxy '*' --insecure --silent --max-time 3 --output NUL --write-out '%{http_code}' 'https://localhost:5443/Account/Login'
+            $status = & $curlExe --noproxy '*' --silent --max-time 3 --output NUL --write-out '%{http_code}' 'https://localhost:5443/Account/Login'
             if ($LASTEXITCODE -eq 0 -and $status -eq '200') {
                 if (!(Test-Path -LiteralPath $logPath -PathType Leaf)) { throw 'The hub log was not created.' }
                 [IO.File]::WriteAllText($pidPath, "$($newApp.ProcessId)`r`n", [Text.Encoding]::ASCII)

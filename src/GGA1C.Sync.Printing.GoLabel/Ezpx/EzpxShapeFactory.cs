@@ -37,6 +37,9 @@ public enum EzpxShapeKind
     Image,
 
     RoundRect,
+    Triangle,
+    Diamond,
+    Table,
 }
 
 public static class EzpxShapeKinds
@@ -53,6 +56,9 @@ public static class EzpxShapeKinds
             case "rect": kind = EzpxShapeKind.Rectangle; return true;
             case "rectfill": kind = EzpxShapeKind.RectangleFill; return true;
             case "ellipse": kind = EzpxShapeKind.Ellipse; return true;
+            case "triangle": kind = EzpxShapeKind.Triangle; return true;
+            case "diamond": kind = EzpxShapeKind.Diamond; return true;
+            case "table": kind = EzpxShapeKind.Table; return true;
             case "roundrect": kind = EzpxShapeKind.RoundRect; return true;
             case "image": kind = EzpxShapeKind.Image; return true;
             default: kind = default; return false;
@@ -85,18 +91,21 @@ public static class EzpxShapeFactory
     /// </summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public static XElement Create(EzpxShapeKind kind, float xDots, float yDots, int id,
-        float dotsPerMm, string? imageBase64 = null, string? imageFileName = null)
+        float dotsPerMm, string? imageBase64 = null, string? imageFileName = null, BarCodeType barcodeType = BarCodeType.Code39)
     {
         var strokeDots = (float)(DefaultStrokeMm * dotsPerMm);
         return kind switch
         {
             EzpxShapeKind.Text => Text(xDots, yDots, id),
             EzpxShapeKind.WindowText => WindowText(xDots, yDots, id),
-            EzpxShapeKind.BarCode => BarCode(xDots, yDots, id),
+            EzpxShapeKind.BarCode => BarCode(xDots, yDots, id, barcodeType),
             EzpxShapeKind.Line => Line(xDots, yDots, id, strokeDots),
             EzpxShapeKind.Rectangle => Rectangle(xDots, yDots, id, strokeDots),
             EzpxShapeKind.RectangleFill => RectangleFill(xDots, yDots, id),
             EzpxShapeKind.Ellipse => Ellipse(xDots, yDots, id, strokeDots),
+            EzpxShapeKind.Triangle => Polygon(xDots, yDots, id, "TriangleUp"),
+            EzpxShapeKind.Diamond => Polygon(xDots, yDots, id, "Diamond"),
+            EzpxShapeKind.Table => Table(xDots, yDots, id),
             EzpxShapeKind.RoundRect => RoundRect(xDots, yDots, id, strokeDots),
             EzpxShapeKind.Image => Image(xDots, yDots, id, imageBase64
                 ?? throw new ArgumentException("Для картинки нужен файл (base64).", nameof(imageBase64)),
@@ -108,10 +117,10 @@ public static class EzpxShapeFactory
     /// <summary>Размеры, заданные протяжкой, в родных полях фигуры EZPX.</summary>
     public static void SetDrawnSize(XElement shape, EzpxShapeKind kind, float width, float height, bool verticalLine = false)
     {
-        if (kind is not (EzpxShapeKind.Rectangle or EzpxShapeKind.RectangleFill or EzpxShapeKind.Ellipse or EzpxShapeKind.RoundRect or EzpxShapeKind.Line))
+        if (kind is not (EzpxShapeKind.Rectangle or EzpxShapeKind.RectangleFill or EzpxShapeKind.Ellipse or EzpxShapeKind.RoundRect or EzpxShapeKind.Triangle or EzpxShapeKind.Diamond or EzpxShapeKind.Table or EzpxShapeKind.Line))
             throw new ArgumentException("У этого вида объекта нет размещения протяжкой.");
         if (!float.IsFinite(width) || !float.IsFinite(height) || width < 1.99f || height < 1.99f
-            || width > 32767 || height > 32767 || (kind is EzpxShapeKind.Ellipse or EzpxShapeKind.RoundRect && width * height > 16_000_000))
+            || width > 32767 || height > 32767 || (kind is EzpxShapeKind.Ellipse or EzpxShapeKind.RoundRect or EzpxShapeKind.Triangle or EzpxShapeKind.Diamond && width * height > 16_000_000))
             throw new ArgumentException("Недопустимый размер фигуры.");
 
         if (kind == EzpxShapeKind.Line)
@@ -124,6 +133,7 @@ public static class EzpxShapeFactory
         }
         shape.SetElementValue("Width", EzpxXml.Num(width));
         shape.SetElementValue("Height", EzpxXml.Num(height));
+        if (kind == EzpxShapeKind.Table) EzpxTable.Sync(shape, 0, 0);
     }
 
     // ── Общие части — как в файлах GoLabel ────────────────────────────────────
@@ -280,12 +290,12 @@ public static class EzpxShapeFactory
     /// <summary>BarCode Code39 командой (bBuiltinFont=true — подпись встроенным шрифтом);
     /// высота 60 точек ≈ 7,5 мм — читаемый сканером старт, дальше масштабирование мышью.
     /// Размер рамки — натуральный размер нашего кодера (AdjustNewShapeBounds).</summary>
-    private static XElement BarCode(float x, float y, int id)
+    private static XElement BarCode(float x, float y, int id, BarCodeType type)
     {
-        const string data = "1234";
+        var data = EzpxBarcodeSymbologies.InsertionData(type);
         var shape = Shape("BarCode", "B", x, y, id, $"BarCode_{id}",
             new XAttribute("FontCmd", "Microsoft Sans Serif,17\r\n"),
-            new XAttribute("Symbology", "Code39"),
+            new XAttribute("Symbology", type.ToString()),
             // Подпись по центру под полосами: так в эталонах GoLabel и это выравнивание умеет
             // рисовать растр канвы (TopAndLeft/BottomAndCenter; см. Code39Raster.Render).
             new XAttribute("CaptionAlignment", "BottomAndCenter"),
@@ -359,6 +369,26 @@ public static class EzpxShapeFactory
             new XElement("Width", 48),
             new XElement("ArcRadius", 0));
         shape.SetAttributeValue("bFill", false);
+        return shape;
+    }
+
+    private static XElement Polygon(float x, float y, int id, string type)
+    {
+        var shape = Shape("VarShape", "RR", x, y, id, $"RR{id}",
+            new XElement("DashStyle", "Solid"), new XElement("Height", 48), new XElement("Stroke", 4),
+            new XElement("Width", 48), new XElement("ShapeType", type));
+        shape.SetAttributeValue("bFill", false);
+        return shape;
+    }
+
+    private static XElement Table(float x, float y, int id)
+    {
+        var shape = Shape("TableForm", "R", x, y, id, $"R{id}",
+            new XAttribute("Column", 2), new XAttribute("Row", 2), new XAttribute("LineThick", 4),
+            new XAttribute("MoveLineH", false), new XAttribute("MoveLineV", false),
+            new XElement("Width", 160), new XElement("Height", 80),
+            new XElement("HStroke", 4), new XElement("VStroke", 4));
+        EzpxTable.Sync(shape, 0, 0);
         return shape;
     }
 

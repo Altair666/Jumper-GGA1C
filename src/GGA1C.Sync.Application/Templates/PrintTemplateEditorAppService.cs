@@ -122,9 +122,12 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         {
             throw new UserFriendlyException($"Ширина страницы не может превышать {PrintTemplateConsts.MaxPageWidthMm} мм.");
         }
-        if (input.PageOnly && input.Changes.Count != 0)
+        if (input.PageOnly && (input.Changes.Count != 0 || input.ShapeOrder is not null || input.GroupSelection is not null))
             throw new UserFriendlyException("Сохранение страницы не принимает правки объектов.");
-        if (input.Changes.Count == 0 && input.Setup is null && input.PrinterChanges.Count == 0 && input.BindPrinterModelId is null)
+        if ((input.ShapeOrder is not null || input.GroupSelection is not null) && input.Changes.Any(c => c.Remove))
+            throw new UserFriendlyException("Сохраните слои или группы отдельно от удаления объектов.");
+        if (input.Changes.Count == 0 && input.ShapeOrder is null && input.GroupSelection is null && input.Setup is null
+            && input.PrinterChanges.Count == 0 && input.BindPrinterModelId is null)
         {
             var unchanged = ToDto(template, editor, file);
             unchanged.Fonts = await ListEditorFontsAsync();
@@ -133,6 +136,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         try
         {
             editor.Apply(ToEdits(input.Changes), validatePanelPosition: true);
+            if (input.GroupSelection is { } members) editor.ArrangeGroups(members, input.Ungroup);
+            if (input.ShapeOrder is { } order) editor.ReorderShapes(order);
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Xml.XmlException)
         {
@@ -251,6 +256,11 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         var file = await ReadFileAsync(template);
         var editor = EzpxEditor.Load(new MemoryStream(file));
 
+        var barcodeType = BarCodeType.Code39;
+        if (input.BarcodeSymbology is { } symbol && (kind != EzpxShapeKind.BarCode
+            || !EzpxBarcodeSymbologies.TryParse(symbol, out barcodeType)))
+            throw new UserFriendlyException("Неизвестная символика линейного штрихкода.");
+
         string? imageBase64 = null;
         if (kind == EzpxShapeKind.Image)
         {
@@ -261,7 +271,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         float x = input.XMm * dpm, y = input.YMm * dpm;
         if (!float.IsFinite(x) || !float.IsFinite(y))
             throw new UserFriendlyException("Некорректная позиция фигуры.");
-        var element = EzpxShapeFactory.Create(kind, x, y, editor.NextShapeId(), dpm, imageBase64, input.FileName);
+        var element = EzpxShapeFactory.Create(kind, x, y, editor.NextShapeId(), dpm, imageBase64, input.FileName, barcodeType);
         if (input.WidthMm.HasValue || input.HeightMm.HasValue)
         {
             if (input.WidthMm is not { } width || input.HeightMm is not { } height)
@@ -438,11 +448,13 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         var parsed = editor.Template;
         var dpi = parsed.Setup.Dpi;
 
+        var roots = editor.RootGroupIds();
         var shapes = parsed.Label.Shapes.Select((s, index) =>
         {
             var dto = new TemplateEditorShapeDto
             {
                 Index = index,
+                RootGroupId = roots[index],
                 TypeName = s.TypeName,
                 KindCaption = KindCaption(s),
                 ItemLabel = s.ItemLabel,
@@ -532,6 +544,11 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             }
 
             dto.FigureProperties = EzpxFigureProperties.Read(s);
+            if (s is EzpxRasterShape { TypeName: "TableForm", Element: { } table })
+            {
+                dto.TableManualRows = EzpxTable.ManualOffsets(table, true);
+                dto.TableManualColumns = EzpxTable.ManualOffsets(table, false);
+            }
             dto.ImageProperties = EzpxImageProperties.Read(s);
             if (dto.ImageProperties.Count != 0) dto.ImageFromDevice = EzpxImageProperties.IsDeviceImage(s);
             if (s is EzpxLine line) dto.LineOrientation = line.LineShape.ToString();
@@ -671,7 +688,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         EzpxLine { LineShape: LineShape.HLine } => "line-x",
         EzpxLine { LineShape: LineShape.VLine } => "line-y",
         EzpxLine { LineShape: LineShape.FillRect } => "free",
-        EzpxRasterShape { TypeName: "Ellipse" or "RoundRect" } => "free",
+        EzpxRasterShape { TypeName: "Ellipse" or "RoundRect" or "VarShape" or "TableForm" } => "free",
         EzpxRasterShape { TypeName: "Image" } image => EzpxImageProperties.IsDeviceImage(image) ? "none"
             : EzpxImageProperties.KeepsRatio(image.Element) ? "uniform" : "free",
         EzpxRasterShape { TypeName: "WindowText" or "WindowTextBox" or "GdiWindowTextBox" } => "uniform",
@@ -703,6 +720,9 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         EzpxLine { LineShape: LineShape.FillRect } => "Закрашенный прямоугольник",
         EzpxLine => "Линия",
         EzpxRasterShape { TypeName: "Ellipse" } => "Эллипс",
+        EzpxRasterShape { TypeName: "TableForm" } => "Таблица",
+        EzpxRasterShape { TypeName: "VarShape" } polygon => EzpxPolygon.Types.GetValueOrDefault(
+            (string?)polygon.Element?.Element("ShapeType") ?? "Diamond", "Фигура"),
         EzpxRasterShape { TypeName: "RoundRect" } => "Закругленный прямоугольник",
         EzpxRasterShape r when r.TypeName == "Image" => "Картинка",
         EzpxRasterShape { TypeName: "GdiWindowTextBox" } => "Текстовое поле Windows",

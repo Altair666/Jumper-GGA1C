@@ -61,6 +61,44 @@ public static class EzpxBarcodeSymbologies
         (BarCodeType.EAN13P7, "EAN-13 (P7 Check Digit)"),
     });
 
+    /// <summary>Данные по умолчанию из BarcodeGlobal.BarCodeDefault в GoLabel II.
+    /// Code 39 сохраняет прежний пример редактора.</summary>
+    internal static string InsertionData(BarCodeType type) => type switch
+    {
+        BarCodeType.EAN8 => "1234567",
+        BarCodeType.EAN8Add2 => "123456712",
+        BarCodeType.EAN8Add5 => "123456712345",
+        BarCodeType.EAN13 => "123456789000",
+        BarCodeType.EAN13Add2 => "12345678900012",
+        BarCodeType.EAN13Add5 => "12345678900012345",
+        BarCodeType.UPCA => "12345678901",
+        BarCodeType.UPCAAdd2 => "1234567890112",
+        BarCodeType.UPCAAdd5 => "1234567890112345",
+        BarCodeType.UPCE => "123456",
+        BarCodeType.UPCEAdd2 => "12345612",
+        BarCodeType.UPCEAdd5 => "12345612345",
+        BarCodeType.Codabar => "A4321B",
+        BarCodeType.UCC128 => "00001234560000000018",
+        BarCodeType.DUN14 => "1234567890123",
+        BarCodeType.Plessy or BarCodeType.HIBC => "12345",
+        BarCodeType.RPS128 => "123456789012345678901",
+        BarCodeType.ChinaPost => "12",
+        BarCodeType.I2of5ShippingBearerBar => "012345678901234",
+        BarCodeType.UCC128KMart => "012345678912345678",
+        BarCodeType.UCC128RANDAN => "0123456789ABCDEFGHIJKLMNOPQRSTUVWX",
+        BarCodeType.Telepen => "12345678",
+        BarCodeType.FIM => "A",
+        BarCodeType.MSI1Mod10 or BarCodeType.MSI2Mod10 or BarCodeType.MSI1Mod1110 or BarCodeType.MSI1NoCheck
+            or BarCodeType.Planet or BarCodeType.Code11 or BarCodeType.Standard2of5 or BarCodeType.Industrial2of5
+            or BarCodeType.Logmars or BarCodeType.Matrix2of5 => "123456",
+        BarCodeType.GermanPost => "81739083002",
+        BarCodeType.ISBT => "=W000007123456",
+        BarCodeType.Code32 => "026089019",
+        BarCodeType.EAN13P7 => "123456789012",
+        BarCodeType.Code39 or BarCodeType.PostNet or BarCodeType.Pharmacode => "1234",
+        _ => "4321",
+    };
+
     public static bool TryParse(string? value, out BarCodeType type) =>
         Enum.TryParse(value, out type) && Enum.IsDefined(type) && type.ToString() == value;
 }

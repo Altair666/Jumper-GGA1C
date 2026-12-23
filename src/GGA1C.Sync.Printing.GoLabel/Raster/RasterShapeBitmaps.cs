@@ -107,6 +107,44 @@ internal static class RasterShapeBitmaps
 
     public static Bitmap RoundRectBitmap(EzpxRasterShape shape) => PaintedFigureBitmap(shape, rounded: true);
 
+    public static Bitmap PolygonBitmap(EzpxRasterShape shape)
+    {
+        if (EzpxImageProperties.CheckRasterSize(shape.Width, shape.Height) is { } problem)
+            throw new InvalidOperationException(problem);
+        var canvas = new Bitmap((int)shape.Width, (int)shape.Height, PixelFormat.Format24bppRgb);
+        try
+        {
+            using var g = Graphics.FromImage(canvas);
+            g.Clear(Color.White);
+            DrawPolygon(g, shape, 0, 0);
+            return canvas;
+        }
+        catch { canvas.Dispose(); throw; }
+    }
+
+    public static void DrawPolygon(Graphics g, EzpxRasterShape shape, int x, int y)
+    {
+        var e = shape.Element!;
+        float stroke = Math.Clamp(XmlConvert.ToSingle(e.Element("Stroke")?.Value ?? EzpxFigureProperties.DefaultStroke),
+            0, Math.Max(0, Math.Min(shape.Width, shape.Height) / 2));
+        int inset = (int)(stroke / 2);
+        var points = EzpxPolygon.Vertices((string?)e.Element("ShapeType") ?? "Diamond", x + inset, y + inset,
+            Math.Max(0, (int)(shape.Width - stroke - 1)), Math.Max(0, (int)(shape.Height - stroke - 1)));
+        if ((string?)e.Attribute("bFill") is not { } fill || XmlConvert.ToBoolean(fill))
+        {
+            var style = Enum.Parse<HatchStyle>((string?)e.Attribute("Style") ?? "Cross");
+            bool blackBackground = (string?)e.Element("iBackground_color") == "0";
+            using var brush = new HatchBrush(style, Color.Black, blackBackground ? Color.Black : Color.White);
+            g.FillPolygon(brush, points);
+        }
+        if ((string?)e.Attribute("bStroke") is not { } outline || XmlConvert.ToBoolean(outline))
+        {
+            var dash = Enum.Parse<DashStyle>(e.Element("DashStyle")?.Value ?? "Solid");
+            using var pen = new Pen(Color.Black, stroke) { DashStyle = dash };
+            g.DrawPolygon(pen, points);
+        }
+    }
+
     private static Bitmap PaintedFigureBitmap(EzpxRasterShape shape, bool rounded)
     {
         var e = shape.Element!;

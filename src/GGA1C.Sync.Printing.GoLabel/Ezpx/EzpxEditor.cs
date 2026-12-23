@@ -128,6 +128,7 @@ public sealed partial class EzpxEditor
 
             var shape = Template.Label.Shapes[requested.Index];
             var e = shape.Element!;
+            var oldX = shape.X; var oldY = shape.Y;
             var edit = requested with
             {
                 X = requested.X == shape.X ? null : requested.X,
@@ -236,6 +237,9 @@ public sealed partial class EzpxEditor
             {
                 case EzpxRasterShape raster:
                     ApplySizeToRaster(raster, e, edit);
+                    if (raster.TypeName == "TableForm" && (edit.X != null || edit.Y != null || edit.Width != null
+                        || edit.Height != null || edit.FigureProperties is { Count: > 0 }))
+                        EzpxTable.Sync(e, shape.X - oldX, shape.Y - oldY);
                     if (raster.TypeName == "WindowText" && edit.FontScale is { } rasterScale)
                         ScaleWindowTextFont(e, rasterScale);
                     break;
@@ -289,7 +293,7 @@ public sealed partial class EzpxEditor
 
     private static void ApplySizeToRaster(EzpxRasterShape raster, XElement e, EzpxShapeEdit edit)
     {
-        if (raster.TypeName is "Image" or "Ellipse" or "RoundRect")
+        if (raster.TypeName is "Image" or "Ellipse" or "RoundRect" or "VarShape")
         {
             var currentW = raster.IsGraphic ? raster.BoundRect.Width : raster.Width;
             var currentH = raster.IsGraphic ? raster.BoundRect.Height : raster.Height;

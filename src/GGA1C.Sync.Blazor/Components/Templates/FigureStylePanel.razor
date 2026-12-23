@@ -23,6 +23,21 @@
                 Disabled="@(disabled || !bounds.Editable)" Min="@bounds.Min" Max="@bounds.Max"
                 Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
             break;
+        case FigureFieldKind.Count:
+            <MudNumericField T="int" Label="@field.Caption" Value="@((int)Number(value))"
+                ValueChanged="v => SetValue(field, v.ToString(CultureInfo.InvariantCulture))"
+                Min="1" Max="@EzpxTable.MaxRowsOrColumns" Disabled="@Shape.Locked"
+                Variant="Variant.Outlined" Margin="Margin.Dense" />
+            break;
+        case FigureFieldKind.Polygon:
+            <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
+                Disabled="@Shape.Locked" Margin="Margin.Dense" Variant="Variant.Outlined">
+                @foreach (var (kind, caption) in EzpxPolygon.Types)
+                {
+                    <MudSelectItem Value="@kind">@caption</MudSelectItem>
+                }
+            </MudSelect>
+            break;
         case FigureFieldKind.Toggle:
             // У стиля переключатель расположен рядом с выпадающим списком.
             break;
