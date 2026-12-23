@@ -101,6 +101,11 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 sizes[index] = [raster.WidthDots, raster.HeightDots];
                 offsets[index] = [raster.OffsetXDots, raster.OffsetYDots];
             }
+            else if (shape is EzpxBarCode barcode)
+            {
+                sizes[index] = [Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Width)),
+                    Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Height))];
+            }
         }
 
         return new TemplatePreviewDto { Rasters = rasters, RasterSizes = sizes, RasterOffsets = offsets, TextFrames = frames };
@@ -550,13 +555,10 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             // Для пустых или неподдержанных кодов используем рамку из EZPX, не Width полосы.
             if (s is EzpxBarCode barcode)
             {
-                if (dto.BarcodeDimensionsEditable)
-                {
-                    var codeSettings = EzpxBarcodeProperties.Read(barcode);
-                    dto.BarcodeSettings = new(codeSettings.Rotation, codeSettings.Alignment, codeSettings.BuiltinFont,
-                        codeSettings.OffsetDots, codeSettings.FontFamily, codeSettings.FontPoints, codeSettings.FontStyle,
-                        codeSettings.Symbology);
-                }
+                var codeSettings = EzpxBarcodeProperties.Read(barcode);
+                dto.BarcodeSettings = new(codeSettings.Rotation, codeSettings.Alignment, codeSettings.BuiltinFont,
+                    codeSettings.OffsetDots, codeSettings.FontFamily, codeSettings.FontPoints, codeSettings.FontStyle,
+                    codeSettings.Symbology);
                 dto.RasterWidthDots = Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Width));
                 dto.RasterHeightDots = Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Height));
             }

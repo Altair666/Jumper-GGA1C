@@ -59,25 +59,35 @@ public partial class TemplateEditor
         return (lower, upper);
     }
 
-    // Подписи из langBarCodeType2 / langBarCodeType0 GoLabel II (в ru-RU используется fallback).
-    private static readonly string[] BarcodeSymbologies = [nameof(BarCodeType.Code39), nameof(BarCodeType.Code39Extended)];
-    private static string BarcodeSymbologyName(string? value) => value switch
-    {
-        nameof(BarCodeType.Code39) => "Code 39",
-        nameof(BarCodeType.Code39Extended) => "Code 39 Extended",
-        _ => value ?? "",
-    };
+    private static readonly Dictionary<string, string> BarcodeSymbologyNames = EzpxBarcodeSymbologies.Options
+        .OrderBy(x => x.Caption, StringComparer.CurrentCulture).ToDictionary(x => x.Type.ToString(), x => x.Caption);
+
+    private static string BarcodeSymbologyName(string? value) => value == null ? ""
+        : BarcodeSymbologyNames.GetValueOrDefault(value, value);
 
     private static Task<IEnumerable<string>> SearchBarcodeSymbologies(string? text, CancellationToken _)
     {
-        var query = (text ?? "").Replace(" ", "", StringComparison.Ordinal);
-        return Task.FromResult(BarcodeSymbologies.Where(value => value.Contains(query, StringComparison.OrdinalIgnoreCase)));
+        var query = Normalize(text ?? "");
+        return Task.FromResult(BarcodeSymbologyNames.Where(x => Normalize(x.Key).Contains(query, StringComparison.OrdinalIgnoreCase)
+            || Normalize(x.Value).Contains(query, StringComparison.OrdinalIgnoreCase)).Select(x => x.Key));
+
+        static string Normalize(string s) => s.Replace(" ", "", StringComparison.Ordinal).Replace("-", "", StringComparison.Ordinal);
     }
 
-    private Task SetBarcodeSymbologyAsync(TemplateEditorShapeDto shape, string? value) =>
-        value == null || !BarcodeSymbologies.Contains(value) || shape.BarcodeSettings is not { } settings
-            ? Task.CompletedTask
-            : SetBarcodeSettingsAsync(shape, settings with { Symbology = value });
+    private async Task SetBarcodeSymbologyAsync(TemplateEditorShapeDto shape, string? value)
+    {
+        if (Selected != shape || Busy || shape.Locked || shape.BarcodeSettings is not { } settings
+            || settings.Symbology == value || !EzpxBarcodeSymbologies.TryParse(value, out var symbology)) return;
+        shape.BarcodeSettings = settings with { Symbology = value };
+        // После сохранения сервер заново рассчитает доступность размеров для выбранного типа.
+        bool originallyEditable = _savedShapes[shape.Index].BarcodeSettings is { } original
+            && EzpxBarcodeSymbologies.TryParse(original.Symbology, out var originalType)
+            && EzpxBarcodeProperties.Supports(originalType) && original.Rotation is (0 or 90 or 180 or 270)
+            && Enum.TryParse<CaptionType>(original.Alignment, out var alignment) && Enum.IsDefined(alignment);
+        shape.BarcodeDimensionsEditable = originallyEditable && EzpxBarcodeProperties.Supports(symbology);
+        shape.ResizeMode = shape.BarcodeDimensionsEditable ? "uniform" : "none";
+        await RefreshDataPreviewAsync(shape);
+    }
 
     private static readonly int[] BarcodeRotations = [0, 90, 180, 270];
     private bool _barcodeFontOpen;

@@ -226,6 +226,7 @@ public sealed partial class EzpxEditor
             if (edit.TextProperties is { Count: > 0 } textPatch)
                 EzpxTextProperties.Apply(shape, textPatch);
 
+            bool barcodeSizesEditable = shape is EzpxBarCode priorBarcode && EzpxBarcodeDimensions.CanEdit(priorBarcode);
             if (edit.BarcodeSettings is { } barcodeSettings)
                 EzpxBarcodeProperties.Apply(shape, e, barcodeSettings);
             if (edit.BarcodeNarrowDots.HasValue && shape is not EzpxBarCode)
@@ -239,7 +240,7 @@ public sealed partial class EzpxEditor
                         ScaleWindowTextFont(e, rasterScale);
                     break;
                 case EzpxBarCode barcode:
-                    ApplySizeToBarCode(barcode, e, edit);
+                    ApplySizeToBarCode(barcode, e, edit, barcodeSizesEditable);
                     break;
                 case EzpxText text when edit.FontScale is { } scale:
                     // У «Текста» нет отдельного размера. Если панель уже передала итоговый
@@ -349,13 +350,13 @@ public sealed partial class EzpxEditor
         element.SetAttributeValue("FontCmd", string.Join(',', fields) + cmd[head.Length..]);
     }
 
-    private static void ApplySizeToBarCode(EzpxBarCode barcode, XElement e, EzpxShapeEdit edit)
+    private static void ApplySizeToBarCode(EzpxBarCode barcode, XElement e, EzpxShapeEdit edit, bool initiallyEditable)
     {
         var wide = edit.Width != barcode.Width ? edit.Width : null;
         var height = edit.Height != barcode.Height ? edit.Height : null;
         var narrow = edit.BarcodeNarrowDots != barcode.Narrow ? edit.BarcodeNarrowDots : null;
         if (wide is null && height is null && narrow is null) return;
-        if (!EzpxBarcodeDimensions.CanEdit(barcode))
+        if (!initiallyEditable)
             throw new InvalidOperationException("Редактирование размеров этого штрихкода не поддерживается.");
 
         Check(wide, BarcodeDimension.Wide);

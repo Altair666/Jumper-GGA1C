@@ -28,12 +28,62 @@ public sealed partial class BarcodePanelTests
         Assert.True(XNode.DeepEquals(original, Reopen(editor).Element));
     }
 
+    [Fact]
+    public void Catalog_contains_all_53_distinct_native_types_and_captions()
+    {
+        var all = EzpxBarcodeSymbologies.Options;
+        Assert.Equal(53, all.Count);
+        Assert.Equal(Enum.GetValues<BarCodeType>(), all.Select(o => o.Type));
+        Assert.Equal(53, all.Select(o => o.Caption).Distinct().Count());
+        Assert.Contains((BarCodeType.EAN128, "GS1-128"), all);
+        Assert.Contains((BarCodeType.EAN13P7, "EAN-13 (P7 Check Digit)"), all);
+    }
+
+    public static IEnumerable<object[]> AllNativeSymbols =>
+        EzpxBarcodeSymbologies.Options.Select(option => new object[] { option.Type });
+
     [Theory]
-    [InlineData("Logmars")]
-    [InlineData("EAN13")]
+    [MemberData(nameof(AllNativeSymbols))]
+    public void Every_native_symbol_round_trips_without_other_xml_changes(BarCodeType type)
+    {
+        var editor = Open(e =>
+        {
+            e.SetAttributeValue("Code128Subset", "C");
+            e.SetElementValue("Data", "^F01");
+            e.SetElementValue("CheckDigitType", "UCC_MOD_10");
+        });
+        var before = EzpxBarcodeProperties.Read(Code(editor));
+        var expected = new XElement(Code(editor).Element!);
+        expected.SetAttributeValue("Symbology", type.ToString());
+        editor.Apply([new EzpxShapeEdit(0, BarcodeSettings: before with { Symbology = type.ToString() })]);
+        var reopened = Reopen(editor);
+        Assert.Equal(type, reopened.Symbology);
+        Assert.True(XNode.DeepEquals(expected, reopened.Element));
+
+        // Поддержка смены типа не зависит от того, умеет ли хаб рисовать исходные полосы.
+        editor.Apply([new EzpxShapeEdit(0, BarcodeSettings: EzpxBarcodeProperties.Read(Code(editor))
+            with { Symbology = nameof(BarCodeType.Code39) })]);
+        Assert.Equal(BarCodeType.Code39, Reopen(editor).Symbology);
+    }
+
+    [Fact]
+    public void Explicit_dimension_change_can_be_saved_with_a_new_symbol()
+    {
+        var editor = Open();
+        var before = EzpxBarcodeProperties.Read(Code(editor));
+        editor.Apply([new EzpxShapeEdit(0, Width: 7, BarcodeSettings: before with { Symbology = "EAN13" })]);
+        var reopened = Reopen(editor);
+        Assert.Equal(BarCodeType.EAN13, reopened.Symbology);
+        Assert.Equal(7, reopened.Width);
+        Assert.False(EzpxBarcodeDimensions.CanEdit(reopened));
+    }
+
+    [Theory]
+    [InlineData("QRCode")]
+    [InlineData("53")]
     [InlineData("0")]
     [InlineData("code39extended")]
-    public void Rejects_unknown_or_unimplemented_choices(string symbology)
+    public void Rejects_unknown_or_noncanonical_choices(string symbology)
     {
         var editor = Open();
         var request = EzpxBarcodeProperties.Read(Code(editor)) with { Symbology = symbology };

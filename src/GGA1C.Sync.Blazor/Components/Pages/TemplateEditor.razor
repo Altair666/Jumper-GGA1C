@@ -690,6 +690,7 @@ else
                                              ValueChanged="v => SetBarcodeSymbologyAsync(editableBarcode, v)"
                                              SearchFunc="SearchBarcodeSymbologies" ToStringFunc="BarcodeSymbologyName"
                                              Strict="false" CoerceValue="false" ResetValueOnEmptyText="false"
+                                             MaxItems="@((int?)null)" MaxHeight="320"
                                              Disabled="@(Busy || editableBarcode.Locked)" Variant="Variant.Outlined"
                                              Margin="Margin.Dense" Class="mb-1" />
                         }
@@ -698,7 +699,7 @@ else
                             <MudTextField T="string" Label="Символика" Value="@symbology" ReadOnly="true"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
                         }
-                        @if (Selected is { BarcodeSettings: { } codeSettings } code)
+                        @if (Selected is { BarcodeDimensionsEditable: true, BarcodeSettings: { } codeSettings } code)
                         {
                             <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
                             <div class="sync-prop-row sync-barcode-pair">
@@ -754,6 +755,11 @@ else
                                                Disabled="@(Busy || code.Locked)" OnClick="() => OpenBarcodeFontAsync(code)">Выбрать шрифт</MudButton>
                                 </div>
                             }
+                        }
+                        else if (Selected.BarcodeSettings is { Symbology: { } chosenSymbol }
+                            && EzpxBarcodeSymbologies.TryParse(chosenSymbol, out var chosenType) && !EzpxBarcodeProperties.Supports(chosenType))
+                        {
+                            <MudText Typo="Typo.body2" Class="mt-1 mb-1">Символика сохраняется в EZPX. Полосы и специальные настройки этого типа в редакторе пока недоступны.</MudText>
                         }
                         @if (Selected.Width != null && Selected.TypeName != "BarCode" && !EzpxTextProperties.IsWindowsText(Selected.TypeName))
                         {
