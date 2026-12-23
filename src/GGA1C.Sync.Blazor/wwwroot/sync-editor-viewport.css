@@ -2,7 +2,11 @@
 .sync-editor-toolbar { flex-wrap: wrap; }
 .sync-template-heading { display: flex; flex-direction: column; min-width: 0; }
 .sync-template-heading > .mud-typography { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.sync-editor-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.sync-editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; }
+.sync-editor-actions-end,
+.sync-layer-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
+.sync-editor-actions-end { margin-inline-start: auto; gap: 8px; }
+.sync-native-tool-icon { display: block; }
 .sync-editor-actions .mud-button-root { min-height: 28px; padding-block: 0; }
 .sync-switch-nowrap .mud-typography { white-space: nowrap; }
 .sync-editor-actions .mud-button-label,

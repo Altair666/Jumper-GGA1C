@@ -5,12 +5,12 @@ using System.Xml.Linq;
 
 namespace GGA1C.Sync.Printing.GoLabel.Ezpx;
 
-public enum FigureFieldKind { Length, Radius, Toggle, Dash, Hatch, Background, Operation, Count, Polygon }
+public enum FigureFieldKind { Length, Radius, Toggle, Dash, Hatch, Background, Operation, Count, TriangleRotation }
 
 public sealed record FigureField(string Key, string Caption, FigureFieldKind Kind, string Default,
     bool Attribute = false, string? DependsOn = null);
 
-/// <summary>Поля нативных панелей фигур. Ключи — имена XML, не новый формат EZPX.</summary>
+/// <summary>Поля нативных панелей фигур. Составные поля сохраняются в штатные свойства EZPX.</summary>
 public static class EzpxFigureProperties
 {
     public const string Width = "Ширина", Height = "Высота", Length = "Длина", Thickness = "Толщина";
@@ -48,8 +48,11 @@ public static class EzpxFigureProperties
         _ => [],
     };
 
-    private static readonly FigureField[] Polygon = [new("ShapeType", "Форма", FigureFieldKind.Polygon, "Diamond"), .. Painted];
-    private static readonly FigureField[] Table = [.. Box,
+    private static readonly FigureField[] Polygon =
+        [new("ShapeType", "Поворот", FigureFieldKind.TriangleRotation, "Diamond"), .. Painted];
+    public const string TableBorder = "BorderStroke";
+    private static readonly FigureField[] Table = [
+        new(TableBorder, "Толщина внешней рамки", FigureFieldKind.Length, "1"),
         new("Row", "Строки", FigureFieldKind.Count, "2", Attribute: true),
         new("Column", "Столбцы", FigureFieldKind.Count, "2", Attribute: true),
         new("LineThick", "Толщина разделителей", FigureFieldKind.Radius, "4", Attribute: true)];
@@ -75,6 +78,7 @@ public static class EzpxFigureProperties
     {
         "HStroke" => (1, MathF.Floor(height / 2)),
         "VStroke" => (1, MathF.Floor(width / 2)),
+        TableBorder => (1, MathF.Floor(Math.Min(width, height) / 2)),
         "Stroke" => (1, Math.Clamp(MathF.Floor(Math.Min(width, height) / 2), 0, 99)),
         "ArcRadius" => (1, 99),
         "LineThick" => (1, Math.Clamp(MathF.Floor(Math.Min(width, height) / 2), 0, 99)),
@@ -115,19 +119,27 @@ public static class EzpxFigureProperties
             FigureFieldKind.Background => value is "0" or "4294967295",
             FigureFieldKind.Count => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n)
                 && n >= 1 && n <= EzpxTable.MaxRowsOrColumns,
-            FigureFieldKind.Polygon => EzpxPolygon.Types.ContainsKey(value),
+            FigureFieldKind.TriangleRotation => EzpxPolygon.IsTriangle(value),
             FigureFieldKind.Operation => value is "111" or "101",
             _ => false,
         };
         return valid ? null : "Недопустимый вариант.";
     }
 
-    public static Dictionary<string, string> Read(EzpxShape shape) => Fields(shape.TypeName)
-        .ToDictionary(f => f.Key, f => Read(shape, f));
+    public static Dictionary<string, string> Read(EzpxShape shape)
+    {
+        var values = Fields(shape.TypeName).ToDictionary(f => f.Key, f => Read(shape, f));
+        // В импортированном EZPX края могут различаться: оставляем исходный контур до правки рамки.
+        if (shape.TypeName == "TableForm")
+            foreach (var side in Box)
+                values[side.Key] = Read(shape, side);
+        return values;
+    }
 
     private static string Read(EzpxShape shape, FigureField field)
     {
-        var raw = field.Attribute ? (string?)shape.Element?.Attribute(field.Key) : (string?)shape.Element?.Element(field.Key);
+        var key = field.Key == TableBorder ? "VStroke" : field.Key;
+        var raw = field.Attribute ? (string?)shape.Element?.Attribute(key) : (string?)shape.Element?.Element(key);
         if (raw is null) return field.Default;
         return field.Kind switch
         {
@@ -150,6 +162,8 @@ public static class EzpxFigureProperties
                 ?? throw new InvalidOperationException($"Свойство «{key}» не относится к этому объекту.");
             var previous = Read(shape, field);
             if (value == previous) continue;
+            if (field.Kind == FigureFieldKind.TriangleRotation && !EzpxPolygon.IsTriangle(previous))
+                throw new InvalidOperationException("Поворот доступен только для треугольника.");
             if (Check(field, value, width, height) is { } problem)
                 throw new InvalidOperationException($"{field.Caption}: {problem}");
             var canonical = field.Kind switch
@@ -163,12 +177,18 @@ public static class EzpxFigureProperties
         var element = shape.Element!;
         foreach (var (field, value) in delta)
         {
+            if (field.Key == TableBorder)
+            {
+                element.SetElementValue("HStroke", value);
+                element.SetElementValue("VStroke", value);
+                continue;
+            }
             if (field.Attribute) element.SetAttributeValue(field.Key, value);
             else element.SetElementValue(field.Key, value);
             if (shape is EzpxRectangle rect)
             {
                 if (field.Key == "HStroke") rect.HStroke = XmlConvert.ToSingle(value);
-                else rect.VStroke = XmlConvert.ToSingle(value);
+                else if (field.Key == "VStroke") rect.VStroke = XmlConvert.ToSingle(value);
             }
             if (shape is EzpxLine line) line.Operation = (char)XmlConvert.ToInt32(value);
         }

@@ -93,6 +93,59 @@ public sealed class EditorArrangementTests
         Assert.False(HasBlack(preview, 45, 62, 20, 10));
     }
 
+    [Fact]
+    public void Triangle_rotation_saves_native_shape_types_and_diamond_cannot_be_turned_into_triangle()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var editor = Empty();
+        editor.AddShape(EzpxShapeFactory.Create(EzpxShapeKind.Diamond, 80, 30, 1, 8));
+        editor.AddShape(EzpxShapeFactory.Create(EzpxShapeKind.Triangle, 20, 30, 0, 8));
+        var initialDirection = (string?)editor.Template.Label.Shapes[0].Element!.Attribute("Direction");
+        Assert.Equal(new[] { (0, "TriangleUp"), (90, "TriangleRight"), (180, "TriangleDown"), (270, "TriangleLeft") },
+            EzpxPolygon.TriangleRotations);
+
+        foreach (var (_, shapeType) in EzpxPolygon.TriangleRotations.Skip(1).Append(EzpxPolygon.TriangleRotations[0]))
+        {
+            editor.Apply([new EzpxShapeEdit(0, FigureProperties: new Dictionary<string, string> { ["ShapeType"] = shapeType })]);
+            using var file = Save(editor);
+            editor = EzpxEditor.Load(file);
+            var triangle = editor.Template.Label.Shapes[0];
+            Assert.Equal(shapeType, EzpxFigureProperties.Read(triangle)["ShapeType"]);
+            Assert.Equal(initialDirection, (string?)triangle.Element!.Attribute("Direction"));
+            Assert.Equal("Diamond", EzpxFigureProperties.Read(editor.Template.Label.Shapes[1])["ShapeType"]);
+        }
+        Assert.Throws<InvalidOperationException>(() => editor.Apply([new EzpxShapeEdit(0,
+            FigureProperties: new Dictionary<string, string> { ["ShapeType"] = "Diamond" })]));
+        Assert.Throws<InvalidOperationException>(() => editor.Apply([new EzpxShapeEdit(1,
+            FigureProperties: new Dictionary<string, string> { ["ShapeType"] = "TriangleRight" })]));
+    }
+
+    [Fact]
+    public void Table_border_sets_both_native_strokes_without_changing_divider_thickness()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var editor = Empty();
+        editor.AddShape(EzpxShapeFactory.Create(EzpxShapeKind.Table, 20, 30, 1, 8));
+        var table = Assert.Single(editor.Template.Label.Shapes);
+        table.Element!.SetElementValue("HStroke", "2");
+        table.Element.SetElementValue("VStroke", "3");
+        var fields = EzpxFigureProperties.Fields("TableForm");
+        Assert.DoesNotContain(fields, f => f.Key is "HStroke" or "VStroke");
+        Assert.Equal("3", EzpxFigureProperties.Read(table)[EzpxFigureProperties.TableBorder]);
+        editor.Apply([new EzpxShapeEdit(0, FigureProperties: new Dictionary<string, string> { ["LineThick"] = "6" })]);
+        Assert.Equal("2", (string?)table.Element.Element("HStroke"));
+        Assert.Equal("3", (string?)table.Element.Element("VStroke"));
+
+        editor.Apply([new EzpxShapeEdit(0, FigureProperties: new Dictionary<string, string> { [EzpxFigureProperties.TableBorder] = "5" })]);
+        using var file = Save(editor);
+        var reopened = Assert.Single(EzpxReader.Load(file).Label.Shapes);
+        Assert.Equal("5", (string?)reopened.Element!.Element("HStroke"));
+        Assert.Equal("5", (string?)reopened.Element.Element("VStroke"));
+        Assert.Equal("6", (string?)reopened.Element.Attribute("LineThick"));
+        Assert.Null(reopened.Element.Element(EzpxFigureProperties.TableBorder));
+        Assert.Contains(",5,5\r\nLo,", Commands(file));
+    }
+
     private static bool HasBlack(System.Drawing.Bitmap bmp, int x, int y, int w, int h) =>
         Enumerable.Range(y, h).Any(row => Enumerable.Range(x, w).Any(col => bmp.GetPixel(col, row).R < 64));
 

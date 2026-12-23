@@ -29,14 +29,17 @@
                 Min="1" Max="@EzpxTable.MaxRowsOrColumns" Disabled="@Shape.Locked"
                 Variant="Variant.Outlined" Margin="Margin.Dense" />
             break;
-        case FigureFieldKind.Polygon:
-            <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
-                Disabled="@Shape.Locked" Margin="Margin.Dense" Variant="Variant.Outlined">
-                @foreach (var (kind, caption) in EzpxPolygon.Types)
-                {
-                    <MudSelectItem Value="@kind">@caption</MudSelectItem>
-                }
-            </MudSelect>
+        case FigureFieldKind.TriangleRotation:
+            if (EzpxPolygon.IsTriangle(value))
+            {
+                <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
+                    Disabled="@Shape.Locked" Margin="Margin.Dense" Variant="Variant.Outlined">
+                    @foreach (var (degrees, shapeType) in EzpxPolygon.TriangleRotations)
+                    {
+                        <MudSelectItem T="string" Value="@shapeType">@(degrees)°</MudSelectItem>
+                    }
+                </MudSelect>
+            }
             break;
         case FigureFieldKind.Toggle:
             // У стиля переключатель расположен рядом с выпадающим списком.
@@ -107,7 +110,7 @@
         var previous = Shape.FigureProperties[field.Key];
         if (value == Math.Round(DotsToUnit(Number(previous)), 2)) return SetValue(field, previous);
         var dots = UnitToDots(value);
-        // В оригинале ArcRadius — целое число в точках, остальная геометрия вещественная.
+        // Радиус и толщина разделителей — целое число точек.
         if (field.Kind == FigureFieldKind.Radius && dots >= minDots && dots <= maxDots)
             dots = value == min ? minDots : value == max ? maxDots : MathF.Truncate(dots);
         return SetValue(field, EzpxXml.Num(dots));

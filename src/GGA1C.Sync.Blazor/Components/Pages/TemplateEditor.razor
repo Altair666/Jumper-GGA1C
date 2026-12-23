@@ -306,19 +306,31 @@ else
         <div class="sync-ctrlbar sync-editor-actions" role="toolbar" aria-label="Действия с шаблоном">
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Disabled="@Busy"
                        StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Сохранить</MudButton>
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Disabled="@Busy"
-                       StartIcon="@Icons.Material.Filled.Settings" OnClick="OpenSettings">Настройки страницы</MudButton>
-            <div class="sync-ctrlbar" role="group" aria-label="Слои и группы">
-                <MudIconButton Icon="@Icons.Material.Filled.VerticalAlignTop" Size="Size.Small" Title="На передний план"
-                               aria-label="На передний план" Disabled="@(!CanMoveLayers(true))" OnClick="@(() => MoveLayersAsync(LayerMove.Front))" />
-                <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowUp" Size="Size.Small" Title="На слой выше"
-                               aria-label="На слой выше" Disabled="@(!CanMoveLayers(true))" OnClick="@(() => MoveLayersAsync(LayerMove.Up))" />
-                <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" Title="На слой ниже"
-                               aria-label="На слой ниже" Disabled="@(!CanMoveLayers(false))" OnClick="@(() => MoveLayersAsync(LayerMove.Down))" />
-                <MudIconButton Icon="@Icons.Material.Filled.VerticalAlignBottom" Size="Size.Small" Title="На задний план"
-                               aria-label="На задний план" Disabled="@(!CanMoveLayers(false))" OnClick="@(() => MoveLayersAsync(LayerMove.Back))" />
-                <MudButton Size="Size.Small" Disabled="@(!CanGroup)" OnClick="@(() => GroupSelectionAsync(false))">Сгруппировать</MudButton>
-                <MudButton Size="Size.Small" Disabled="@(!CanUngroup)" OnClick="@(() => GroupSelectionAsync(true))">Разгруппировать</MudButton>
+            <div class="sync-editor-actions-end">
+                <div class="sync-layer-actions" role="group" aria-label="Слои и группы">
+                    <MudIconButton Size="Size.Small" Title="На передний план"
+                                   aria-label="На передний план" Disabled="@(!CanMoveLayers(true))" OnClick="@(() => MoveLayersAsync(LayerMove.Front))">
+                        <img class="sync-native-tool-icon" src="images/golabel-tools/layer-front.png" width="20" height="20" alt="" />
+                    </MudIconButton>
+                    <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowUp" Size="Size.Small" Title="На слой выше"
+                                   aria-label="На слой выше" Disabled="@(!CanMoveLayers(true))" OnClick="@(() => MoveLayersAsync(LayerMove.Up))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" Title="На слой ниже"
+                                   aria-label="На слой ниже" Disabled="@(!CanMoveLayers(false))" OnClick="@(() => MoveLayersAsync(LayerMove.Down))" />
+                    <MudIconButton Size="Size.Small" Title="На задний план"
+                                   aria-label="На задний план" Disabled="@(!CanMoveLayers(false))" OnClick="@(() => MoveLayersAsync(LayerMove.Back))">
+                        <img class="sync-native-tool-icon" src="images/golabel-tools/layer-back.png" width="20" height="20" alt="" />
+                    </MudIconButton>
+                    <MudIconButton Size="Size.Small" Title="Сгруппировать" aria-label="Сгруппировать"
+                                   Disabled="@(!CanGroup)" OnClick="@(() => GroupSelectionAsync(false))">
+                        <img class="sync-native-tool-icon" src="images/golabel-tools/group.png" width="20" height="20" alt="" />
+                    </MudIconButton>
+                    <MudIconButton Size="Size.Small" Title="Разгруппировать" aria-label="Разгруппировать"
+                                   Disabled="@(!CanUngroup)" OnClick="@(() => GroupSelectionAsync(true))">
+                        <img class="sync-native-tool-icon" src="images/golabel-tools/ungroup.png" width="20" height="20" alt="" />
+                    </MudIconButton>
+                </div>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Disabled="@Busy"
+                           StartIcon="@Icons.Material.Filled.Settings" OnClick="OpenSettings">Настройки страницы</MudButton>
             </div>
         </div>
     </MudPaper>
@@ -584,9 +596,10 @@ else
                     </div>
                 }
             </div>
-            <MudIconButton Icon="@Icons.Material.Filled.TableRows" Size="Size.Small" Disabled="@Busy"
-                           Title="Таблица" aria-label="Добавить таблицу" Color='@AddButtonColor("table")'
-                           OnClick='@(() => BeginAddShapeAsync("table"))' />
+            <MudIconButton Size="Size.Small" Disabled="@Busy" Title="Таблица" aria-label="Добавить таблицу"
+                           Color='@AddButtonColor("table")' OnClick='@(() => BeginAddShapeAsync("table"))'>
+                <img class="sync-native-tool-icon" src="images/golabel-tools/table.png" width="20" height="20" alt="" />
+            </MudIconButton>
             <div class="sync-addbar-sep" />
             <div @ref="_imageUploadRoot" class="sync-image-upload">
                 <MudFileUpload @ref="_imageUpload" T="IBrowserFile" Accept=".png,.jpg,.jpeg,.bmp,.gif,.svg"
@@ -2982,8 +2995,10 @@ else
                     var dividers = EzpxTable.Layout((float)(w * dpm), (float)(h * dpm),
                         (int)ReadFigureNumber(grid["Row"]), (int)ReadFigureNumber(grid["Column"]),
                         (float)ReadFigureNumber(grid["LineThick"]), tableDirection, shape.TableManualRows, shape.TableManualColumns);
+                    var borderStroke = grid[EzpxFigureProperties.TableBorder];
+                    var horizontalStroke = borderStroke == grid["VStroke"] ? grid["HStroke"] : borderStroke;
                     var tablePath = string.Concat(EzpxTable.Borders((float)(w * dpm), (float)(h * dpm),
-                        (float)ReadFigureNumber(grid["HStroke"]), (float)ReadFigureNumber(grid["VStroke"])).Concat(dividers)
+                        (float)ReadFigureNumber(horizontalStroke), (float)ReadFigureNumber(borderStroke)).Concat(dividers)
                         .Select(r => RectangleBand(x + r.X / dpm, y + r.Y / dpm, r.Width / dpm, r.Height / dpm)));
                     svg.Append($"<path d=\"{tablePath}\" fill=\"black\" opacity=\"{GeometryNumber(opacity)}\"/>");
                     break;
