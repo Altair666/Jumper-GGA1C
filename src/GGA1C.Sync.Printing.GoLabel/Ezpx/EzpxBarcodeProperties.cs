@@ -5,25 +5,32 @@ using System.Xml.Linq;
 namespace GGA1C.Sync.Printing.GoLabel.Ezpx;
 
 public sealed record EzpxBarcodeSettings(int Rotation, string Alignment, bool BuiltinFont, float OffsetDots,
-    string FontFamily, float FontPoints, int FontStyle);
+    string FontFamily, float FontPoints, int FontStyle, string? Symbology = null);
 
-/// <summary>Свойства панели UC_Barcode_1D для реализованной символики Code39.</summary>
+/// <summary>Свойства панели UC_Barcode_1D для реализованных символик Code 39 и Code 39 Extended.</summary>
 public static class EzpxBarcodeProperties
 {
     public const float MinimumOffset = 1f;
     public const float MaximumOffset = 100f;
     public const float MaximumFontPoints = 500f; // Global.MaxFontSize в диалоге GoLabelFontDialog.
 
+    public static bool Supports(BarCodeType type) => type is BarCodeType.Code39 or BarCodeType.Code39Extended;
+
     public static EzpxBarcodeSettings Read(EzpxBarCode barcode) => new(
         (int)barcode.Direction * 90, barcode.CaptionAlignment.ToString(), barcode.BuiltinFont, barcode.Offset,
-        barcode.CaptionFont.Family, barcode.CaptionFont.Size, (int)barcode.CaptionFont.Style);
+        barcode.CaptionFont.Family, barcode.CaptionFont.Size, (int)barcode.CaptionFont.Style, barcode.Symbology.ToString());
 
     internal static void Apply(EzpxShape shape, XElement e, EzpxBarcodeSettings next)
     {
         if (shape is not EzpxBarCode barcode || !EzpxBarcodeDimensions.CanEdit(barcode))
             throw new InvalidOperationException("Настройки этого штрихкода не поддерживаются.");
         var before = Read(barcode);
+        next = next with { Symbology = next.Symbology ?? before.Symbology };
         if (next == before) return;
+
+        if (!Enum.TryParse<BarCodeType>(next.Symbology, out var symbology) || symbology.ToString() != next.Symbology
+            || !Supports(symbology))
+            throw new InvalidOperationException("Эта символика штрихкода не поддерживается редактором.");
 
         if (next.Rotation is not (0 or 90 or 180 or 270))
             throw new InvalidOperationException("Недопустимый поворот штрихкода.");
@@ -45,6 +52,8 @@ public static class EzpxBarcodeProperties
                 throw new InvalidOperationException("У системного шрифта нет выбранного начертания.");
         }
 
+        if (symbology != barcode.Symbology)
+            e.SetAttributeValue("Symbology", (barcode.Symbology = symbology).ToString());
         if (next.Rotation != before.Rotation)
         {
             barcode.Direction = (Orientation)(next.Rotation / 90);

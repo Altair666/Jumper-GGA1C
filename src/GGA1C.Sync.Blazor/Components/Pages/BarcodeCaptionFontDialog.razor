@@ -25,15 +25,23 @@
                 <label for="sync-font-style-search">Стиль шрифта</label>
                 <input id="sync-font-style-search" type="search" placeholder="@StyleNames[_draft.FontStyle & 3]"
                        @bind="_styleQuery" @bind:event="oninput" autocomplete="off" />
-                <select size="7" aria-label="Список стилей шрифта" value="@(_draft.FontStyle & 3)" @onchange="SelectStyle">
-                    @for (int i = 0; i < StyleNames.Length; i++)
-                    {
-                        if (HasFamilyStyle(i) && Matches(StyleNames[i], _styleQuery))
+                <div class="sync-font-styles">
+                    <select size="4" aria-label="Список стилей шрифта" value="@(_draft.FontStyle & 3)" @onchange="SelectStyle">
+                        @for (int i = 0; i < StyleNames.Length; i++)
                         {
-                            <option @key="i" value="@i">@StyleNames[i]</option>
+                            if (HasFamilyStyle(i) && Matches(StyleNames[i], _styleQuery))
+                            {
+                                <option @key="i" value="@i">@StyleNames[i]</option>
+                            }
                         }
-                    }
-                </select>
+                    </select>
+                    <div class="sync-font-effects">
+                        <MudSwitch T="bool" Value="@HasStyle(FontStyle.Strikeout)" ValueChanged="v => SetEffect(FontStyle.Strikeout, v)"
+                                   Color="MudBlazor.Color.Primary" Dense="true" Size="MudBlazor.Size.Small">Зачёркнутый</MudSwitch>
+                        <MudSwitch T="bool" Value="@HasStyle(FontStyle.Underline)" ValueChanged="v => SetEffect(FontStyle.Underline, v)"
+                                   Color="MudBlazor.Color.Primary" Dense="true" Size="MudBlazor.Size.Small">Подчёркнутый</MudSwitch>
+                    </div>
+                </div>
             </div>
             <div class="sync-font-column">
                 <label for="sync-font-size-input">Размер</label>
@@ -45,12 +53,6 @@
                         <option value="@points">@points</option>
                     }
                 </select>
-            </div>
-            <div class="sync-font-effects">
-                <MudSwitch T="bool" Value="@HasStyle(FontStyle.Strikeout)" ValueChanged="v => SetEffect(FontStyle.Strikeout, v)"
-                           Color="MudBlazor.Color.Primary" Dense="true" Size="MudBlazor.Size.Small">Зачёркнутый</MudSwitch>
-                <MudSwitch T="bool" Value="@HasStyle(FontStyle.Underline)" ValueChanged="v => SetEffect(FontStyle.Underline, v)"
-                           Color="MudBlazor.Color.Primary" Dense="true" Size="MudBlazor.Size.Small">Подчёркнутый</MudSwitch>
             </div>
             <div class="sync-font-sample" aria-label="Предпросмотр шрифта">
                 @if (_preview != null)

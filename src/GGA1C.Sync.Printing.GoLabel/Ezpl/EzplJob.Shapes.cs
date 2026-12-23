@@ -359,6 +359,10 @@ public sealed partial class EzplJob
         {
             return "";
         }
+        // В командном режиме Data завершает строку EZPL. Управляющие ASCII
+        // допускаются только в растровом режиме, где они кодируются внутри изображения.
+        if (b.Symbology == BarCodeType.Code39Extended && data.Any(c => c is < ' ' or > '~'))
+            throw new NotSupportedException("Code 39 Extended командой принимает только печатные символы ASCII.");
         switch (b.Symbology)
         {
             case BarCodeType.Code39Extended or BarCodeType.Code39 or BarCodeType.Code93 or BarCodeType.Code128Auto

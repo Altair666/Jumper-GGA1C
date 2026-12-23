@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using GGA1C.Sync.Printing;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
@@ -55,6 +58,26 @@ public partial class TemplateEditor
         }
         return (lower, upper);
     }
+
+    // Подписи из langBarCodeType2 / langBarCodeType0 GoLabel II (в ru-RU используется fallback).
+    private static readonly string[] BarcodeSymbologies = [nameof(BarCodeType.Code39), nameof(BarCodeType.Code39Extended)];
+    private static string BarcodeSymbologyName(string? value) => value switch
+    {
+        nameof(BarCodeType.Code39) => "Code 39",
+        nameof(BarCodeType.Code39Extended) => "Code 39 Extended",
+        _ => value ?? "",
+    };
+
+    private static Task<IEnumerable<string>> SearchBarcodeSymbologies(string? text, CancellationToken _)
+    {
+        var query = (text ?? "").Replace(" ", "", StringComparison.Ordinal);
+        return Task.FromResult(BarcodeSymbologies.Where(value => value.Contains(query, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private Task SetBarcodeSymbologyAsync(TemplateEditorShapeDto shape, string? value) =>
+        value == null || !BarcodeSymbologies.Contains(value) || shape.BarcodeSettings is not { } settings
+            ? Task.CompletedTask
+            : SetBarcodeSettingsAsync(shape, settings with { Symbology = value });
 
     private static readonly int[] BarcodeRotations = [0, 90, 180, 270];
     private bool _barcodeFontOpen;

@@ -12,6 +12,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.Versioning;
+using System.Text.RegularExpressions;
 using System.Xml;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
 using GGA1C.Sync.Printing.GoLabel.Raster;
@@ -162,7 +163,7 @@ public static class LabelPreview
             // переменной «^F01») дают заглушку до подстановки значения из буфера.
             try
             {
-                if (data.Length == 0)
+                if (data.Length == 0 || HasUnresolvedExtendedBarcodeData(barcode, data))
                 {
                     return null;
                 }
@@ -170,8 +171,7 @@ public static class LabelPreview
                 {
                     return RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi);
                 }
-                bool code39Family = barcode.Symbology is BarCodeType.Code39 or BarCodeType.Code39Extended;
-                return code39Family ? RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi) : null;
+                return EzpxBarcodeProperties.Supports(barcode.Symbology) ? RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi) : null;
             }
             catch (NotSupportedException)
             {
@@ -309,10 +309,16 @@ public static class LabelPreview
         }
     }
 
+    // Full ASCII, в отличие от Code 39, может закодировать сам текст макроса.
+    // До подстановки поля, переменной или счётчика показываем рамку, а не читаемые полосы с макросом.
+    private static bool HasUnresolvedExtendedBarcodeData(EzpxBarCode barcode, string data) =>
+        barcode.Symbology == BarCodeType.Code39Extended && Regex.IsMatch(data, @"\^[FVC][0-9]{1,2}");
+
     private static void DrawBarCode(Graphics g, EzpxBarCode barcode, int x, int y, string data,
         float dpi, bool hidden)
     {
-        if (barcode.IsRaster)
+        bool unresolved = HasUnresolvedExtendedBarcodeData(barcode, data);
+        if (!unresolved && barcode.IsRaster)
         {
             using var bitmap = RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi);
             if (bitmap == null)
@@ -325,8 +331,7 @@ public static class LabelPreview
 
         // Командный штрихкод рисует принтер. Для Code39 есть наш кодер — им и рисуем; остальное —
         // рамка с данными: точное начертание принтера превью не даёт, положение и размер — даёт.
-        bool code39Family = barcode.Symbology is BarCodeType.Code39 or BarCodeType.Code39Extended;
-        if (code39Family)
+        if (!unresolved && EzpxBarcodeProperties.Supports(barcode.Symbology))
         {
             try
             {

@@ -194,7 +194,7 @@ public class TemplateSetupDto
 public sealed record TemplateEditorWindowsFormatDto(string Type, string P1 = "", string P2 = "", string P3 = "", string P4 = "");
 
 public sealed record TemplateEditorBarcodeSettingsDto(int Rotation, string Alignment, bool BuiltinFont, float OffsetDots,
-    string FontFamily, float FontPoints, int FontStyle);
+    string FontFamily, float FontPoints, int FontStyle, string? Symbology = null);
 
 public class TemplateEditorShapeDto
 {

@@ -684,7 +684,16 @@ else
                         {
                             <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
                         }
-                        @if (Selected.BarcodeSymbology is { } symbology)
+                        @if (Selected is { BarcodeSettings: { Symbology: { } format } } editableBarcode)
+                        {
+                            <MudAutocomplete @key="editableBarcode" T="string" Label="Символика" Value="@format"
+                                             ValueChanged="v => SetBarcodeSymbologyAsync(editableBarcode, v)"
+                                             SearchFunc="SearchBarcodeSymbologies" ToStringFunc="BarcodeSymbologyName"
+                                             Strict="false" CoerceValue="false" ResetValueOnEmptyText="false"
+                                             Disabled="@(Busy || editableBarcode.Locked)" Variant="Variant.Outlined"
+                                             Margin="Margin.Dense" Class="mb-1" />
+                        }
+                        else if (Selected.BarcodeSymbology is { } symbology)
                         {
                             <MudTextField T="string" Label="Символика" Value="@symbology" ReadOnly="true"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />
@@ -738,7 +747,7 @@ else
                             </div>
                             @if (!codeSettings.BuiltinFont)
                             {
-                                <div class="sync-prop-row sync-prop-output">
+                                <div class="sync-prop-row sync-prop-output sync-barcode-font-row">
                                     <MudTextField T="string" Label="Шрифт" Value="@codeSettings.FontFamily" title="@codeSettings.FontFamily"
                                                   ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
                                     <MudButton Class="sync-prop-output-button" Variant="Variant.Outlined" Size="Size.Small"

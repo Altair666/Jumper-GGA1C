@@ -554,7 +554,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 {
                     var codeSettings = EzpxBarcodeProperties.Read(barcode);
                     dto.BarcodeSettings = new(codeSettings.Rotation, codeSettings.Alignment, codeSettings.BuiltinFont,
-                        codeSettings.OffsetDots, codeSettings.FontFamily, codeSettings.FontPoints, codeSettings.FontStyle);
+                        codeSettings.OffsetDots, codeSettings.FontFamily, codeSettings.FontPoints, codeSettings.FontStyle,
+                        codeSettings.Symbology);
                 }
                 dto.RasterWidthDots = Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Width));
                 dto.RasterHeightDots = Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Height));
@@ -657,7 +658,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             c.TextAlign, c.Bold, c.Italic, c.Underline, c.FontFamily, c.FontHeightPoints,
             c.ItemLabel, c.Locked, c.IsPrint, c.FigureProperties, c.ImageProperties,
             c.TextProperties, c.BarcodeNarrowDots, c.BarcodeSettings is { } b ? new EzpxBarcodeSettings(b.Rotation,
-                b.Alignment, b.BuiltinFont, b.OffsetDots, b.FontFamily, b.FontPoints, b.FontStyle) : null)).ToArray();
+                b.Alignment, b.BuiltinFont, b.OffsetDots, b.FontFamily, b.FontPoints, b.FontStyle, b.Symbology) : null)).ToArray();
     }
 
     private static string ResizeModeOf(EzpxShape shape) => shape switch

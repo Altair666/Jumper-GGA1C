@@ -92,9 +92,15 @@
 .sync-barcode-alignment { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 .sync-barcode-alignment .mud-select .mud-input-slot { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sync-barcode-font-mode { container: sync-barcode-radio / inline-size; }
-.sync-barcode-font-options .mud-radio-group { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; white-space: nowrap; }
+.sync-editor-side .sync-barcode-font-mode .sync-barcode-font-options .mud-input-control-input-container > .mud-radio-group,
+.sync-prop-output.sync-barcode-font-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 8px;
+}
+.sync-editor-side .sync-barcode-font-mode .sync-barcode-font-options .mud-input-control-input-container > .mud-radio-group { align-items: center; justify-items: start; white-space: nowrap; }
 .sync-barcode-font-options .mud-radio { margin-inline-end: 0; }
-@container sync-barcode-radio (max-width: 320px) {
+@container sync-barcode-radio (max-width: 334px) {
     .sync-barcode-font-word { display: none; }
 }
 
@@ -111,7 +117,7 @@
 }
 .sync-font-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(0, .66fr);
+    grid-template-columns: minmax(0, 1.65fr) minmax(min(146px, 52%), 1fr) minmax(0, .66fr);
     align-items: start;
     gap: 10px;
 }
@@ -123,7 +129,8 @@
     row-gap: 4px;
 }
 .sync-font-column > label { color: var(--mud-palette-text-primary); font-weight: 500; }
-.sync-font-column > :is(input, select) {
+.sync-font-column > :is(input, select),
+.sync-font-styles > select {
     width: 100%;
     min-width: 0;
     font: inherit;
@@ -134,9 +141,12 @@
 }
 .sync-font-column > input { padding: 6px 7px; }
 .sync-font-column > input[aria-invalid="true"] { border-color: var(--mud-palette-error); }
-.sync-font-column > select { height: 9.5em; overflow-y: auto; }
-.sync-font-column > select option { padding: 2px 6px; }
-.sync-font-effects { grid-column: 2 / -1; display: grid; min-width: 0; }
+.sync-font-column > select, .sync-font-styles > select { overflow-y: auto; }
+.sync-font-column > select { height: 9.5em; }
+.sync-font-column select option { padding: 2px 6px; }
+.sync-font-styles { display: grid; align-self: start; gap: 4px; min-width: 0; }
+.sync-font-styles > select { height: 5.85em; }
+.sync-font-effects { display: grid; min-width: 0; }
 .sync-font-effects .mud-switch .mud-typography { overflow-wrap: anywhere; }
 .sync-font-sample {
     grid-column: 1 / -1;
@@ -153,7 +163,7 @@
 .sync-font-sample img { max-width: 100%; max-height: 110px; object-fit: contain; }
 @media (max-width: 450px) {
     .sync-barcode-font-dialog .mud-dialog-content { padding-inline: 12px; }
-    .sync-font-grid { column-gap: 6px; }
+    .sync-font-grid { grid-template-columns: minmax(0, 1fr) minmax(min(146px, 52%), 1.4fr) minmax(0, .54fr); column-gap: 6px; }
 }
 
 .sync-editor-toolbar .mud-switch .mud-typography {

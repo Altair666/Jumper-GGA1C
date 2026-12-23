@@ -7,6 +7,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Runtime.Versioning;
+using System.Text;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
 
 namespace GGA1C.Sync.Printing.GoLabel.Raster;
@@ -37,7 +38,8 @@ internal static class Code39Raster
             throw new NotSupportedException($"Штрихкод растром {b.Symbology} ({b.Direction}, {b.CaptionAlignment}) не перенесён.");
         int narrow = b.NarrowInPixel;
         int wide = b.WidthInPixel;
-        string code = "*" + data + "*";
+        string encoded = b.Symbology == BarCodeType.Code39Extended ? FullAscii(data) : data;
+        string code = "*" + encoded + "*";
         var bars = new List<(int X, int Width)>();
         int x = 0;
         foreach (char c in code)
@@ -127,6 +129,33 @@ internal static class Code39Raster
             foreach (var bar in bars)
                 g.FillRectangle(Brushes.Black, bar.X, y, bar.Width, barsHeight);
         }
+    }
+
+    // Code 39 Full ASCII: управляющие, строчные и знаки сдвига кодируются парами.
+    // В подписи остаётся Data, а не промежуточные символы или ограничители *.
+    private static string FullAscii(string data)
+    {
+        var encoded = new StringBuilder(data.Length);
+        foreach (char c in data)
+        {
+            switch (c)
+            {
+                case '\0': encoded.Append("%U"); break;
+                case <= '\x1A': encoded.Append('$').Append((char)('A' + c - 1)); break;
+                case <= '\x1F': encoded.Append('%').Append((char)('A' + c - 27)); break;
+                case ' ' or '-' or '.' or (>= '0' and <= '9') or (>= 'A' and <= 'Z'): encoded.Append(c); break;
+                case <= '/': encoded.Append('/').Append((char)('A' + c - '!')); break;
+                case ':': encoded.Append("/Z"); break;
+                case <= '?': encoded.Append('%').Append((char)('F' + c - ';')); break;
+                case '@': encoded.Append("%V"); break;
+                case <= '_': encoded.Append('%').Append((char)('K' + c - '[')); break;
+                case '`': encoded.Append("%W"); break;
+                case >= 'a' and <= 'z': encoded.Append('+').Append((char)('A' + c - 'a')); break;
+                case <= '\x7F': encoded.Append('%').Append((char)('P' + c - '{')); break;
+                default: throw new NotSupportedException($"Знак «{c}» не кодируется Code 39 Extended (только ASCII).");
+            }
+        }
+        return encoded.ToString();
     }
 
     private static Bitmap Rotate(Bitmap bitmap, Orientation direction)
