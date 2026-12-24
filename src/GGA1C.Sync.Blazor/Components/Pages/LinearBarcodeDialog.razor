@@ -3,7 +3,7 @@
 
 <MudDialog Class="sync-linear-barcode-dialog">
     <DialogContent>
-        <div class="linear-barcode-layout">
+        <div class="linear-barcode-layout" @onclick="CloseSourceMenu">
             <section aria-label="Настройки штрихкода">
                 @if (SelectedPart is { } part)
                 {
@@ -15,7 +15,7 @@
                         @for (int i = 0; i < Tabs.Length; i++)
                         {
                             var tab = i;
-                            <button type="button" aria-pressed="@(_tab == tab ? "true" : "false")" @onclick="() => _tab = tab">@Tabs[tab]</button>
+                            <button type="button" aria-pressed="@(_tab == tab ? "true" : "false")" @onclick="() => SelectTab(tab)">@Tabs[tab]</button>
                         }
                     </div>
                     @if (_tab == 0)
@@ -23,7 +23,7 @@
                         <div class="linear-barcode-sample">
                             <button class="linear-barcode-example" type="button"
                                     title="Щелчок — скопировать пример, двойной щелчок — подставить в данные"
-                                    @onclick="CopySampleAsync" @ondblclick="UseSampleAsync">Sample Data: <span>@Sample</span></button>
+                                    @onclick="CopySampleAsync" @ondblclick="UseSampleAsync">Sample Data: @Sample</button>
                             <span class="linear-barcode-copy-status" aria-live="polite">@_clipboardStatus</span>
                         </div>
                         <fieldset>
@@ -46,16 +46,16 @@
                                     @Number(caption, Size(dimension), min, max, v => SetDimensionAsync(dimension, v), !EzpxBarcodeDimensions.Enabled(dimension, Type), UnitsPerDot, Unit)
                                 }
                                 <button type="button" disabled="@(!EzpxBarcodeDimensions.Enabled(BarcodeDimension.Wide, Type))"
-                                        @onclick="() => { _ratio = Math.Round(_wide / _narrow, 3); _showRatio = !_showRatio; }">Соотношение…</button>
+                                        aria-expanded="@(_showRatio ? "true" : "false")" @onclick="ToggleRatio">@(_showRatio ? "Скрыть" : "Соотношение")</button>
+                                @if (_showRatio)
+                                {
+                                    <label class="linear-barcode-ratio">Широкая / узкая
+                                        <input type="number" min="0.1" max="60" step="any" @bind="_ratio" @bind:event="oninput" />
+                                    </label>
+                                    <button type="button" disabled="@(!RatioValid)" @onclick="ApplyRatioAsync">Применить</button>
+                                    <output class="linear-barcode-width">Широкая линия: @(RatioValid ? $"{Numeric(RatioDots * UnitsPerDot)} {Unit}" : "Вне диапазона")</output>
+                                }
                             </div>
-                            @if (_showRatio && EzpxBarcodeDimensions.Enabled(BarcodeDimension.Wide, Type))
-                            {
-                                <div class="linear-barcode-buttons">
-                                    <label>Широкая / узкая <input type="number" min="0.1" max="60" step="0.1" @bind="_ratio" /></label>
-                                    <button type="button" @onclick="ApplyRatioAsync">Применить</button>
-                                    <button type="button" @onclick="() => _showRatio = false">Закрыть</button>
-                                </div>
-                            }
                         </fieldset>
                         @SpecialSettings()
                     }
@@ -107,10 +107,14 @@
                                     }
                                 </select>
                             </label>
-                            @Check("Заблокировать", _locked, v => { _locked = v; return Task.CompletedTask; })
-                            @Check("Не печатать", !_print, v => { _print = !v; return Task.CompletedTask; })
-                            @Check("Центр при печати", _settings.CenterOnPrint == true, v => ChangeAsync(_settings with { CenterOnPrint = v }))
-                            @Check("Удалить начальные пробелы и нули счётчика", _settings.RemoveSerialPadding == true, v => ChangeAsync(_settings with { RemoveSerialPadding = v }))
+                            <div class="linear-barcode-switches">
+                                <MudSwitch T="bool" Label="Заблокировать" Size="MudBlazor.Size.Small" Color="Color.Error" @bind-Value="_locked" />
+                                <MudSwitch T="bool" Label="Не печатать" Size="MudBlazor.Size.Small" Color="Color.Error" Value="@(!_print)" ValueChanged="v => _print = !v" />
+                                <MudSwitch T="bool" Label="Центр при печати" Size="MudBlazor.Size.Small" Color="Color.Primary" Value="@(_settings.CenterOnPrint == true)"
+                                           ValueChanged="v => ChangeAsync(_settings with { CenterOnPrint = v })" />
+                                <MudSwitch T="bool" Label="без проб/0" Size="MudBlazor.Size.Small" Color="Color.Primary" Value="@(_settings.RemoveSerialPadding == true)"
+                                           ValueChanged="v => ChangeAsync(_settings with { RemoveSerialPadding = v })" />
+                            </div>
                         </fieldset>
                     }
                 }
@@ -118,29 +122,60 @@
             <section aria-label="Данные и предпросмотр">
                 <fieldset>
                     <legend>Содержимое данных</legend>
-                    <div class="linear-barcode-buttons">
-                        <button type="button" aria-label="Переместить вверх" disabled="@(_selected <= 0)" @onclick="() => MoveAsync(-1)">↑</button>
-                        <button type="button" aria-label="Переместить вниз" disabled="@(_selected < 0 || _selected >= _parts.Count - 1)" @onclick="() => MoveAsync(1)">↓</button>
-                        <button type="button" disabled="@(SelectedPart == null)" @onclick="DeleteAsync">Удалить</button>
-                        <button type="button" disabled="@(SelectedPart == null)" @onclick="LeavePart">Назад</button>
+                    <div class="linear-barcode-data">
+                        <div class="linear-barcode-tree" @onclick="LeavePart">
+                            <div class="linear-barcode-root">
+                                <button type="button" class="linear-barcode-expand" aria-label="Раскрыть или свернуть содержимое"
+                                        aria-expanded="@(_expanded ? "true" : "false")" @onclick="ToggleTree" @onclick:stopPropagation></button>
+                                <button type="button" @ondblclick="() => _expanded = true">
+                                    <img src="images/golabel-data/node-datasource.png" alt="" />Содержимое
+                                </button>
+                            </div>
+                            @if (_expanded)
+                            {
+                                <ul aria-label="Части данных">
+                                    @for (var index = 0; index < _parts.Count; index++)
+                                    {
+                                        var position = index;
+                                        var item = _parts[position];
+                                        <li><button type="button" aria-pressed="@(_selected == position ? "true" : "false")"
+                                                    title="@PartTitle(item.Kind)" @onclick="() => SelectPart(position)" @onclick:stopPropagation @ondblclick="EditPart">
+                                            <img src="@($"images/golabel-data/node-{PartIcon(item.Kind)}.png")" alt="" />
+                                            <span>@PartCaption(item)</span>
+                                        </button></li>
+                                    }
+                                </ul>
+                            }
+                        </div>
+                        <div class="linear-barcode-actions" role="group" aria-label="Управление частями данных">
+                            @Tool("up", "Переместить вверх", _selected > 0, () => MoveAsync(-1))
+                            @Tool("down", "Переместить вниз", _selected >= 0 && _selected < _parts.Count - 1, () => MoveAsync(1))
+                            @Tool("pencil", "Изменить", SelectedPart is { Kind: >= 1 and <= 7 }, EditPart)
+                            @Tool("delete", "Удалить", SelectedPart != null, DeleteAsync)
+                            @Tool("icons_qlabel_undo", "Назад", SelectedPart != null, () => { LeavePart(); return Task.CompletedTask; })
+                        </div>
                     </div>
-                    <ul class="linear-barcode-tree" aria-label="Части данных">
-                        @for (var index = 0; index < _parts.Count; index++)
+                    <div class="linear-barcode-insert" role="group" aria-label="Добавить часть данных">
+                        @foreach (var kind in InsertOrder)
                         {
-                            var position = index;
-                            var item = _parts[position];
-                            <li><button type="button" aria-pressed="@(_selected == position ? "true" : "false")" @onclick="() => _selected = position">
-                                <b>@PartTitle(item.Kind):</b> @(item.Kind == 4 ? item.LinkItemLabel : item.Value)
-                            </button></li>
+                            <div class="linear-barcode-tool">
+                                @Tool(PartIcon(kind), PartTitle(kind), CanAdd(kind), () => AddAsync(kind))
+                                @if (kind is 2 or 3)
+                                {
+                                    <button type="button" class="linear-barcode-arrow" aria-label="@($"Меню: {PartTitle(kind)}")"
+                                            aria-expanded="@(_sourceMenu == kind ? "true" : "false")" @onclick:stopPropagation
+                                            @onclick="() => _sourceMenu = _sourceMenu == kind ? 0 : kind"></button>
+                                    @if (_sourceMenu == kind)
+                                    {
+                                        <div class="linear-barcode-menu" role="group" aria-label="@PartTitle(kind)">
+                                            <button type="button" disabled="@(!CanAdd(kind))" @onclick="() => AddAsync(kind)">Вставить</button>
+                                            <button type="button" disabled title="Редактор справочника пока недоступен">Изменить</button>
+                                        </div>
+                                    }
+                                }
+                            </div>
                         }
-                    </ul>
-                    <div class="linear-barcode-buttons" aria-label="Добавить часть данных">
-                        @for (int i = 1; i <= 7; i++)
-                        {
-                            var kind = i;
-                            <button type="button" disabled="@(!CanAdd(kind))" @onclick="() => AddAsync(kind)">@PartTitle(kind)</button>
-                        }
-                        <button type="button" disabled="@(!CanAddGs1)" @onclick="OpenGs1">GS1 AI…</button>
+                        @Tool("config_28", "Разбить GS1 AI", CanAddGs1, () => { OpenGs1(); return Task.CompletedTask; })
                     </div>
                     @if (_gs1Open)
                     {
@@ -252,13 +287,18 @@
         }
     </div>;
 
+    private RenderFragment Tool(string image, string caption, bool enabled, Func<Task> action) =>
+        @<button type="button" class="linear-barcode-icon" title="@caption" aria-label="@caption" disabled="@(!enabled)" @onclick="action">
+            <img src="@($"images/golabel-data/{image}.png")" alt="" />
+        </button>;
+
     private RenderFragment PartEditor(TemplateBarcodeDataPartDto part) => @<fieldset>
         <legend>@PartTitle(part.Kind)</legend>
         @switch (part.Kind)
         {
             case 1:
                 <label for="linear-part-text">Текст</label>
-                <textarea id="linear-part-text" rows="5" maxlength="4096" value="@part.Value"
+                <textarea @ref="_partInput" id="linear-part-text" rows="5" maxlength="4096" value="@part.Value"
                           @oninput="e => UpdatePartAsync(part with { Value = Text(e) })" />
                 @if (EzpxBarcodeText.UsesControlTokens(Type))
                 {
@@ -273,7 +313,7 @@
             case 2:
             case 3:
                 <label>@PartTitle(part.Kind)
-                    <select value="@part.Value" @onchange="e => UpdatePartAsync(part with { Value = Text(e) })">
+                    <select @ref="_partInput" value="@part.Value" @onchange="e => UpdatePartAsync(part with { Value = Text(e) })">
                         @foreach (var option in SourceOptions(part.Kind))
                         {
                             <option value="@option.Value">@option.Name</option>
@@ -284,7 +324,7 @@
             case 4:
                 @Check("Использовать отображаемое значение", _useDisplayedObjectValue, v => { _useDisplayedObjectValue = v; return PreviewAsync(); })
                 <label>Объект
-                    <select value="@part.LinkItemLabel" @onchange="e => SetObjectAsync(Text(e))">
+                    <select @ref="_partInput" value="@part.LinkItemLabel" @onchange="e => SetObjectAsync(Text(e))">
                         @foreach (var item in Objects)
                         {
                             <option value="@item.ItemLabel">@item.ItemLabel</option>
@@ -294,14 +334,14 @@
                 break;
             case 5:
                 <label>Номер поля базы (с 0)
-                    <input type="number" min="0" max="@EzpxLabel.MaxField" value="@(part.Value.Length > 2 ? part.Value[2..] : "")"
+                    <input @ref="_partInput" type="number" min="0" max="@EzpxLabel.MaxField" value="@(part.Value.Length > 2 ? part.Value[2..] : "")"
                            @onchange="e => SetFieldAsync(part, e)" />
                 </label>
                 break;
             case 6:
             case 7:
                 <label>Формат
-                    <select value="@(part.Kind == 6 ? _dateFormat ?? "" : _timeFormat ?? "")" @onchange="e => SetClockPatternAsync(part.Kind, Text(e))">
+                    <select @ref="_partInput" value="@(part.Kind == 6 ? _dateFormat ?? "" : _timeFormat ?? "")" @onchange="e => SetClockPatternAsync(part.Kind, Text(e))">
                         <option value="">По настройкам этикетки</option>
                         @if (part.Kind == 6)
                         {

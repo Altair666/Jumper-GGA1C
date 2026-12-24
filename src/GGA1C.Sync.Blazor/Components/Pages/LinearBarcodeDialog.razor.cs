@@ -44,7 +44,12 @@ public partial class LinearBarcodeDialog : IDisposable
     private int _selected = -1, _tab;
     private string _search = "", _label = "", _gs1 = "";
     private bool _locked, _print = true, _showRatio, _gs1Open, _fontValid = true, _checking = true, _validated, _disposed;
-    private double _ratio;
+    private static readonly string[] PartIcons = ["", "text", "serial", "variable", "linkdata", "database", "date", "time"];
+    private static readonly int[] InsertOrder = [1, 2, 3, 7, 6, 4, 5];
+    private bool _expanded = true, _focusPart;
+    private int _sourceMenu, _copyGeneration;
+    private ElementReference _partInput;
+    private double? _ratio;
     private string? _png, _error, _dateFormat, _timeFormat, _clipboardStatus;
     private bool _useDisplayedObjectValue = true;
     private CancellationTokenSource? _preview;
@@ -155,7 +160,21 @@ public partial class LinearBarcodeDialog : IDisposable
         Dialog.Close(DialogResult.Ok(Draft()));
     }
 
-    public void Dispose() { _disposed = true; _preview?.Cancel(); }
+    public void Dispose() { _disposed = true; _preview?.Cancel(); ResetCopyStatus(); }
+
+    private void SelectTab(int tab)
+    {
+        _tab = tab;
+        ResetCopyStatus();
+    }
+
+    private void CloseSourceMenu() => _sourceMenu = 0;
+    private void ToggleTree()
+    {
+        _expanded = !_expanded;
+        if (!_expanded) LeavePart();
+        CloseSourceMenu();
+    }
 
     private Task SetTypeAsync(string name)
     {
@@ -170,7 +189,7 @@ public partial class LinearBarcodeDialog : IDisposable
             (_height, _narrow, _wide) = Template.Dpi == 300 ? (80, 3, 8) : (80, 2, 6);
         }
         _showRatio = _gs1Open = false;
-        _clipboardStatus = null;
+        ResetCopyStatus();
         var caption = Enum.Parse<CaptionType>(_settings.Alignment);
         var next = _settings with
         {
@@ -217,11 +236,20 @@ public partial class LinearBarcodeDialog : IDisposable
         return PreviewAsync();
     }
 
+    private double RatioDots => Math.Round(_narrow * (_ratio ?? 0));
+    private bool RatioValid => _ratio is >= 0.1 and <= 60 && RatioDots is >= 2 and <= 60;
+
+    private void ToggleRatio()
+    {
+        _showRatio = !_showRatio;
+        if (_showRatio) _ratio = Math.Round(_wide / _narrow, 3);
+    }
+
     private Task ApplyRatioAsync()
     {
-        if (!double.IsFinite(_ratio) || _ratio <= 0) return Task.CompletedTask;
+        if (!RatioValid) return Task.CompletedTask;
         _showRatio = false;
-        return SetDimensionAsync(BarcodeDimension.Wide, (float)Math.Clamp(Math.Round(_narrow * _ratio), 2, 60));
+        return SetDimensionAsync(BarcodeDimension.Wide, (float)RatioDots);
     }
 
     private static Task SetNumberAsync(ChangeEventArgs args, float min, float max, double scale, Func<float, Task> changed) =>
@@ -233,6 +261,8 @@ public partial class LinearBarcodeDialog : IDisposable
     private static string Numeric(double n) => n.ToString("0.###", CultureInfo.InvariantCulture);
     private static string Normalize(string s) => s.Replace("-", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal);
 
+    private static string PartIcon(int kind) => kind is >= 1 and <= 7 ? PartIcons[kind] : "datasource";
+
     private static string PartTitle(int kind) => kind switch
     {
         1 => "Текст", 2 => "Счётчик", 3 => "Переменная", 4 => "Значение объекта", 5 => "Поле базы", 6 => "Дата", 7 => "Время", _ => "",
@@ -240,6 +270,35 @@ public partial class LinearBarcodeDialog : IDisposable
 
     private IEnumerable<(string Value, string Name)> SourceOptions(int kind) =>
         (kind == 2 ? Template.Counters : Template.Variables).Select(s => ("^" + s.Split(':', 2)[0], s));
+
+    private string PartCaption(TemplateBarcodeDataPartDto item) => item.Kind switch
+    {
+        2 or 3 => $"[{item.Value.TrimStart('^')}] {SourceOptions(item.Kind).FirstOrDefault(x => x.Value == item.Value).Name?.Split(':', 2).Last()}",
+        4 => $"[{item.LinkItemLabel}] {item.Value}",
+        _ => item.Value.Length == 0 ? $"({PartTitle(item.Kind)})" : item.Value,
+    };
+
+    private void SelectPart(int index)
+    {
+        ResetCopyStatus();
+        CloseSourceMenu();
+        _expanded = true;
+        _selected = index;
+    }
+
+    private Task EditPart()
+    {
+        _focusPart = SelectedPart is { Kind: >= 1 and <= 7 };
+        return Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusPart || SelectedPart == null || _disposed) return;
+        _focusPart = false;
+        try { await _partInput.FocusAsync(); }
+        catch (JSDisconnectedException) { }
+    }
 
     private bool CanAdd(int kind) => _parts.Count < MaxParts && (kind switch
     {
@@ -258,7 +317,7 @@ public partial class LinearBarcodeDialog : IDisposable
         };
         if (_parts.Count == 1 && _parts[0] == new TemplateBarcodeDataPartDto(1, "")) _parts.Clear();
         _parts.Add(part);
-        _selected = _parts.Count - 1;
+        SelectPart(_parts.Count - 1);
         return PreviewAsync();
     }
 
@@ -269,6 +328,8 @@ public partial class LinearBarcodeDialog : IDisposable
     private void LeavePart()
     {
         _selected = -1;
+        _focusPart = false;
+        CloseSourceMenu();
         if (!_settings.BuiltinFont && !_fontValid) _tab = 1;
     }
 
@@ -284,7 +345,7 @@ public partial class LinearBarcodeDialog : IDisposable
         int target = _selected + delta;
         if (_selected < 0 || target < 0 || target >= _parts.Count) return Task.CompletedTask;
         (_parts[_selected], _parts[target]) = (_parts[target], _parts[_selected]);
-        _selected = target;
+        SelectPart(target);
         return PreviewAsync();
     }
 
@@ -292,21 +353,36 @@ public partial class LinearBarcodeDialog : IDisposable
     {
         if (_selected < 0) return Task.CompletedTask;
         _parts.RemoveAt(_selected);
-        LeavePart();
+        if (_parts.Count == 0) LeavePart();
+        else SelectPart(_parts.Count - 1);
         return PreviewAsync();
+    }
+
+    private void ResetCopyStatus()
+    {
+        ++_copyGeneration;
+        _clipboardStatus = null;
     }
 
     private async Task CopySampleAsync()
     {
+        ResetCopyStatus();
+        var generation = _copyGeneration;
+        string message;
         try
         {
             await Js.InvokeVoidAsync("navigator.clipboard.writeText", Sample);
-            _clipboardStatus = "Скопировано";
+            message = "Скопировано";
         }
         catch (JSException)
         {
-            _clipboardStatus = "Буфер обмена недоступен";
+            message = "Буфер обмена недоступен";
         }
+        if (generation != _copyGeneration) return;
+        _clipboardStatus = message;
+        StateHasChanged();
+        await Task.Delay(1800);
+        if (generation == _copyGeneration) ResetCopyStatus();
     }
 
     private Task UseSampleAsync()
@@ -372,6 +448,7 @@ public partial class LinearBarcodeDialog : IDisposable
         _parts.Clear();
         _parts.AddRange(pieces.Select(v => new TemplateBarcodeDataPartDto(1, EzpxBarcodeText.ToDisplay(Type, v))));
         _gs1Open = false;
+        _expanded = true;
         LeavePart();
         return PreviewAsync();
     }
