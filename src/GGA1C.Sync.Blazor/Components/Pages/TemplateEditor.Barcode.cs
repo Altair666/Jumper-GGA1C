@@ -12,7 +12,7 @@ namespace GGA1C.Sync.Blazor.Components.Pages;
 
 public partial class TemplateEditor
 {
-    private async Task<TemplateEditorNewBarcodeDto?> ShowLinearBarcodeDialogAsync(TemplateEditorDto model,
+    private async Task<LinearBarcodeDialog.Result?> ShowLinearBarcodeDialogAsync(TemplateEditorDto model,
         TemplateEditorAddShapeDto? location = null, TemplateEditorBarcodeTargetDto? target = null,
         TemplateEditorNewBarcodeDto? initialDraft = null)
     {
@@ -20,10 +20,19 @@ public partial class TemplateEditor
             new DialogParameters<LinearBarcodeDialog>
             {
                 { d => d.Template, model }, { d => d.Location, location }, { d => d.Target, target },
-                { d => d.InitialDraft, initialDraft }, { d => d.PreviewRecord, BarcodePreviewRecord() },
+                { d => d.InitialDraft, initialDraft }, { d => d.Sources, BufferSources },
+                { d => d.BufferId, SelectedBufferId }, { d => d.RecordIndex, _recordIndex },
                 { d => d.UnitsPerDot, BarcodeUnitsPerDot }, { d => d.Unit, UnitShort(Unit) },
             }, new DialogOptions { CloseOnEscapeKey = true, BackdropClick = false, MaxWidth = MaxWidth.False });
-        return await dialog.Result is { Canceled: false, Data: TemplateEditorNewBarcodeDto draft } ? draft : null;
+        return await dialog.Result is { Canceled: false, Data: LinearBarcodeDialog.Result result } ? result : null;
+    }
+
+    private async Task ApplyDialogBufferAsync(LinearBarcodeDialog.Result result)
+    {
+        SelectedBufferId = result.BufferId;
+        _recordIndex = result.RecordIndex;
+        _gotoOpen = false;
+        await RefreshBufferSubstitutionAsync();
     }
 
     private async Task OnBarcodeShapeDoubleClickedAsync(int index)
@@ -50,13 +59,19 @@ public partial class TemplateEditor
             };
             var draft = await ShowLinearBarcodeDialogAsync(model, target: target, initialDraft: initial);
             if (draft == null || Model != model) return;
-            var saved = await EditorService.UpdateBarcodeAsync(target, draft);
-            if (Model != model || saved.FileHash == model.FileHash) return;
+            var saved = await EditorService.UpdateBarcodeAsync(target, draft.Draft);
+            if (Model != model) return;
+            if (saved.FileHash == model.FileHash)
+            {
+                if (draft.BufferId != SelectedBufferId || draft.RecordIndex != _recordIndex)
+                    await ApplyDialogBufferAsync(draft);
+                return;
+            }
             AdoptStructuralChange(saved, model.Shapes.Where(s => s.Index != index).ToDictionary(s => s.Index, s => s.Index));
             // Координаты не являются частью диалога: несохранённый перенос остаётся черновиком.
             saved.Shapes[index].X = shape.X;
             saved.Shapes[index].Y = shape.Y;
-            await RefreshBufferSubstitutionAsync();
+            await ApplyDialogBufferAsync(draft);
         }
         catch (Exception ex)
         {

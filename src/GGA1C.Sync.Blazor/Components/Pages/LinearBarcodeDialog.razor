@@ -121,31 +121,24 @@
             </section>
             <section aria-label="Данные и предпросмотр">
                 <fieldset>
-                    <legend>Содержимое данных</legend>
                     <div class="linear-barcode-data">
                         <div class="linear-barcode-tree" @onclick="LeavePart">
-                            <div class="linear-barcode-root">
-                                <button type="button" class="linear-barcode-expand" aria-label="Раскрыть или свернуть содержимое"
-                                        aria-expanded="@(_expanded ? "true" : "false")" @onclick="ToggleTree" @onclick:stopPropagation></button>
-                                <button type="button" @ondblclick="() => _expanded = true">
-                                    <img src="images/golabel-data/node-datasource.png" alt="" />Содержимое
-                                </button>
-                            </div>
-                            @if (_expanded)
-                            {
-                                <ul aria-label="Части данных">
-                                    @for (var index = 0; index < _parts.Count; index++)
-                                    {
-                                        var position = index;
-                                        var item = _parts[position];
-                                        <li><button type="button" aria-pressed="@(_selected == position ? "true" : "false")"
-                                                    title="@PartTitle(item.Kind)" @onclick="() => SelectPart(position)" @onclick:stopPropagation @ondblclick="EditPart">
-                                            <img src="@($"images/golabel-data/node-{PartIcon(item.Kind)}.png")" alt="" />
-                                            <span>@PartCaption(item)</span>
-                                        </button></li>
-                                    }
-                                </ul>
-                            }
+                            <button type="button" class="linear-barcode-root">
+                                <img src="images/golabel-data/node-datasource.png" alt="" />Содержимое данных
+                            </button>
+                            <ul aria-label="Части данных">
+                                @for (var index = 0; index < _parts.Count; index++)
+                                {
+                                    var position = index;
+                                    var item = _parts[position];
+                                    var caption = PartCaption(position);
+                                    <li><button type="button" aria-pressed="@(_selected == position ? "true" : "false")"
+                                                title="@($"{PartTitle(item.Kind)}: {caption}")" @onclick="() => OpenPartAsync(position)" @onclick:stopPropagation @ondblclick="EditPart">
+                                        <img src="@($"images/golabel-data/node-{PartIcon(item.Kind)}.png")" alt="" />
+                                        <span>@caption</span>
+                                    </button></li>
+                                }
+                            </ul>
                         </div>
                         <div class="linear-barcode-actions" role="group" aria-label="Управление частями данных">
                             @Tool("up", "Переместить вверх", _selected > 0, () => MoveAsync(-1))
@@ -159,7 +152,8 @@
                         @foreach (var kind in InsertOrder)
                         {
                             <div class="linear-barcode-tool">
-                                @Tool(PartIcon(kind), PartTitle(kind), CanAdd(kind), () => AddAsync(kind))
+                                @Tool(PartIcon(kind), PartTitle(kind), CanAdd(kind) || kind == 3 && CanAdd(5),
+                                      () => AddAsync(kind == 3 && !CanAdd(3) ? 5 : kind))
                                 @if (kind is 2 or 3)
                                 {
                                     <button type="button" class="linear-barcode-arrow" aria-label="@($"Меню: {PartTitle(kind)}")"
@@ -169,6 +163,10 @@
                                     {
                                         <div class="linear-barcode-menu" role="group" aria-label="@PartTitle(kind)">
                                             <button type="button" disabled="@(!CanAdd(kind))" @onclick="() => AddAsync(kind)">Вставить</button>
+                                            @if (kind == 3)
+                                            {
+                                                <button type="button" disabled="@(!CanAdd(5))" @onclick="() => AddAsync(5)">Поле буфера…</button>
+                                            }
                                             <button type="button" disabled title="Редактор справочника пока недоступен">Изменить</button>
                                         </div>
                                     }
@@ -333,10 +331,59 @@
                 </label>
                 break;
             case 5:
-                <label>Номер поля базы (с 0)
-                    <input @ref="_partInput" type="number" min="0" max="@EzpxLabel.MaxField" value="@(part.Value.Length > 2 ? part.Value[2..] : "")"
-                           @onchange="e => SetFieldAsync(part, e)" />
-                </label>
+                @if (CurrentBuffer is { } current && _record != null)
+                {
+                    <div class="linear-barcode-fields linear-barcode-record">
+                        <label>Буфер
+                            <select @ref="_partInput" value="@_bufferId" @onchange="ChangeBufferAsync">
+                                @foreach (var buffer in Sources)
+                                {
+                                    <option value="@buffer.ClientId">@buffer.Name</option>
+                                }
+                            </select>
+                        </label>
+                        <label>Запись
+                            <select value="@_recordIndex" @onchange="ChangeRecordAsync">
+                                @for (var i = 0; i < current.Rows.Count; i++)
+                                {
+                                    var row = current.Rows[i];
+                                    <option value="@i">@(i + 1) · @row.Article @row.Name</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                    <div class="linear-barcode-columns">
+                        <table aria-label="Поля выбранной записи">
+                            <thead><tr><th>Поле</th><th>Столбец</th><th>Значение</th></tr></thead>
+                            <tbody>
+                                @for (var i = 0; i < TestPrintRowDto.Columns.Count; i++)
+                                {
+                                    var field = $"^F{i:D2}";
+                                    var value = _record![i];
+                                    <tr>
+                                        <td colspan="3">
+                                            <button type="button" aria-pressed="@(field == part.Value ? "true" : "false")"
+                                                    @onclick="() => UpdatePartAsync(part with { Value = field })">
+                                                <span>[@field[1..]]</span><span>@TestPrintRowDto.Columns[i]</span><span title="@value">@value</span>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                @if (_record == null || Template.HasRecordSource && FieldIndex(part.Value) >= TestPrintRowDto.Columns.Count)
+                {
+                    @if (_record == null)
+                    {
+                        <p>Нет доступной записи буфера. В шаблоне сохранится только номер поля.</p>
+                    }
+                    <label>Номер поля базы (с 0)
+                        <input @ref="_partInput" type="number" min="0" max="@MaxField" value="@(part.Value.Length > 2 ? part.Value[2..] : "")"
+                               @onchange="e => SetFieldAsync(part, e)" />
+                    </label>
+                }
                 break;
             case 6:
             case 7:

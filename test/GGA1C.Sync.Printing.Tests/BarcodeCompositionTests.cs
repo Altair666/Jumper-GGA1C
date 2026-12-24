@@ -44,6 +44,7 @@ public sealed partial class BarcodePanelTests
         editor.AddShape(source);
         var job = new EzplJob(editor.Template, new PrintValues { Clock = new BarcodeClock() });
         Assert.Equal("NEW262201", job.FillPrintingData(barcode, bformat: false));
+        Assert.Equal(new[] { "NEW26", "22", "01" }, job.PreviewPartValues(barcode, null));
         var graphic = Assert.IsType<EzpxText>(editor.Template.Label.Shapes[0]);
         graphic.LinkMode = "DisplayData";
         graphic.ItemInfoCount = 1;
@@ -53,6 +54,29 @@ public sealed partial class BarcodePanelTests
         static XElement Item(int kind, string value, string? label = null) => new("Item",
             new XElement("ItemSymbol", kind), new XElement("ItemData", value),
             label == null ? null : new XElement("LinkItemLabel", label));
+    }
+
+    [Fact]
+    public void Buffer_fields_use_each_record_without_requiring_an_external_database()
+    {
+        var editor = Open(e =>
+        {
+            e.SetAttributeValue("Symbology", "Code128Auto");
+            e.SetElementValue("Data", "^F00-^F01");
+        });
+        var label = editor.Template.Label;
+        label.DataBaseFormat = "None";
+        Assert.True(label.UsesRecords);
+        var job = new EzplJob(editor.Template, new PrintValues { Records = [["ABC", "12"], ["XYZ", "98"]] });
+        var command = System.Text.Encoding.ASCII.GetString(job.Build());
+        Assert.Contains("ABC-12", command);
+        Assert.Contains("XYZ-98", command);
+        Assert.DoesNotContain("^F00", command);
+        Code(editor).Data = "^^F00";
+        Assert.False(label.UsesRecords);
+        Code(editor).Data = "^F00";
+        Code(editor).IsPrint = false;
+        Assert.False(label.UsesRecords);
     }
 
     [Fact]

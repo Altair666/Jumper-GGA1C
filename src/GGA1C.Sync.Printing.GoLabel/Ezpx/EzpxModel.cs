@@ -40,6 +40,10 @@ public sealed class EzpxLabel
     public string? TimeFormat { get; set; }
     public string DataBaseFormat { get; set; } = "None";
     public List<EzpxShape> Shapes { get; set; } = [];
+
+    // Для буфера хаба достаточно ссылки ^FNN: не записываем в EZPX адрес, логин или фиктивное подключение.
+    public bool UsesRecords => DataBaseFormat != "None" || Shapes.OfType<EzpxBarCode>()
+        .Any(code => code.IsPrint && EzpxBarcodeData.HasDatabaseField(code.Data));
 }
 
 /// <summary>Setup: размер наклейки и настройки принтера (шапка задания).</summary>

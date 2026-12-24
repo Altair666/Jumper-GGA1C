@@ -41,7 +41,7 @@ public sealed partial class EzplJob
     public float Dpi => _template.Setup.Dpi;
 
     /// <summary>Печать из базы (Print(records)): у шаблона есть источник данных.</summary>
-    public bool FromRecords => !string.Equals(Label.DataBaseFormat, "None", StringComparison.Ordinal);
+    public bool FromRecords => Label.UsesRecords;
 
     /// <summary>
     /// Всё задание целиком — байты, которые GoLabel отправил бы в принтер. Числа в командах
@@ -76,7 +76,7 @@ public sealed partial class EzplJob
         if (FromRecords)
         {
             var records = _values.Records
-                ?? throw new InvalidOperationException($"Шаблон берёт данные из базы ({Label.DataBaseFormat}): нужны строки PrintValues.Records.");
+                ?? throw new InvalidOperationException("Шаблон берёт данные из базы: нужны строки PrintValues.Records.");
             WriteHeader(output);
             PrintDBaseCommandEZPL(records, output);
             WriteJobEnd(output);

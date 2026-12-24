@@ -23,7 +23,16 @@ public partial class LinearBarcodeDialog : IDisposable
     [Parameter] public TemplateEditorAddShapeDto? Location { get; set; }
     [Parameter] public TemplateEditorBarcodeTargetDto? Target { get; set; }
     [Parameter] public TemplateEditorNewBarcodeDto? InitialDraft { get; set; }
-    [Parameter] public string?[]? PreviewRecord { get; set; }
+    [Parameter] public IReadOnlyList<TestPrintSourceDto> Sources { get; set; } = [];
+    [Parameter] public int? BufferId { get; set; }
+    [Parameter] public int RecordIndex { get; set; }
+    public sealed record Result(TemplateEditorNewBarcodeDto Draft, int? BufferId, int RecordIndex);
+
+    private int? _bufferId;
+    private int _recordIndex;
+    private string?[]? _record;
+    private string?[] _partValues = [];
+    private TestPrintSourceDto? CurrentBuffer => Sources.FirstOrDefault(b => b.ClientId == _bufferId);
     [Parameter, EditorRequired] public TemplateEditorDto Template { get; set; } = null!;
     [Parameter] public double UnitsPerDot { get; set; } = 1;
     [Parameter] public string Unit { get; set; } = "точ.";
@@ -46,7 +55,7 @@ public partial class LinearBarcodeDialog : IDisposable
     private bool _locked, _print = true, _showRatio, _gs1Open, _fontValid = true, _checking = true, _validated, _disposed;
     private static readonly string[] PartIcons = ["", "text", "serial", "variable", "linkdata", "database", "date", "time"];
     private static readonly int[] InsertOrder = [1, 2, 3, 7, 6, 4, 5];
-    private bool _expanded = true, _focusPart;
+    private bool _focusPart;
     private int _sourceMenu, _copyGeneration;
     private ElementReference _partInput;
     private double? _ratio;
@@ -70,6 +79,9 @@ public partial class LinearBarcodeDialog : IDisposable
 
     protected override Task OnInitializedAsync()
     {
+        _bufferId = BufferId;
+        _recordIndex = RecordIndex;
+        _record = CurrentBuffer?.Rows.ElementAtOrDefault(_recordIndex)?.PreviewRecord();
         if (InitialDraft is { } draft)
         {
             _settings = draft.Settings;
@@ -93,6 +105,7 @@ public partial class LinearBarcodeDialog : IDisposable
         _checking = true;
         _validated = false;
         _png = _error = null;
+        _partValues = [];
         try
         {
             var draft = Draft();
@@ -101,8 +114,8 @@ public partial class LinearBarcodeDialog : IDisposable
             if (draft.Data.Length > CodeLimit) { _error = "Длина данных не должна превышать 4096 знаков."; return; }
             await Task.Delay(150, request.Token);
             var location = Location;
-            var recordValues = location?.PreviewRecord ?? PreviewRecord;
-            var png = Target is { } target
+            var recordValues = _record;
+            var preview = Target is { } target
                 ? await Editor.PreviewBarcodeEditAsync(new(target, draft, recordValues))
                 : await Editor.PreviewNewBarcodeAsync(new TemplateEditorAddShapeDto
                 {
@@ -110,7 +123,8 @@ public partial class LinearBarcodeDialog : IDisposable
                     Kind = location.Kind, XMm = location.XMm, YMm = location.YMm, BarcodeDraft = draft, PreviewRecord = recordValues,
                 });
             if (_disposed || request.IsCancellationRequested) return;
-            _png = png;
+            _png = preview.Png;
+            _partValues = preview.PartValues;
             bool record = draft.Parts!.Any(p => p.Kind == 5 && (p.Value.Length <= 2 || !int.TryParse(p.Value.AsSpan(2), out int field)
                 || recordValues is not { } row || field >= row.Length || row[field] == null));
             _validated = _png != null || record;
@@ -157,7 +171,7 @@ public partial class LinearBarcodeDialog : IDisposable
     {
         if (!CanApply) return;
         _validated = false;
-        Dialog.Close(DialogResult.Ok(Draft()));
+        Dialog.Close(DialogResult.Ok(new Result(Draft(), _bufferId, _recordIndex)));
     }
 
     public void Dispose() { _disposed = true; _preview?.Cancel(); ResetCopyStatus(); }
@@ -169,13 +183,6 @@ public partial class LinearBarcodeDialog : IDisposable
     }
 
     private void CloseSourceMenu() => _sourceMenu = 0;
-    private void ToggleTree()
-    {
-        _expanded = !_expanded;
-        if (!_expanded) LeavePart();
-        CloseSourceMenu();
-    }
-
     private Task SetTypeAsync(string name)
     {
         if (!EzpxBarcodeSymbologies.TryParse(name, out var type) || type == Type) return Task.CompletedTask;
@@ -271,19 +278,30 @@ public partial class LinearBarcodeDialog : IDisposable
     private IEnumerable<(string Value, string Name)> SourceOptions(int kind) =>
         (kind == 2 ? Template.Counters : Template.Variables).Select(s => ("^" + s.Split(':', 2)[0], s));
 
-    private string PartCaption(TemplateBarcodeDataPartDto item) => item.Kind switch
+    private string PartCaption(int index)
     {
-        2 or 3 => $"[{item.Value.TrimStart('^')}] {SourceOptions(item.Kind).FirstOrDefault(x => x.Value == item.Value).Name?.Split(':', 2).Last()}",
-        4 => $"[{item.LinkItemLabel}] {item.Value}",
-        _ => item.Value.Length == 0 ? $"({PartTitle(item.Kind)})" : item.Value,
-    };
+        var item = _parts[index];
+        if (item.Kind == 1) return item.Value;
+        var key = item.Kind == 4 ? item.LinkItemLabel : item.Value.TrimStart('^');
+        var value = _partValues.ElementAtOrDefault(index);
+        if (item.Kind == 5 && _record != null)
+            value = _record.ElementAtOrDefault(FieldIndex(item.Value));
+        return $"[{key}] {value}";
+    }
 
     private void SelectPart(int index)
     {
         ResetCopyStatus();
         CloseSourceMenu();
-        _expanded = true;
         _selected = index;
+    }
+
+    private Task OpenPartAsync(int index)
+    {
+        SelectPart(index);
+        if (SelectedPart?.Kind != 5 || _record != null || Sources.Count == 0) return Task.CompletedTask;
+        SelectRecord(Sources[0], 0);
+        return PreviewAsync();
     }
 
     private Task EditPart()
@@ -302,7 +320,7 @@ public partial class LinearBarcodeDialog : IDisposable
 
     private bool CanAdd(int kind) => _parts.Count < MaxParts && (kind switch
     {
-        2 or 3 => SourceOptions(kind).Any(), 4 => Objects.Any(), 5 => Template.HasRecordSource, _ => true,
+        2 or 3 => SourceOptions(kind).Any(), 4 => Objects.Any(), 5 => Sources.Count > 0 || Template.HasRecordSource, _ => true,
     });
 
     private Task AddAsync(int kind)
@@ -317,6 +335,7 @@ public partial class LinearBarcodeDialog : IDisposable
         };
         if (_parts.Count == 1 && _parts[0] == new TemplateBarcodeDataPartDto(1, "")) _parts.Clear();
         _parts.Add(part);
+        if (kind == 5 && _record == null && Sources.Count > 0) SelectRecord(Sources[0], 0);
         SelectPart(_parts.Count - 1);
         return PreviewAsync();
     }
@@ -393,8 +412,34 @@ public partial class LinearBarcodeDialog : IDisposable
         return PreviewAsync();
     }
 
+    private static int FieldIndex(string value) => value.Length == 4 && value.StartsWith("^F", StringComparison.Ordinal)
+        && int.TryParse(value.AsSpan(2), NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? index : -1;
+
+    private void SelectRecord(TestPrintSourceDto buffer, int index)
+    {
+        _bufferId = buffer.ClientId;
+        _recordIndex = index;
+        _record = buffer.Rows[index].PreviewRecord();
+    }
+
+    private Task ChangeBufferAsync(ChangeEventArgs args)
+    {
+        if (Sources.FirstOrDefault(b => b.ClientId == Integer(args)) is not { } buffer) return Task.CompletedTask;
+        SelectRecord(buffer, 0);
+        return PreviewAsync();
+    }
+
+    private Task ChangeRecordAsync(ChangeEventArgs args)
+    {
+        if (Integer(args) is not { } index || CurrentBuffer is not { } buffer || index < 0 || index >= buffer.Rows.Count)
+            return Task.CompletedTask;
+        SelectRecord(buffer, index);
+        return PreviewAsync();
+    }
+
+    private int MaxField => Template.HasRecordSource ? EzpxLabel.MaxField : TestPrintRowDto.Columns.Count - 1;
     private Task SetFieldAsync(TemplateBarcodeDataPartDto part, ChangeEventArgs args) => Integer(args) is { } field
-        ? UpdatePartAsync(part with { Value = $"^F{Math.Clamp(field, 0, EzpxLabel.MaxField):D2}" }) : Task.CompletedTask;
+        ? UpdatePartAsync(part with { Value = $"^F{Math.Clamp(field, 0, MaxField):D2}" }) : Task.CompletedTask;
 
     private static (string Value, string Name)[] ClockOptions(int kind) => kind == 6
         ? [("%y", "Год"), ("%m", "Месяц"), ("%d", "День")]
@@ -448,7 +493,6 @@ public partial class LinearBarcodeDialog : IDisposable
         _parts.Clear();
         _parts.AddRange(pieces.Select(v => new TemplateBarcodeDataPartDto(1, EzpxBarcodeText.ToDisplay(Type, v))));
         _gs1Open = false;
-        _expanded = true;
         LeavePart();
         return PreviewAsync();
     }

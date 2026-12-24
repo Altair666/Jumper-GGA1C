@@ -56,22 +56,7 @@ public class TemplateTestPrintAppService : SyncAppService, ITemplateTestPrintApp
                 ClientId = c.Id,
                 Name = c.Name,
                 Slug = c.Slug,
-                Rows = rows.Where(r => r.Slug == c.Slug).Select(r => new TestPrintRowDto
-                {
-                    Id = r.Id,
-                    Date = r.Date,
-                    ProductCode = r.ProductCode,
-                    ModeCode = r.ModeCode,
-                    Article = r.Article,
-                    Name = r.Name,
-                    Manufacturer = r.Manufacturer,
-                    Barcode = r.Barcode,
-                    Qty = r.Qty,
-                    Extra1 = r.Extra1,
-                    Extra2 = r.Extra2,
-                    Extra3 = r.Extra3,
-                    ExternalId = r.ExternalId,
-                }).ToList(),
+                Rows = rows.Where(r => r.Slug == c.Slug).Select(ToDto).ToList(),
             })
             .ToList();
     }
@@ -140,7 +125,7 @@ public class TemplateTestPrintAppService : SyncAppService, ITemplateTestPrintApp
         {
             parsed = EzpxReader.Load(probe);
         }
-        result.UsesDatabase = parsed.Label.DataBaseFormat != "None";
+        result.UsesDatabase = parsed.Label.UsesRecords;
 
         List<IReadOnlyList<object?>>? records = null;
         if (result.UsesDatabase)
@@ -191,12 +176,21 @@ public class TemplateTestPrintAppService : SyncAppService, ITemplateTestPrintApp
         return ids.Select(id => (IReadOnlyList<object?>)ToRecord(byId[id])).ToList();
     }
 
-    /// <summary>Столбцы представления my_labels по порядку.</summary>
-    internal static object?[] ToRecord(LabelRow r) =>
-    [
-        r.Date, r.ProductCode, r.ModeCode, r.Article, r.Name, r.Manufacturer, r.Barcode, r.Qty,
-        r.Extra1, r.Extra2, r.Extra3, r.ExternalId, r.UpdatedAt,
-    ];
+    private static TestPrintRowDto ToDto(LabelRow row) => new()
+    {
+        Id = row.Id, Date = row.Date, ProductCode = row.ProductCode, ModeCode = row.ModeCode,
+        Article = row.Article, Name = row.Name, Manufacturer = row.Manufacturer, Barcode = row.Barcode,
+        Qty = row.Qty, Extra1 = row.Extra1, Extra2 = row.Extra2, Extra3 = row.Extra3,
+        ExternalId = row.ExternalId, UpdatedAt = row.UpdatedAt,
+    };
+
+    internal static object?[] ToRecord(LabelRow row)
+    {
+        // В печатном задании GoLabel получает дату как DateTime, в предпросмотре — уже отформатированной.
+        var values = ToDto(row).PreviewRecord().Cast<object?>().ToArray();
+        values[^1] = row.UpdatedAt;
+        return values;
+    }
 
     /// <summary>Наклеек в задании — сколько команд печати «E» (данные растров Q пропускаются).</summary>
     internal static int CountLabels(byte[] job)

@@ -36,13 +36,13 @@ public interface IPrintTemplateEditorAppService : IApplicationService
     Task<TemplateEditorDto> AddShapeAsync(TemplateEditorAddShapeDto input);
 
     /// <summary>Предпросмотр ещё не вставленного линейного штрихкода, без записи шаблона.</summary>
-    Task<string?> PreviewNewBarcodeAsync(TemplateEditorAddShapeDto input);
+    Task<TemplateBarcodePreviewDto> PreviewNewBarcodeAsync(TemplateEditorAddShapeDto input);
 
     /// <summary>Прочитать нативные настройки и состав данных существующего 1D-объекта.</summary>
     Task<TemplateEditorNewBarcodeDto> OpenBarcodeAsync(TemplateEditorBarcodeTargetDto target);
 
     /// <summary>Предпросмотр правок существующего объекта без записи файла.</summary>
-    Task<string?> PreviewBarcodeEditAsync(TemplateEditorBarcodePreviewDto input);
+    Task<TemplateBarcodePreviewDto> PreviewBarcodeEditAsync(TemplateEditorBarcodePreviewDto input);
 
     /// <summary>Применить диалог к существующему объекту, не меняя его слой и позицию.</summary>
     Task<TemplateEditorDto> UpdateBarcodeAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorNewBarcodeDto draft);
@@ -213,6 +213,8 @@ public sealed record TemplateEditorBarcodeSettingsDto(int Rotation, string Align
     int? QuietZone = null, bool? CustomGuardBar = null, float? GuardHeight = null,
     bool? BuiltinFontSize = null, bool? IsbtAutoChecksum = null, int? BoxThickness = null,
     bool? CenterOnPrint = null, bool? RemoveSerialPadding = null);
+
+public sealed record TemplateBarcodePreviewDto(string? Png, string?[] PartValues);
 
 public sealed record TemplateEditorNewBarcodeDto(TemplateEditorBarcodeSettingsDto Settings, string Data,
     float HeightDots, float NarrowDots, float WideDots, bool Locked = false, bool IsPrint = true,

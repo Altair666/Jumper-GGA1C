@@ -4,7 +4,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Xml;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
-using GGA1C.Sync.Printing.GoLabel.Preview;
 using Volo.Abp;
 
 namespace GGA1C.Sync.Templates;
@@ -17,12 +16,11 @@ public partial class PrintTemplateEditorAppService
         return ReadBarcodeDraft(barcode);
     }
 
-    public async Task<string?> PreviewBarcodeEditAsync(TemplateEditorBarcodePreviewDto input)
+    public async Task<TemplateBarcodePreviewDto> PreviewBarcodeEditAsync(TemplateEditorBarcodePreviewDto input)
     {
         var (_, editor, _, barcode) = await LoadBarcodeAsync(input.Target);
         ApplyBarcodeEdit(editor, input.Target.Index, barcode, input.Draft);
-        return LabelPreview.RenderShapePng(barcode, editor.Template.Setup.Dpi, editor.Template, input.PreviewRecord) is { } raster
-            ? Convert.ToBase64String(raster.Png) : null;
+        return PreviewBarcode(editor, barcode, input.PreviewRecord);
     }
 
     public async Task<TemplateEditorDto> UpdateBarcodeAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorNewBarcodeDto draft)

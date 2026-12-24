@@ -16,6 +16,11 @@ internal static partial class EzpxBarcodeData
 
     public static bool HasPrinterVariable(string data) => PrinterVariable().IsMatch(data);
 
+    [GeneratedRegex(@"\^\^|\^F[0-9]{1,2}")]
+    private static partial Regex FieldToken();
+
+    public static bool HasDatabaseField(string data) => FieldToken().Matches(data).Any(m => m.Value != "^^");
+
     public static bool Digits(string text) => text.Length > 0 && text.All(char.IsAsciiDigit);
 
     public static NotSupportedException Invalid(BarCodeType type) => new($"Данные не соответствуют формату штрихкода {type}.");

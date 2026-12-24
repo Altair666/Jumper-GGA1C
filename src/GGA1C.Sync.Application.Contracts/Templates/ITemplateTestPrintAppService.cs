@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading.Tasks;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
@@ -78,6 +80,20 @@ public class TestPrintRowDto
     public string Extra2 { get; set; } = "";
     public string Extra3 { get; set; } = "";
     public string ExternalId { get; set; } = "";
+    public DateTime UpdatedAt { get; set; }
+
+    // Порядок столбцов my_labels: индекс в этой таблице — номер ^FNN в GoLabel.
+    public static IReadOnlyList<string> Columns { get; } = Array.AsReadOnly(new[]
+    {
+        "date", "product_code", "mode_code", "article", "name", "manufacturer", "barcode", "qty",
+        "extra1", "extra2", "extra3", "external_id", "updated_at",
+    });
+
+    public string[] PreviewRecord() =>
+    [
+        Date, ProductCode, ModeCode, Article, Name, Manufacturer, Barcode, Qty,
+        Extra1, Extra2, Extra3, ExternalId, UpdatedAt.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture),
+    ];
 }
 
 public class TestPrintBuildResultDto

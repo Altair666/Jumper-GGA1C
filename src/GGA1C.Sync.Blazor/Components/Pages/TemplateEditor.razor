@@ -2523,18 +2523,18 @@ else
                 FileContentBase64 = imageBase64,
                 ExpectedFileHash = model.FileHash,
             };
+            LinearBarcodeDialog.Result? draft = null;
             if (kind == "barcode")
             {
-                input.PreviewRecord = BarcodePreviewRecord();
-                var draft = await ShowLinearBarcodeDialogAsync(model, location: input);
+                draft = await ShowLinearBarcodeDialogAsync(model, location: input);
                 if (draft == null || Model != model) return;
-                input.BarcodeDraft = draft;
+                input.BarcodeDraft = draft.Draft;
             }
             var saved = await EditorService.AddShapeAsync(input);
             AdoptStructuralChange(saved, deletedIndex: null);
             SelectedIndex = 0;
             SelectedIndexes = [0];
-            if (kind == "barcode" && input.PreviewRecord != null) await RefreshBufferSubstitutionAsync();
+            if (draft != null) await ApplyDialogBufferAsync(draft);
         }
         catch (Exception ex)
         {
@@ -2770,8 +2770,7 @@ else
         // П17.4 (1.12): значения — из ТЕКУЩЕЙ записи буфера (навигация в блоке «Лист»).
         var rows = CurrentBuffer?.Rows;
         var row = rows is { Count: > 0 } list ? list[Math.Clamp(_recordIndex, 0, list.Count - 1)] : null;
-        return row == null ? null : [row.Date, row.ProductCode, row.ModeCode, row.Article,
-            row.Name, row.Manufacturer, row.Barcode, row.Qty, row.Extra1, row.Extra2, row.Extra3, row.ExternalId];
+        return row?.PreviewRecord();
     }
 
     private string DisplayData(TemplateEditorShapeDto shape)

@@ -266,7 +266,7 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
         return dto;
     }
 
-    public async Task<string?> PreviewNewBarcodeAsync(TemplateEditorAddShapeDto input)
+    public async Task<TemplateBarcodePreviewDto> PreviewNewBarcodeAsync(TemplateEditorAddShapeDto input)
     {
         if (input.Kind != "barcode" || input.BarcodeDraft is null)
             throw new UserFriendlyException("Для предпросмотра нужны настройки линейного штрихкода.");
@@ -276,8 +276,15 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
         var file = await ReadFileAsync(template);
         var editor = EzpxEditor.Load(new MemoryStream(file));
         var (_, index) = PlaceNewShape(editor, input);
-        return LabelPreview.RenderShapePng(editor.Template.Label.Shapes[index], editor.Template.Setup.Dpi, editor.Template, input.PreviewRecord) is { } raster
-            ? Convert.ToBase64String(raster.Png) : null;
+        return PreviewBarcode(editor, (EzpxBarCode)editor.Template.Label.Shapes[index], input.PreviewRecord);
+    }
+
+    private static TemplateBarcodePreviewDto PreviewBarcode(EzpxEditor editor, EzpxBarCode barcode, string?[]? record)
+    {
+        var template = editor.Template;
+        var parts = new EzplJob(template, new PrintValues()).PreviewPartValues(barcode, record);
+        var raster = LabelPreview.RenderShapePng(barcode, template.Setup.Dpi, template, record);
+        return new(raster == null ? null : Convert.ToBase64String(raster.Value.Png), parts);
     }
 
     private static (EzpxShapeKind Kind, int Index) PlaceNewShape(EzpxEditor editor, TemplateEditorAddShapeDto input)
@@ -355,7 +362,8 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
                     2 => IsIndex(part.Value, 'C', label.SerialFormat),
                     3 => IsIndex(part.Value, 'V', label.VariableFormat),
                     4 => false,
-                    5 => label.DataBaseFormat != "None" && Index(part.Value, 'F') is >= 0 and <= EzpxLabel.MaxField,
+                    5 => Index(part.Value, 'F') is var field && field >= 0 && (label.DataBaseFormat != "None"
+                        ? field <= EzpxLabel.MaxField : field < TestPrintRowDto.Columns.Count),
                     6 => Regex.IsMatch(part.Value, @"\A\^D(?:%[ymd])?(?:[+-](?:[0-9]{4}\.[0-9]{2}|[YMH][0-9]{4}))?\z"),
                     7 => Regex.IsMatch(part.Value, @"\A\^T(?:%[HMS])?(?:[+-][0-9]{3}\.[0-5][0-9])?\z"),
                     _ => false,

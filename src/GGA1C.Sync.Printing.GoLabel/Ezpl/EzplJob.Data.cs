@@ -610,15 +610,51 @@ public sealed partial class EzplJob
 
     internal string? PreviewComposedBarcode(EzpxBarCode barcode, IReadOnlyList<object?>? record)
     {
-        // В предпросмотре нет строки базы: не строим убедительный, но неверный код без поля.
-        foreach (Match match in Regex.Matches(GetLinkData(barcode), @"\^\^|\^F(?<index>[0-9]{1,2}|PG)"))
+        if (MissingField(GetLinkData(barcode), record)) return null;
+        _dataRow = record;
+        try { return FillPrintingData(barcode, bformat: false); }
+        finally { _dataRow = null; }
+    }
+
+    private static bool MissingField(string data, IReadOnlyList<object?>? record)
+    {
+        foreach (Match match in Regex.Matches(data, @"\^\^|\^F(?<index>[0-9]{1,2}|PG)"))
         {
             if (!match.Groups["index"].Success) continue;
             if (record == null || !int.TryParse(match.Groups["index"].Value, out int index) || index >= record.Count || record[index] == null)
-                return null;
+                return true;
         }
+        return false;
+    }
+
+    // Как GetDisplayData в GoLabel: подстановка для каждой части отдельно, до обрезки всего штрихкода.
+    public string?[] PreviewPartValues(EzpxBarCode barcode, IReadOnlyList<object?>? record)
+    {
+        var items = barcode.Element?.Element("ItemInfoList")?.Elements("Item") ?? [];
         _dataRow = record;
-        try { return FillPrintingData(barcode, bformat: false); }
+        try
+        {
+            return items.Select(item =>
+            {
+                var value = (string?)item.Element("ItemData") ?? "";
+                if ((string?)item.Element("ItemSymbol") == "1") return null;
+                try
+                {
+                    if ((string?)item.Element("ItemSymbol") == "4" && barcode.LinkMode == "DisplayData")
+                    {
+                        var source = Label.Shapes.OfType<EzpxGraphic>().SingleOrDefault(g => g.ItemLabel == (string?)item.Element("LinkItemLabel"));
+                        if (source != null)
+                            return MissingField(GetLinkData(source), record) ? null : FillPrintingData(source, bformat: false);
+                    }
+                    if (MissingField(value, record)) return null;
+                    return FillPrintingDataEZPL(barcode, false, false, true, false, value);
+                }
+                catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException or FormatException or OverflowException or IndexOutOfRangeException)
+                {
+                    return null;
+                }
+            }).ToArray();
+        }
         finally { _dataRow = null; }
     }
 

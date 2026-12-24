@@ -290,7 +290,7 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
             TemplateId = template.Id, ExpectedFileHash = before.FileHash, Kind = "barcode", XMm = 40, YMm = 10,
             BarcodeDraft = new(settings, "123456789000", 72, 3, 5),
         };
-        (await _editor.PreviewNewBarcodeAsync(input)).ShouldNotBeNullOrEmpty();
+        (await _editor.PreviewNewBarcodeAsync(input)).Png.ShouldNotBeNullOrEmpty();
         (await _editor.OpenAsync(template.Id)).FileHash.ShouldBe(before.FileHash);
         _files.Files.Count.ShouldBe(count);
         var saved = await _editor.AddShapeAsync(input);
@@ -323,7 +323,7 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
                 Parts: [new(1, "A"), new(4, "untrusted snapshot", linked), new(7, "^T%H")], TimeFormat: "h:m:s"),
         };
         int before = _files.Files.Count;
-        (await _editor.PreviewNewBarcodeAsync(input)).ShouldNotBeNullOrEmpty();
+        (await _editor.PreviewNewBarcodeAsync(input)).Png.ShouldNotBeNullOrEmpty();
         _files.Files.Count.ShouldBe(before);
         var saved = await _editor.AddShapeAsync(input);
         saved.Shapes[0].HasLinkedData.ShouldBeTrue();
@@ -335,6 +335,71 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
         parsed.Element("TimeFormat")!.Value.ShouldBe("h:m:s");
         parsed.Element("ItemInfoList")!.Elements("Item").Select(e => e.Element("ItemData")!.Value)
             .ShouldBe(new[] { "A", "QLabel", "^T%H" });
+    }
+
+    [Fact]
+    public async Task BarcodeFieldsReadHubRowsWithoutStoringTheirValuesOrDatabaseCredentials()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var template = await UploadEditableLabelAsync();
+        var before = await _editor.OpenAsync(template.Id);
+        var slug = "test" + Guid.NewGuid().ToString("N")[..8];
+        int clientId = 0;
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var (client, _) = await _clients.CreateAsync("Поля штрихкода", slug);
+            clientId = client.Id;
+            foreach (var value in new[] { "124567", "765432" })
+                await _rows.InsertAsync(new LabelRow
+                {
+                    Slug = slug, ExternalId = value, Barcode = value, Article = "A" + value,
+                    UpdatedAt = new DateTime(2026, 12, 24),
+                }, autoSave: true);
+        });
+        var rows = (await _testPrint.GetSourcesAsync()).Single(c => c.ClientId == clientId).Rows;
+        rows.Count.ShouldBe(2);
+        var record = rows[0].PreviewRecord();
+        record.Length.ShouldBe(TestPrintRowDto.Columns.Count);
+        record[6].ShouldBe("124567");
+        record[12].ShouldBe("2026/12/24");
+        var draft = new TemplateEditorNewBarcodeDto(new(0, "BottomAndLeft", true, 1, "Arial", 12, 0, "Code128Auto"),
+            "", 60, 2, 4, Parts: [new(1, "X"), new(5, "^F06"), new(5, "^F12")]);
+        var input = new TemplateEditorAddShapeDto
+        {
+            TemplateId = template.Id, ExpectedFileHash = before.FileHash, Kind = "barcode", XMm = 1, YMm = 1,
+            BarcodeDraft = draft, PreviewRecord = record,
+        };
+        var first = await _editor.PreviewNewBarcodeAsync(input);
+        first.Png.ShouldNotBeNullOrEmpty();
+        first.PartValues[1].ShouldBe("124567");
+        first.PartValues[2].ShouldBe("2026/12/24");
+        input.PreviewRecord = null;
+        (await _editor.PreviewNewBarcodeAsync(input)).Png.ShouldBeNull();
+        input.BarcodeDraft = draft with { Parts = [new(5, "^F13")] };
+        await Should.ThrowAsync<UserFriendlyException>(() => _editor.PreviewNewBarcodeAsync(input));
+        input.BarcodeDraft = draft;
+        var saved = await _editor.AddShapeAsync(input);
+        saved.Shapes[0].Data.ShouldBe("X^F06^F12");
+        var xml = Encoding.UTF8.GetString((await _editor.DownloadAsync(template.Id)).Content);
+        xml.ShouldNotContain("124567");
+        xml.ShouldNotContain("2026/12/24");
+        var target = new TemplateEditorBarcodeTargetDto(template.Id, 0, saved.FileHash);
+        var opened = await _editor.OpenBarcodeAsync(target);
+        var second = await _editor.PreviewBarcodeEditAsync(new(target, opened, rows[1].PreviewRecord()));
+        second.PartValues[1].ShouldBe("765432");
+        second.Png.ShouldNotBeNullOrEmpty();
+        second.Png.ShouldNotBe(first.Png);
+        (await _editor.UpdateBarcodeAsync(target, opened)).FileHash.ShouldBe(saved.FileHash);
+        await Should.ThrowAsync<UserFriendlyException>(() => _testPrint.BuildAsync(new TestPrintInput { TemplateId = template.Id }));
+        var job = await _testPrint.BuildAsync(new TestPrintInput
+        {
+            TemplateId = template.Id, ClientId = clientId, RowIds = rows.Select(r => r.Id).ToList(),
+        });
+        job.Ok.ShouldBeTrue(job.Error);
+        job.UsesDatabase.ShouldBeTrue();
+        job.Labels.ShouldBe(2);
+        await _editor.UpdateBarcodeAsync(target, opened with { Parts = [new(1, "STATIC")] });
+        (await _testPrint.BuildAsync(new TestPrintInput { TemplateId = template.Id })).UsesDatabase.ShouldBeFalse();
     }
 
     [Fact]
@@ -368,7 +433,7 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
         int versions = _files.Files.Count;
         var settings = draft.Settings with { CenterOnPrint = true, Alignment = "None" };
         var changed = draft with { Settings = settings, Parts = [new(1, "REV-"), draft.Parts[1], draft.Parts[2]], TimeFormat = null };
-        (await _editor.PreviewBarcodeEditAsync(new(target, changed))).ShouldNotBeNullOrEmpty();
+        (await _editor.PreviewBarcodeEditAsync(new(target, changed))).Png.ShouldNotBeNullOrEmpty();
         (await _editor.OpenAsync(template.Id)).FileHash.ShouldBe(initial.FileHash);
         (await _editor.UpdateBarcodeAsync(target, draft)).FileHash.ShouldBe(initial.FileHash);
         _files.Files.Count.ShouldBe(versions);
