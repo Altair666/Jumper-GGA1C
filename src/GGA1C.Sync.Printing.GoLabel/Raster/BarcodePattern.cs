@@ -13,6 +13,7 @@ internal sealed class BarcodePattern(int narrow, int wide)
     public int Wide { get; } = wide;
     public List<BarcodeBar> Bars { get; } = [];
     public int Width { get; private set; }
+    public (string Text, string Flags, string Check)? IsbtCaption { get; set; }
     public string Caption { get; set; } = "";
     public List<(string Text, int Center)> CaptionSegments { get; } = [];
     public string SupplementCaption { get; set; } = "";

@@ -13,10 +13,17 @@ public partial class TemplateEditor
     private static bool CanRefreshDataPreview(TemplateEditorShapeDto shape) =>
         shape.TypeName is "BarCode" or "WindowText" or "WindowTextBox" or "GdiWindowTextBox";
 
+    private string? PanelData(TemplateEditorShapeDto shape)
+    {
+        var data = shape.HasLinkedData ? DisplayData(shape) : shape.Data;
+        return shape.BarcodeSettings is { } barcode && data != null ? EzpxBarcodeText.ToDisplay(BarcodeType(barcode), data) : data;
+    }
+
     private async Task SetSelectedDataAsync(string? value)
     {
         if (Selected is not { ShowsData: true, HasLinkedData: false } shape) return;
         var data = value ?? "";
+        if (shape.BarcodeSettings is { } barcode) data = EzpxBarcodeText.FromDisplay(BarcodeType(barcode), data);
         if (shape.Data == data) return;
         shape.Data = data;
         // Векторный текст меняется сразу при рендере Razor. Растр нужен также для штрихкода,
@@ -32,7 +39,7 @@ public partial class TemplateEditor
         var scale = _fontScales.GetValueOrDefault(shape.Index, 1f);
         return new TemplateEditorShapeChangeDto
         {
-            Index = shape.Index, Data = DisplayData(shape),
+            Index = shape.Index, Data = shape.HasLinkedData ? null : DisplayData(shape),
             X = EzpxTextProperties.IsWindowsText(shape.TypeName) && shape.X != before.X ? shape.X : null,
             Y = EzpxTextProperties.IsWindowsText(shape.TypeName) && shape.Y != before.Y ? shape.Y : null,
             Width = shape.Width != before.Width ? shape.Width : null,
@@ -76,6 +83,7 @@ public partial class TemplateEditor
                 TemplateId = model.TemplateId,
                 ExpectedFileHash = model.FileHash,
                 Changes = [change],
+                PreviewRecord = BarcodePreviewRecord(),
             });
             if (!IsCurrent() || shownData != DisplayData(shape) || width != shape.Width || height != shape.Height
                 || narrow != shape.BarcodeNarrowDots || barcodeSettings != shape.BarcodeSettings

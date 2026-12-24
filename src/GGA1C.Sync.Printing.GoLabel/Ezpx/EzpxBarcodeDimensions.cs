@@ -9,6 +9,13 @@ public static class EzpxBarcodeDimensions
         EzpxBarcodeProperties.Supports(barcode.Symbology) && barcode.Direction is >= Orientation.Angle0 and <= Orientation.Angle270
         && Enum.IsDefined(barcode.CaptionAlignment);
 
+    public static bool IsPostal(BarCodeType type) => type is BarCodeType.Planet or BarCodeType.PostNet;
+
+    public static bool Enabled(BarcodeDimension dimension, BarCodeType type) => !IsPostal(type)
+        && (dimension != BarcodeDimension.Wide || EzpxBarcodeProperties.HasWide(type));
+
+    public static (float Height, float Module) PostalSize(float dpi) => dpi switch { 600 => (90, 10), 300 => (45, 7), _ => (30, 5) };
+
     public static (float Min, float Max, string Caption) Get(BarcodeDimension dimension) => dimension switch
     {
         BarcodeDimension.Height => (24f, 1200f, "Высота"),

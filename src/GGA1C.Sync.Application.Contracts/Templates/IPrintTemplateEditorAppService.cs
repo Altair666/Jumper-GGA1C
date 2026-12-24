@@ -35,6 +35,9 @@ public interface IPrintTemplateEditorAppService : IApplicationService
     /// </summary>
     Task<TemplateEditorDto> AddShapeAsync(TemplateEditorAddShapeDto input);
 
+    /// <summary>Предпросмотр ещё не вставленного линейного штрихкода, без записи шаблона.</summary>
+    Task<string?> PreviewNewBarcodeAsync(TemplateEditorAddShapeDto input);
+
     /// <summary>Содержимое текущего файла — для скачивания из редактора.</summary>
     Task<PrintTemplateFileDto> DownloadAsync(int templateId);
 }
@@ -84,6 +87,8 @@ public class TemplateEditorDto
 
     /// <summary>Переменные (V00…) с непустым форматом.</summary>
     public List<string> Variables { get; set; } = [];
+
+    public bool HasRecordSource { get; set; }
 
     /// <summary>
     /// EZPL-текст задания, собранный портом (П5): команды принтера, растровые Q-блоки заменены
@@ -194,7 +199,18 @@ public class TemplateSetupDto
 public sealed record TemplateEditorWindowsFormatDto(string Type, string P1 = "", string P2 = "", string P3 = "", string P4 = "");
 
 public sealed record TemplateEditorBarcodeSettingsDto(int Rotation, string Alignment, bool BuiltinFont, float OffsetDots,
-    string FontFamily, float FontPoints, int FontStyle, string? Symbology = null);
+    string FontFamily, float FontPoints, int FontStyle, string? Symbology = null,
+    string? Subset = null, string? CheckDigit = null, int? BearerStyle = null, int? BearerWidth = null,
+    int? QuietZone = null, bool? CustomGuardBar = null, float? GuardHeight = null,
+    bool? BuiltinFontSize = null, bool? IsbtAutoChecksum = null, int? BoxThickness = null,
+    bool? CenterOnPrint = null, bool? RemoveSerialPadding = null);
+
+public sealed record TemplateEditorNewBarcodeDto(TemplateEditorBarcodeSettingsDto Settings, string Data,
+    float HeightDots, float NarrowDots, float WideDots, bool Locked = false, bool IsPrint = true,
+    string? ItemLabel = null, IReadOnlyList<TemplateBarcodeDataPartDto>? Parts = null, string? DateFormat = null,
+    string? TimeFormat = null, bool UseDisplayedObjectValue = true);
+
+public sealed record TemplateBarcodeDataPartDto(int Kind, string Value, string? LinkItemLabel = null);
 
 public class TemplateEditorShapeDto
 {
@@ -391,6 +407,8 @@ public class TemplateEditorChangesDto
 
     public List<TemplateEditorShapeChangeDto> Changes { get; set; } = [];
 
+    public string?[]? PreviewRecord { get; set; }
+
     /// <summary>Порядок слоёв сверху вниз, по индексам исходного файла.</summary>
     public List<int>? ShapeOrder { get; set; }
     public List<int>? GroupSelection { get; set; }
@@ -415,6 +433,10 @@ public class TemplateEditorAddShapeDto
 
     /// <summary>Нативное имя 1D-символики для kind=barcode. Без выбора вставляется Code 39.</summary>
     public string? BarcodeSymbology { get; set; }
+
+    public TemplateEditorNewBarcodeDto? BarcodeDraft { get; set; }
+
+    public string?[]? PreviewRecord { get; set; }
 
     public float XMm { get; set; }
 

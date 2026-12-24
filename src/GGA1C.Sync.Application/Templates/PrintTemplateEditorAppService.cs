@@ -14,6 +14,9 @@ using System.Linq;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Threading.Tasks;
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 using GGA1C.Sync.Permissions;
 using GGA1C.Sync.Fonts;
 using GGA1C.Sync.Printing;
@@ -81,7 +84,8 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         var frames = new Dictionary<int, float>();
         foreach (var (shape, index) in editor.Template.Label.Shapes.Select((s, i) => (s, i)))
         {
-            var edited = changes[index].Any(c => c.Data != null || c.TextProperties is { Count: > 0 }
+            var edited = changes[index].Any(c => shape.TypeName == "BarCode" || c.Data != null || c.TextProperties is { Count: > 0 }
+                || c.BarcodeSettings != null || c.BarcodeNarrowDots != null
                 || shape.TypeName == "Image" && (c.Width != null || c.Height != null || c.ImageProperties is { Count: > 0 }));
             if (!edited)
             {
@@ -95,7 +99,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 frames[index] = dots;
             }
 
-            if (LabelPreview.RenderShapePng(shape, editor.Template.Setup.Dpi) is { } raster)
+            if (LabelPreview.RenderShapePng(shape, editor.Template.Setup.Dpi, editor.Template, input.PreviewRecord) is { } raster)
             {
                 rasters[index] = Convert.ToBase64String(raster.Png);
                 sizes[index] = [raster.WidthDots, raster.HeightDots];
@@ -246,18 +250,44 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
     /// </summary>
     public async Task<TemplateEditorDto> AddShapeAsync(TemplateEditorAddShapeDto input)
     {
-        if (!EzpxShapeKinds.TryParse(input.Kind, out var kind))
-        {
-            throw new UserFriendlyException("Неизвестный вид объекта: " + input.Kind);
-        }
         var template = await GetLabelTemplateAsync(input.TemplateId);
         if (input.ExpectedFileHash is { } expected && !string.Equals(expected, template.Sha256, StringComparison.Ordinal))
             throw new UserFriendlyException("Файл шаблона изменился. Откройте редактор заново, чтобы не перезаписать чужие правки.");
         var file = await ReadFileAsync(template);
         var editor = EzpxEditor.Load(new MemoryStream(file));
+        var (kind, index) = PlaceNewShape(editor, input);
+        if (kind is EzpxShapeKind.WindowText or EzpxShapeKind.Image or EzpxShapeKind.BarCode)
+            AdjustNewShapeBounds(editor, index);
 
+        var dto = await SaveNewVersionAsync(template, editor);
+        Logger.LogInformation(
+            "Объект добавлен: {User} — шаблон {TemplateId} «{Name}», вид {Kind}, № {Index} @ ({X:0.#}, {Y:0.#}) мм",
+            CurrentUser.UserName, template.Id, template.Name, input.Kind, index, input.XMm, input.YMm);
+        return dto;
+    }
+
+    public async Task<string?> PreviewNewBarcodeAsync(TemplateEditorAddShapeDto input)
+    {
+        if (input.Kind != "barcode" || input.BarcodeDraft is null)
+            throw new UserFriendlyException("Для предпросмотра нужны настройки линейного штрихкода.");
+        var template = await GetLabelTemplateAsync(input.TemplateId);
+        if (input.ExpectedFileHash is { } expected && !string.Equals(expected, template.Sha256, StringComparison.Ordinal))
+            throw new UserFriendlyException("Файл шаблона изменился. Откройте редактор заново.");
+        var file = await ReadFileAsync(template);
+        var editor = EzpxEditor.Load(new MemoryStream(file));
+        var (_, index) = PlaceNewShape(editor, input);
+        return LabelPreview.RenderShapePng(editor.Template.Label.Shapes[index], editor.Template.Setup.Dpi, editor.Template, input.PreviewRecord) is { } raster
+            ? Convert.ToBase64String(raster.Png) : null;
+    }
+
+    private static (EzpxShapeKind Kind, int Index) PlaceNewShape(EzpxEditor editor, TemplateEditorAddShapeDto input)
+    {
+        if (!EzpxShapeKinds.TryParse(input.Kind, out var kind))
+            throw new UserFriendlyException("Неизвестный вид объекта: " + input.Kind);
+        if (input.BarcodeDraft != null && kind != EzpxShapeKind.BarCode)
+            throw new UserFriendlyException("Настройки применяются только к линейному штрихкоду.");
         var barcodeType = BarCodeType.Code39;
-        if (input.BarcodeSymbology is { } symbol && (kind != EzpxShapeKind.BarCode
+        if ((input.BarcodeDraft?.Settings.Symbology ?? input.BarcodeSymbology) is { } symbol && (kind != EzpxShapeKind.BarCode
             || !EzpxBarcodeSymbologies.TryParse(symbol, out barcodeType)))
             throw new UserFriendlyException("Неизвестная символика линейного штрихкода.");
 
@@ -286,16 +316,105 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             }
         }
         int index = editor.AddShape(element);
-        if (kind is EzpxShapeKind.WindowText or EzpxShapeKind.Image or EzpxShapeKind.BarCode)
+        if (input.BarcodeDraft is { } draft)
         {
-            AdjustNewShapeBounds(editor, index);
+            try
+            {
+                ApplyNewBarcode(editor, index, draft, barcodeType);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Xml.XmlException)
+            {
+                throw new UserFriendlyException(ex.Message);
+            }
         }
+        return (kind, index);
+    }
 
-        var dto = await SaveNewVersionAsync(template, editor);
-        Logger.LogInformation(
-            "Объект добавлен: {User} — шаблон {TemplateId} «{Name}», вид {Kind}, № {Index} @ ({X:0.#}, {Y:0.#}) мм",
-            CurrentUser.UserName, template.Id, template.Name, input.Kind, index, input.XMm, input.YMm);
-        return dto;
+    private static void ApplyNewBarcode(EzpxEditor editor, int index, TemplateEditorNewBarcodeDto draft, BarCodeType type)
+    {
+        var barcode = (EzpxBarCode)editor.Template.Label.Shapes[index];
+        var element = barcode.Element!;
+        var label = editor.Template.Label;
+        var parts = draft.Parts?.ToArray();
+        if (parts is { Length: > 64 } || draft.ItemLabel?.Length > 128)
+            throw new InvalidOperationException("Не более 64 частей данных и 128 знаков в имени объекта.");
+        if (parts != null)
+        {
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var part = parts[i];
+                if (part?.Value == null || part.Value.Length > 4096 || part.Value.Any(char.IsControl)
+                    || part.Kind != 4 && !string.IsNullOrEmpty(part.LinkItemLabel))
+                    throw new InvalidOperationException("Недопустимая часть данных штрихкода.");
+                bool valid = part.Kind switch
+                {
+                    1 => true,
+                    2 => IsIndex(part.Value, 'C', label.SerialFormat),
+                    3 => IsIndex(part.Value, 'V', label.VariableFormat),
+                    4 => false,
+                    5 => label.DataBaseFormat != "None" && Index(part.Value, 'F') is >= 0 and <= EzpxLabel.MaxField,
+                    6 => Regex.IsMatch(part.Value, @"\A\^D(?:%[ymd])?(?:[+-](?:[0-9]{4}\.[0-9]{2}|[YMH][0-9]{4}))?\z"),
+                    7 => Regex.IsMatch(part.Value, @"\A\^T(?:%[HMS])?(?:[+-][0-9]{3}\.[0-5][0-9])?\z"),
+                    _ => false,
+                };
+                if (part.Kind == 4 && !string.IsNullOrEmpty(part.LinkItemLabel))
+                {
+                    var sources = label.Shapes.OfType<EzpxGraphic>().Where(g => g != barcode
+                        && g.ItemLabel == part.LinkItemLabel && EzpxObjectProperties.CanHaveTextData(g)).Take(2).ToArray();
+                    if (sources.Length == 1)
+                    {
+                        parts[i] = part with { Value = sources[0].Data };
+                        valid = true;
+                    }
+                }
+                if (!valid) throw new InvalidOperationException("Некорректный источник данных штрихкода.");
+            }
+        }
+        var data = parts == null ? draft.Data : string.Concat(parts.Select(p => p.Value));
+        if (string.IsNullOrWhiteSpace(data) || data.Length > 4096 || data.Any(char.IsControl))
+            throw new InvalidOperationException("Введите от 1 до 4096 допустимых знаков штрихкода.");
+        XmlConvert.VerifyXmlChars(data);
+        var settings = draft.Settings;
+        if (!Enum.TryParse<CaptionType>(settings.Alignment, out var caption) || !EzpxBarcodeProperties.AllowsCaption(caption, type)
+            || !settings.BuiltinFont && !EzpxBarcodeProperties.HasFontMode(type))
+            throw new InvalidOperationException("Выравнивание или шрифт недоступны для выбранной символики.");
+        var (height, narrow, wide) = (draft.HeightDots, draft.NarrowDots, draft.WideDots);
+        if (EzpxBarcodeDimensions.IsPostal(type))
+        {
+            (height, narrow) = EzpxBarcodeDimensions.PostalSize(editor.Template.Setup.Dpi);
+            wide = narrow;
+        }
+        editor.Apply([new EzpxShapeEdit(index, Width: wide, Height: height, Data: data, Locked: draft.Locked, IsPrint: draft.IsPrint,
+            ItemLabel: string.IsNullOrWhiteSpace(draft.ItemLabel) ? null : draft.ItemLabel.Trim(),
+            BarcodeNarrowDots: narrow, BarcodeSettings: ToBarcodeSettings(settings))]);
+        if (draft.DateFormat is { } date)
+        {
+            if (!Regex.IsMatch(date, @"\Ay[24][ ./-]m[en12][ ./-]dd\z"))
+                throw new InvalidOperationException("Некорректный формат даты.");
+            barcode.DateFormat = date;
+            element.SetElementValue("DateFormat", date);
+        }
+        if (draft.TimeFormat is { } time)
+        {
+            if (!Regex.IsMatch(time, @"\A(?:\+h|h)[.:]m[.:]s\+?\z"))
+                throw new InvalidOperationException("Некорректный формат времени.");
+            barcode.TimeFormat = time;
+            element.SetElementValue("TimeFormat", time);
+        }
+        element.SetElementValue("DispData", data);
+        if (parts == null) return;
+
+        barcode.ItemInfoCount = parts.Length;
+        barcode.LinkMode = draft.UseDisplayedObjectValue && parts.Any(p => p.Kind == 4) ? "DisplayData" : "OriginalData";
+        element.SetElementValue("LinkMode", barcode.LinkMode);
+        element.Element("ItemInfoList")!.ReplaceNodes(parts.Select(p => new XElement("Item",
+            new XElement("ItemSymbol", p.Kind), new XElement("ItemData", p.Value),
+            p.LinkItemLabel == null ? null : new XElement("LinkItemLabel", p.LinkItemLabel))));
+
+        static int Index(string value, char kind) => value.Length == 4 && value[0] == '^' && value[1] == kind
+            && char.IsAsciiDigit(value[2]) && char.IsAsciiDigit(value[3]) ? (value[2] - '0') * 10 + value[3] - '0' : -1;
+        static bool IsIndex(string value, char kind, string?[] formats) => Index(value, kind) is var i
+            && i >= 0 && i < formats.Length && !string.IsNullOrWhiteSpace(formats[i]);
     }
 
     [SupportedOSPlatform("windows")]
@@ -575,11 +694,14 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
                 var codeSettings = EzpxBarcodeProperties.Read(barcode);
                 dto.BarcodeSettings = new(codeSettings.Rotation, codeSettings.Alignment, codeSettings.BuiltinFont,
                     codeSettings.OffsetDots, codeSettings.FontFamily, codeSettings.FontPoints, codeSettings.FontStyle,
-                    codeSettings.Symbology);
+                    codeSettings.Symbology, codeSettings.Subset, codeSettings.CheckDigit, codeSettings.BearerStyle,
+                    codeSettings.BearerWidth, codeSettings.QuietZone, codeSettings.CustomGuardBar, codeSettings.GuardHeight,
+                    codeSettings.BuiltinFontSize, codeSettings.IsbtAutoChecksum, codeSettings.BoxThickness,
+                    codeSettings.CenterOnPrint, codeSettings.RemoveSerialPadding);
                 dto.RasterWidthDots = Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Width));
                 dto.RasterHeightDots = Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Height));
             }
-            if (LabelPreview.RenderShapePng(s, dpi) is { } raster)
+            if (LabelPreview.RenderShapePng(s, dpi, parsed) is { } raster)
             {
                 dto.IsRaster = true;
                 dto.RasterPngBase64 = Convert.ToBase64String(raster.Png);
@@ -631,6 +753,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             Shapes = shapes,
             Counters = Indexed(parsed.Label.SerialFormat, "C"),
             Variables = Indexed(parsed.Label.VariableFormat, "V"),
+            HasRecordSource = parsed.Label.DataBaseFormat != "None",
             EzplText = ezplText,
             EzplOk = ezplOk,
             FileName = template.FileName,
@@ -676,14 +799,18 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             c.Index, c.X, c.Y, c.Width, c.Height, c.Data, c.Remove, c.FontScale,
             c.TextAlign, c.Bold, c.Italic, c.Underline, c.FontFamily, c.FontHeightPoints,
             c.ItemLabel, c.Locked, c.IsPrint, c.FigureProperties, c.ImageProperties,
-            c.TextProperties, c.BarcodeNarrowDots, c.BarcodeSettings is { } b ? new EzpxBarcodeSettings(b.Rotation,
-                b.Alignment, b.BuiltinFont, b.OffsetDots, b.FontFamily, b.FontPoints, b.FontStyle, b.Symbology) : null)).ToArray();
+            c.TextProperties, c.BarcodeNarrowDots, c.BarcodeSettings is { } b ? ToBarcodeSettings(b) : null)).ToArray();
     }
+
+    private static EzpxBarcodeSettings ToBarcodeSettings(TemplateEditorBarcodeSettingsDto b) => new(
+        b.Rotation, b.Alignment, b.BuiltinFont, b.OffsetDots, b.FontFamily, b.FontPoints, b.FontStyle, b.Symbology,
+        b.Subset, b.CheckDigit, b.BearerStyle, b.BearerWidth, b.QuietZone, b.CustomGuardBar, b.GuardHeight,
+        b.BuiltinFontSize, b.IsbtAutoChecksum, b.BoxThickness, b.CenterOnPrint, b.RemoveSerialPadding);
 
     private static string ResizeModeOf(EzpxShape shape) => shape switch
     {
         EzpxText => "text",
-        EzpxBarCode barcode => EzpxBarcodeDimensions.CanEdit(barcode) ? "uniform" : "none",
+        EzpxBarCode barcode => EzpxBarcodeDimensions.CanEdit(barcode) && !EzpxBarcodeDimensions.IsPostal(barcode.Symbology) ? "uniform" : "none",
         EzpxRectangle => "free",
         EzpxLine { LineShape: LineShape.HLine } => "line-x",
         EzpxLine { LineShape: LineShape.VLine } => "line-y",

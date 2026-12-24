@@ -32,7 +32,9 @@ public static class EzpxObjectProperties
         and not EzpxRasterShape { IsGraphic: false } and not { TypeName: "Image" or "RFIDCode" };
 
     public static bool HasLinkedData(EzpxGraphic shape) =>
-        shape.Element?.Element("ItemInfoList")?.Elements("Item").Elements("LinkItemLabel")
+        shape is EzpxBarCode && shape.Element?.Element("ItemInfoList")?.Elements("Item").ToArray() is { Length: > 0 } items
+            && (items.Length > 1 || (string?)items[0].Element("ItemSymbol") != "1")
+        || shape.Element?.Element("ItemInfoList")?.Elements("Item").Elements("LinkItemLabel")
             .Any(e => !string.IsNullOrEmpty(e.Value)) == true
         || shape.Data.Split("^V", StringSplitOptions.None).Skip(1).Any(code =>
             int.TryParse(code.AsSpan(0, Math.Min(code.Length, 2)), System.Globalization.NumberStyles.None,

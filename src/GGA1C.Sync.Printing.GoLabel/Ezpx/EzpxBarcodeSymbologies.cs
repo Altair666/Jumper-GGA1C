@@ -63,7 +63,7 @@ public static class EzpxBarcodeSymbologies
 
     /// <summary>Данные по умолчанию из BarcodeGlobal.BarCodeDefault в GoLabel II.
     /// Code 39 сохраняет прежний пример редактора.</summary>
-    internal static string InsertionData(BarCodeType type) => type switch
+    public static string InsertionData(BarCodeType type) => type switch
     {
         BarCodeType.EAN8 => "1234567",
         BarCodeType.EAN8Add2 => "123456712",

@@ -153,6 +153,12 @@ public sealed partial class EzpxEditor
                     throw new InvalidOperationException("Нельзя заменить связанное содержимое объекта обычным текстом.");
                 graphic.Data = data;
                 SetChild(e, "Data", data);
+                if (graphic is EzpxBarCode && e.Element("ItemInfoList")?.Elements("Item").ToArray() is [var item]
+                    && (string?)item.Element("ItemSymbol") == "1")
+                {
+                    SetChild(item, "ItemData", data);
+                    SetChild(e, "DispData", data);
+                }
             }
 
             // П17.4 (верхняя панель редактора): свойства текстового блока — выравнивание,
@@ -750,7 +756,7 @@ public sealed partial class EzpxEditor
             EzpxRasterShape raster when shape.TypeName is "WindowText" or "Image"
                 => LabelPreview.RenderShapePng(raster, Template.Setup.Dpi) is { } png ? (png.WidthDots, png.HeightDots) : null,
             EzpxBarCode barcode
-                => LabelPreview.RenderShapePng(barcode, Template.Setup.Dpi) is { } png ? (png.WidthDots, png.HeightDots) : null,
+                => LabelPreview.RenderShapePng(barcode, Template.Setup.Dpi, Template) is { } png ? (png.WidthDots, png.HeightDots) : null,
             _ => null,
         };
         if (size is not { } bounds)

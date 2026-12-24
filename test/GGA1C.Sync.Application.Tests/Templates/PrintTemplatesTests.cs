@@ -277,6 +277,67 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
     }
 
     [Fact]
+    public async Task BarcodeInsertionPreviewsWithoutSavingAndPersistsTheDraftOnce()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var template = await UploadEditableLabelAsync();
+        var before = await _editor.OpenAsync(template.Id);
+        var count = _files.Files.Count;
+        var settings = new TemplateEditorBarcodeSettingsDto(90, "BottomAndJustify", true, 1,
+            "Microsoft Sans Serif", 17, 0, "EAN13", CustomGuardBar: true, GuardHeight: 8);
+        var input = new TemplateEditorAddShapeDto
+        {
+            TemplateId = template.Id, ExpectedFileHash = before.FileHash, Kind = "barcode", XMm = 40, YMm = 10,
+            BarcodeDraft = new(settings, "123456789000", 72, 3, 5),
+        };
+        (await _editor.PreviewNewBarcodeAsync(input)).ShouldNotBeNullOrEmpty();
+        (await _editor.OpenAsync(template.Id)).FileHash.ShouldBe(before.FileHash);
+        _files.Files.Count.ShouldBe(count);
+        var saved = await _editor.AddShapeAsync(input);
+        saved.FileHash.ShouldNotBe(before.FileHash);
+        var code = (await _editor.OpenAsync(template.Id)).Shapes[0];
+        code.Data.ShouldBe("123456789000");
+        code.Height.ShouldBe(72);
+        code.BarcodeNarrowDots.ShouldBe(3);
+        code.BarcodeSettings!.Rotation.ShouldBe(90);
+        code.BarcodeSettings!.GuardHeight.ShouldBe(8);
+        code.RasterPngBase64.ShouldNotBeNullOrEmpty();
+        await Should.ThrowAsync<UserFriendlyException>(() => _editor.AddShapeAsync(input));
+    }
+
+    [Fact]
+    public async Task ComposedBarcodeUsesTemplateSourcesAndSavesNativeParts()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var template = await UploadEditableLabelAsync();
+        var source = await _editor.AddShapeAsync(new TemplateEditorAddShapeDto
+        {
+            Kind = "text", TemplateId = template.Id, XMm = 1, YMm = 1,
+        });
+        var linked = source.Shapes[0].ItemLabel;
+        var settings = new TemplateEditorBarcodeSettingsDto(0, "BottomAndLeft", false, 1, "Arial", 12, 0, "Code128Auto");
+        var input = new TemplateEditorAddShapeDto
+        {
+            TemplateId = template.Id, ExpectedFileHash = source.FileHash, Kind = "barcode", XMm = 40, YMm = 10,
+            BarcodeDraft = new(settings, "discarded", 80, 2, 6, ItemLabel: "Composed barcode",
+                Parts: [new(1, "A"), new(4, "untrusted snapshot", linked), new(7, "^T%H")], TimeFormat: "h:m:s"),
+        };
+        int before = _files.Files.Count;
+        (await _editor.PreviewNewBarcodeAsync(input)).ShouldNotBeNullOrEmpty();
+        _files.Files.Count.ShouldBe(before);
+        var saved = await _editor.AddShapeAsync(input);
+        saved.Shapes[0].HasLinkedData.ShouldBeTrue();
+        saved.Shapes[0].Data.ShouldBe("AQLabel^T%H");
+        _files.Files.Count.ShouldBe(before + 1);
+        var parsed = _files.Files.Values.Select(bytes => System.Xml.Linq.XDocument.Load(new MemoryStream(bytes)))
+            .SelectMany(d => d.Descendants("GraphicShape")).Single(e => (string?)e.Element("ItemLabel") == "Composed barcode");
+        parsed.Element("LinkMode")!.Value.ShouldBe("DisplayData");
+        parsed.Element("TimeFormat")!.Value.ShouldBe("h:m:s");
+        parsed.Element("ItemInfoList")!.Elements("Item").Select(e => e.Element("ItemData")!.Value)
+            .ShouldBe(new[] { "A", "QLabel", "^T%H" });
+    }
+
+    [Fact]
     public async Task TrialPrintSendsCroppedImageAndOmitsHiddenFrame()
     {
         var template = await UploadEditableLabelAsync();

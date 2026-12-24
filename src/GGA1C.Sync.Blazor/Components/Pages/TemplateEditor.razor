@@ -478,35 +478,23 @@ else
             <MudIconButton Icon="@Icons.Material.Filled.Title" Size="Size.Small"
                            Title="Системный текст (шрифт Windows, печать растром)" aria-label="Добавить системный текст"
                            Disabled="@Busy" Color='@AddButtonColor("windowtext")' OnClick="@(() => BeginAddShapeAsync("windowtext"))" />
-            @* Штрихкод: основная кнопка — Code39, рядом тонкая кнопка с подтипами (П2/П5). *@
+            @* Линейный код настраивается после выбора точки; стрелка оставляет позиции остальных типов. *@
             <div class="sync-split">
-                <MudIconButton Size="Size.Small" Title="Штрихкод Code39 (команда принтера)" aria-label="Добавить штрихкод"
+                <MudIconButton Size="Size.Small" Title="Линейный штрихкод" aria-label="Добавить штрихкод"
                                Disabled="@Busy" Color='@AddButtonColor("barcode")' OnClick="@(() => BeginAddShapeAsync("barcode"))">
                     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
                         <path fill="currentColor" d="M1 1h3v22H1zM5 1h2v22H5zM8 1h3v22H8zM12 1h2v22H12zM15 1h3v22H15zM19 1h2v22H19zM22 1h2v22H22z" />
                     </svg>
                 </MudIconButton>
                 <button type="button" class="sync-split-arrow" title="Другие виды штрихкодов"
-                        aria-label="Другие виды штрихкодов" @onclick="@(() => ToggleAddMenu(_addMenu == "barcode1d" ? "barcode1d" : "barcode"))" @onclick:stopPropagation="true">
+                        aria-label="Другие виды штрихкодов" @onclick="@(() => ToggleAddMenu("barcode"))" @onclick:stopPropagation="true">
                     <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
                         <path fill="currentColor" d="M7 10l5 5 5-5z" />
                     </svg>
                 </button>
-                @if (_addMenu == "barcode1d")
-                {
-                    <div class="sync-addmenu sync-addmenu-scroll" @onclick:stopPropagation="true">
-                        <button type="button" class="sync-addmenu-item" @onclick='@(() => ToggleAddMenu("barcode"))'>‹ Все виды штрихкодов</button>
-                        @foreach (var (type, caption) in EzpxBarcodeSymbologies.Options)
-                        {
-                            <button type="button" class="sync-addmenu-item" disabled="@Busy"
-                                    @onclick='@(() => BeginAddShapeAsync("barcode", type.ToString()))'>@caption</button>
-                        }
-                    </div>
-                }
                 @if (_addMenu == "barcode")
                 {
                     <div class="sync-addmenu sync-addmenu-scroll" @onclick:stopPropagation="true">
-                        <button type="button" class="sync-addmenu-item" @onclick='@(() => ToggleAddMenu("barcode1d"))'>Линейные штрихкоды ›</button>
                         <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
                             <svg width="20" height="20" viewBox="0 0 21 21" aria-hidden="true"><path d="M0 0h7v1H0zM8 0h4v1H8zM14 0h7v1H14zM0 1h1v6H0zM6 1h1v6H6zM14 1h1v6H14zM20 1h1v6H20zM2 2h3v3H2zM9 2h3v1H9zM16 2h3v3H16zM8 3h3v1H8zM8 4h2v2H8zM11 4h2v1H11zM10 5h1v3H10zM12 5h1v2H12zM1 6h5v1H1zM8 6h1v9H8zM15 6h5v1H15zM0 8h1v4H0zM4 8h1v2H4zM6 8h2v1H6zM9 8h1v3H9zM12 8h6v1H12zM20 8h1v2H20zM1 9h2v1H1zM5 9h1v3H5zM10 9h1v2H10zM12 9h3v1H12zM18 9h2v1H18zM1 10h1v1H1zM6 10h2v1H6zM12 10h2v1H12zM18 10h1v5H18zM3 11h2v1H3zM7 11h1v1H7zM11 11h2v1H11zM15 11h1v4H15zM17 11h1v1H17zM20 11h1v1H20zM1 12h2v1H1zM6 12h1v1H6zM10 12h2v3H10zM14 12h1v1H14zM16 12h1v1H16zM9 13h1v1H9zM12 13h1v1H12zM17 13h1v2H17zM19 13h1v1H19zM0 14h7v1H0zM14 14h1v4H14zM16 14h1v2H16zM20 14h1v4H20zM0 15h1v6H0zM6 15h1v6H6zM9 15h1v1H9zM13 15h1v4H13zM2 16h3v3H2zM8 16h1v1H8zM12 16h1v4H12zM19 16h1v2H19zM18 17h1v1H18zM17 18h1v2H17zM9 19h3v1H9zM15 19h1v2H15zM20 19h1v2H20zM1 20h5v1H1zM8 20h2v1H8zM11 20h1v1H11zM14 20h1v1H14zM16 20h1v1H16zM18 20h2v1H18z" fill="currentColor"/></svg>
                             <span>QR-код — печать не перенесена (П2/П5)</span>
@@ -739,6 +727,8 @@ else
                         }
                         @if (Selected is { BarcodeDimensionsEditable: true, BarcodeSettings: { } codeSettings } code)
                         {
+                            var codeType = BarcodeType(codeSettings);
+                            var codeDisabled = Busy || code.Locked;
                             <MudText Typo="Typo.subtitle2" Class="mt-2">@EzpxFigureProperties.Basic</MudText>
                             <div class="sync-prop-row sync-barcode-pair">
                                 <MudSelect T="int" Label="Поворот" Value="@codeSettings.Rotation"
@@ -759,18 +749,18 @@ else
                             <div class="sync-prop-row sync-barcode-pair sync-barcode-alignment">
                                 <MudSelect T="string" Label="Выравнивание" Value="@codeSettings.Alignment"
                                            ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { Alignment = v })"
-                                           Disabled="@(Busy || code.Locked)" Variant="Variant.Outlined" Margin="Margin.Dense">
-                                    @foreach (var placement in Enum.GetValues<CaptionType>())
+                                           Disabled="@(codeDisabled || codeType == BarCodeType.FIM)" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                    @foreach (var placement in EzpxBarcodeProperties.Captions(codeType))
                                     {
                                         <MudSelectItem T="string" Value="@placement.ToString()">@EzpxBarcodeProperties.AlignmentCaption(placement)</MudSelectItem>
                                     }
                                 </MudSelect>
                                 <MudNumericField @key="(code.Index, Unit, nameof(codeSettings.OffsetDots))" T="double"
-                                                 Label="@UnitLabel("Интервал")" Value="@(codeSettings.OffsetDots * BarcodeUnitsPerDot)"
+                                                 Label="@UnitLabel("Компенсировать")" Value="@(codeSettings.OffsetDots * BarcodeUnitsPerDot)"
                                                  ValueChanged="v => SetBarcodeOffsetAsync(code, v)" Format="0.###" Step="@BarcodeUnitsPerDot"
                                                  Min="@(EzpxBarcodeProperties.MinimumOffset * BarcodeUnitsPerDot)"
                                                  Max="@(EzpxBarcodeProperties.MaximumOffset * BarcodeUnitsPerDot)"
-                                                 Disabled="@(Busy || code.Locked || codeSettings.BuiltinFont)" HideSpinButtons="true"
+                                                 Disabled="@(codeDisabled || codeSettings.BuiltinFont || !EzpxBarcodeProperties.HasFontMode(codeType))" HideSpinButtons="true"
                                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
                             </div>
                             <div class="sync-barcode-font-mode">
@@ -779,25 +769,35 @@ else
                                     <MudRadio T="bool" Value="true" Disabled="@(Busy || code.Locked)" Dense="true" Size="Size.Small" Color="Color.Primary">
                                         <span title="Встроенный шрифт">Встроенный<span class="sync-barcode-font-word"> шрифт</span></span>
                                     </MudRadio>
-                                    <MudRadio T="bool" Value="false" Disabled="@(Busy || code.Locked)" Dense="true" Size="Size.Small" Color="Color.Primary">
+                                    <MudRadio T="bool" Value="false" Disabled="@(codeDisabled || !EzpxBarcodeProperties.HasFontMode(codeType))" Dense="true" Size="Size.Small" Color="Color.Primary">
                                         <span title="Системный шрифт">Системный<span class="sync-barcode-font-word"> шрифт</span></span>
                                     </MudRadio>
                                 </MudRadioGroup>
                             </div>
-                            @if (!codeSettings.BuiltinFont)
+                            <div class="sync-prop-row sync-prop-output sync-barcode-font-row">
+                                <MudTextField T="string" Label="Шрифт" Value="@codeSettings.FontFamily" title="@codeSettings.FontFamily"
+                                              ReadOnly="true" Disabled="@codeSettings.BuiltinFont" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                <MudButton Class="sync-prop-output-button" Variant="Variant.Outlined" Size="Size.Small"
+                                           Disabled="@(codeDisabled || codeSettings.BuiltinFont || !EzpxBarcodeProperties.HasFontMode(codeType))"
+                                           OnClick="() => OpenBarcodeFontAsync(code)">Выбрать шрифт</MudButton>
+                            </div>
+                            @if (EzpxBarcodeProperties.HasBuiltinSize(codeType))
                             {
-                                <div class="sync-prop-row sync-prop-output sync-barcode-font-row">
-                                    <MudTextField T="string" Label="Шрифт" Value="@codeSettings.FontFamily" title="@codeSettings.FontFamily"
-                                                  ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                                    <MudButton Class="sync-prop-output-button" Variant="Variant.Outlined" Size="Size.Small"
-                                               Disabled="@(Busy || code.Locked)" OnClick="() => OpenBarcodeFontAsync(code)">Выбрать шрифт</MudButton>
-                                </div>
+                                var sizeDisabled = codeDisabled || !CanSetBarcodeFontSize(codeSettings);
+                                <MudCheckBox T="bool" Label="Задать размер (Set Size)" Value="@(codeSettings.BuiltinFontSize == true)"
+                                             Disabled="@sizeDisabled" Dense="true" Size="Size.Small"
+                                             ValueChanged="v => SetBarcodeSettingsAsync(code, WithBarcodeFontSize(codeSettings, v))" />
+                                <MudNumericField T="float" Label="Размер, пт" Value="@codeSettings.FontPoints" Min="1f" Max="@EzpxBarcodeProperties.MaximumFontPoints"
+                                                 ValueChanged="v => SetBarcodeSettingsAsync(code, WithBarcodeFontSize(codeSettings with { FontPoints = v }, true))"
+                                                 Disabled="@(sizeDisabled || codeSettings.BuiltinFontSize != true)" HideSpinButtons="true"
+                                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
                             }
-                        }
-                        else if (Selected.BarcodeSettings is { Symbology: { } chosenSymbol }
-                            && EzpxBarcodeSymbologies.TryParse(chosenSymbol, out var chosenType) && !EzpxBarcodeProperties.Supports(chosenType))
-                        {
-                            <MudText Typo="Typo.body2" Class="mt-1 mb-1">Специальные настройки этой символики пока недоступны для редактирования.</MudText>
+                            <MudCheckBox T="bool" Label="Центр при печати" Value="@(codeSettings.CenterOnPrint == true)"
+                                         Disabled="@codeDisabled" Dense="true" Size="Size.Small"
+                                         ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { CenterOnPrint = v })" />
+                            <MudCheckBox T="bool" Label="Удалить начальные пробелы и нули счётчика" Value="@(codeSettings.RemoveSerialPadding == true)"
+                                         Disabled="@codeDisabled" Dense="true" Size="Size.Small"
+                                         ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { RemoveSerialPadding = v })" />
                         }
                         @if (Selected is { TypeName: "BarCode", RasterPngBase64: null } noBars && !string.IsNullOrWhiteSpace(noBars.Data))
                         {
@@ -1229,8 +1229,10 @@ else
             // Штрихкод с ^F в данных сервер не растрирует (Code39 не кодирует «^») —
             // его-то и надо пересобрать; поэтому фильтр только по данным, не по IsRaster.
             var model = Model!;
+            var recordIndex = _recordIndex;
+            var bufferId = SelectedBufferId;
             var changes = model.Shapes
-                .Where(s => (s.Data ?? "").Contains("^F"))
+                .Where(s => (s.Data ?? "").Contains("^F") || s.TypeName == "BarCode" && s.HasLinkedData)
                 .Select(BuildDataPreviewChange)
                 .ToList();
             if (changes.Count == 0)
@@ -1243,12 +1245,13 @@ else
                 TemplateId = model.TemplateId,
                 ExpectedFileHash = model.FileHash,
                 Changes = changes,
+                PreviewRecord = BarcodePreviewRecord(),
             });
-            if (Model != model) return;
+            if (Model != model || recordIndex != _recordIndex || bufferId != SelectedBufferId) return;
             foreach (var change in changes)
             {
-                if (preview.Rasters.ContainsKey(change.Index) && model.Shapes.FirstOrDefault(s => s.Index == change.Index) is { } shape
-                    && DisplayData(shape) == change.Data)
+                if (model.Shapes.FirstOrDefault(s => s.Index == change.Index) is { } shape
+                    && (shape.HasLinkedData || DisplayData(shape) == change.Data))
                 {
                     var current = BuildDataPreviewChange(shape);
                     if (current.Width == change.Width && current.Height == change.Height
@@ -2046,7 +2049,6 @@ else
     private string? _pendingAddKind;
 
     private string? _pendingImageBase64;
-    private string? _pendingBarcodeSymbology;
 
     private Color AddButtonColor(string kind) => _pendingAddKind == kind ? Color.Primary : Color.Default;
 
@@ -2096,13 +2098,13 @@ else
         return @<MudNumericField @key="(shape.Index, Unit, dimension)" T="double" Label="@UnitLabel(caption)"
                                  Value="@(BarcodeDots(shape, dimension) * BarcodeUnitsPerDot)"
                                  ValueChanged="v => SetBarcodeDimensionAsync(shape, dimension, v)" Format="0.###"
-                                 Disabled="@(Busy || shape.Locked)" Step="@BarcodeUnitsPerDot"
+                                 Disabled="@(Busy || shape.Locked || !EzpxBarcodeDimensions.Enabled(dimension, BarcodeType(shape.BarcodeSettings!)))" Step="@BarcodeUnitsPerDot"
                                  Min="@(min * BarcodeUnitsPerDot)" Max="@(max * BarcodeUnitsPerDot)"
                                  Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />;
     }
 
     private RenderFragment DataField(TemplateEditorShapeDto shape) =>
-        @<MudTextField T="string" Label="Данные" Value="@(shape.HasLinkedData ? DisplayData(shape) : shape.Data)"
+        @<MudTextField T="string" Label="Данные" Value="@PanelData(shape)"
                        ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@(shape.HasLinkedData || shape.Locked)" Lines="@(shape.TypeName == "BarCode" ? 2 : 5)"
                        Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />;
 
@@ -2407,11 +2409,11 @@ else
         _gotoOpen = false;
     }
 
-    private async Task BeginAddShapeAsync(string kind, string? barcodeSymbology = null)
+    private async Task BeginAddShapeAsync(string kind)
     {
         if (Model == null || Busy || _module == null) return;
         _addMenu = null;
-        await ArmPlacementAsync(kind, null, barcodeSymbology);
+        await ArmPlacementAsync(kind, null);
     }
 
     /// <summary>Файл картинки выбран: читаем (до 3 МБ) и включаем режим размещения.</summary>
@@ -2461,7 +2463,7 @@ else
         }
     }
 
-    private async Task ArmPlacementAsync(string kind, string? imageBase64, string? barcodeSymbology = null)
+    private async Task ArmPlacementAsync(string kind, string? imageBase64)
     {
         if (_module == null)
         {
@@ -2470,7 +2472,6 @@ else
         }
         _pendingAddKind = kind;
         _pendingImageBase64 = imageBase64;
-        _pendingBarcodeSymbology = barcodeSymbology;
         try
         {
             await _module.InvokeVoidAsync("setPlaceMode", _editorRoot, kind);
@@ -2487,7 +2488,6 @@ else
     {
         _pendingAddKind = null;
         _pendingImageBase64 = null;
-        _pendingBarcodeSymbology = null;
     }
 
     /// <summary>Клик или завершение протяжки — сервер ставит объект и
@@ -2497,27 +2497,38 @@ else
     {
         if (Model == null || Busy || _pendingAddKind != kind) return;
         var imageBase64 = _pendingImageBase64;
-        var barcodeSymbology = _pendingBarcodeSymbology;
+        var model = Model;
         ClearPendingAdd();
         Busy = true;
         try
         {
-            var saved = await EditorService.AddShapeAsync(new TemplateEditorAddShapeDto
+            var input = new TemplateEditorAddShapeDto
             {
-                TemplateId = Model.TemplateId,
+                TemplateId = model.TemplateId,
                 Kind = kind,
-                BarcodeSymbology = barcodeSymbology,
                 XMm = (float)xMm,
                 YMm = (float)yMm,
                 WidthMm = (float?)wMm,
                 HeightMm = (float?)hMm,
                 VerticalLine = verticalLine,
                 FileContentBase64 = imageBase64,
-                ExpectedFileHash = Model.FileHash,
-            });
+                ExpectedFileHash = model.FileHash,
+            };
+            if (kind == "barcode")
+            {
+                input.PreviewRecord = BarcodePreviewRecord();
+                var dialog = await DialogService.ShowAsync<LinearBarcodeDialog>("Штрихкод",
+                    new DialogParameters<LinearBarcodeDialog> { { d => d.Location, input }, { d => d.Template, model },
+                        { d => d.UnitsPerDot, BarcodeUnitsPerDot }, { d => d.Unit, UnitShort(Unit) } },
+                    new DialogOptions { CloseOnEscapeKey = true, BackdropClick = false, MaxWidth = MaxWidth.False });
+                if (await dialog.Result is not { Canceled: false, Data: TemplateEditorNewBarcodeDto draft } || Model != model) return;
+                input.BarcodeDraft = draft;
+            }
+            var saved = await EditorService.AddShapeAsync(input);
             AdoptStructuralChange(saved, deletedIndex: null);
             SelectedIndex = 0;
             SelectedIndexes = [0];
+            if (kind == "barcode" && input.PreviewRecord != null) await RefreshBufferSubstitutionAsync();
         }
         catch (Exception ex)
         {
@@ -2745,23 +2756,20 @@ else
     /// Буфер не выбран — показывается код переменной, как в шаблоне (решение 2026-10-29
     /// смягчено пользователем 30.11: переменные в редакторе должны «работать»).
     /// </summary>
-    private string DisplayData(TemplateEditorShapeDto shape)
+    private string?[]? BarcodePreviewRecord()
     {
-        var data = (shape.HasLinkedData ? shape.LinkedDisplayData : null) ?? shape.Data ?? "";
         // П17.4 (1.12): значения — из ТЕКУЩЕЙ записи буфера (навигация в блоке «Лист»).
         var rows = CurrentBuffer?.Rows;
         var row = rows is { Count: > 0 } list ? list[Math.Clamp(_recordIndex, 0, list.Count - 1)] : null;
-        if (row == null)
-        {
-            return data;
-        }
-        string? Field(int i) => i switch
-        {
-            0 => row.Date, 1 => row.ProductCode, 2 => row.ModeCode, 3 => row.Article,
-            4 => row.Name, 5 => row.Manufacturer, 6 => row.Barcode, 7 => row.Qty,
-            8 => row.Extra1, 9 => row.Extra2, 10 => row.Extra3, 11 => row.ExternalId,
-            _ => null,
-        };
+        return row == null ? null : [row.Date, row.ProductCode, row.ModeCode, row.Article,
+            row.Name, row.Manufacturer, row.Barcode, row.Qty, row.Extra1, row.Extra2, row.Extra3, row.ExternalId];
+    }
+
+    private string DisplayData(TemplateEditorShapeDto shape)
+    {
+        var data = (shape.HasLinkedData ? shape.LinkedDisplayData : null) ?? shape.Data ?? "";
+        if (BarcodePreviewRecord() is not { } fields) return data;
+        string? Field(int i) => i < fields.Length ? fields[i] : null;
         return System.Text.RegularExpressions.Regex.Replace(
             data, @"\^F(\d{2})", m => Field(int.Parse(m.Groups[1].Value)) ?? m.Value);
     }

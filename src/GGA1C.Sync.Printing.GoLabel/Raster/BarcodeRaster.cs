@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Runtime.Versioning;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
@@ -47,6 +48,15 @@ internal static class BarcodeRaster
         using var measure = Graphics.FromImage(probe);
         measure.TextRenderingHint = TextRenderingHint.AntiAlias;
         float textWidth = measure.MeasureString(pattern.Caption, font, 32767, format).Width;
+        var isbtCaption = !b.BuiltinFont || alignment is CaptionType.BottomAndLeft or CaptionType.TopAndLeft ? pattern.IsbtCaption : null;
+        float isbtBody = 0, isbtFlags = 0, isbtCheck = 0;
+        if (isbtCaption is { } isbt)
+        {
+            isbtBody = measure.MeasureString(isbt.Text, font, 32767, format).Width;
+            isbtFlags = Math.Max(lineHeight / 2f, measure.MeasureString(isbt.Flags, font, 32767, format).Width);
+            isbtCheck = Math.Max(lineHeight, measure.MeasureString(isbt.Check, font, 32767, format).Width + 4);
+            textWidth = isbtBody + isbtFlags + isbtCheck;
+        }
         int width = retail ? pattern.Width : Math.Max(pattern.Width, (int)Math.Ceiling(textWidth));
         float textBelow = normalHeight + pattern.BearerThickness * 2 + offset;
         float calculatedHeight = top
@@ -66,6 +76,23 @@ internal static class BarcodeRaster
             {
                 foreach (var (text, center) in pattern.CaptionSegments) DrawCentered(text, center, textY);
                 if (pattern.SupplementCaption.Length > 0) DrawCentered(pattern.SupplementCaption, pattern.SupplementX, barsY);
+            }
+            else if (isbtCaption is { } isbtText)
+            {
+                float left = alignment is CaptionType.TopAndCenter or CaptionType.BottomAndCenter ? (width - textWidth) / 2f : 0f;
+                g.DrawString(isbtText.Text, font, Brushes.Black, left, textY, format);
+                var saved = g.Save();
+                g.TranslateTransform(left + isbtBody + isbtFlags / 2f, textY + lineHeight / 2f);
+                g.RotateTransform(90);
+                float flagWidth = g.MeasureString(isbtText.Flags, font, 32767, format).Width;
+                g.DrawString(isbtText.Flags, font, Brushes.Black, -flagWidth / 2f, -lineHeight / 2f, format);
+                g.Restore(saved);
+                float checkLeft = left + isbtBody + isbtFlags;
+                float stroke = b.BuiltinFont ? 1f : Math.Clamp(b.BoxThickness, 1, Math.Max(1f, Math.Min(isbtCheck, lineHeight) / 3f));
+                using var pen = new Pen(Color.Black, stroke) { Alignment = PenAlignment.Inset };
+                g.DrawRectangle(pen, checkLeft, textY, isbtCheck - 1, lineHeight - 1);
+                float checkWidth = g.MeasureString(isbtText.Check, font, 32767, format).Width;
+                g.DrawString(isbtText.Check, font, Brushes.Black, checkLeft + (isbtCheck - checkWidth) / 2f, textY, format);
             }
             else if (alignment is CaptionType.TopAndJustify or CaptionType.BottomAndJustify && pattern.Caption.Length > 1)
             {

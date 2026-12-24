@@ -21,13 +21,16 @@ public sealed partial class EzplJob
     /// <see cref="IRasterRenderer"/> — часть договора с внешним транспортом (отладочный
     /// MarkerRasterRenderer редактора П12.1 тоже подставляет данные в метки Q).
     /// </summary>
-    public string FillPrintingData(EzpxGraphic g, bool bformat, bool bcmd = false, bool measureOnly = false)
+    public string FillPrintingData(EzpxGraphic g, bool bformat, bool bcmd = false, bool measureOnly = false) =>
+        FillPrintingDataCore(g, bformat, bcmd, measureOnly, resolvedLinkData: null);
+
+    private string FillPrintingDataCore(EzpxGraphic g, bool bformat, bool bcmd, bool measureOnly, string? resolvedLinkData)
     {
         if (g.FormatType != "None" && !EzpxTextProperties.IsWindowsText(g.TypeName))
         {
             throw new NotSupportedException($"Форматирование данных ({g.FormatType}) не перенесено.");
         }
-        string text = FillPrintingDataEZPL(g, bformat, bcmd, usePrinterClock: true, measureOnly);
+        string text = FillPrintingDataEZPL(g, bformat, bcmd, usePrinterClock: true, measureOnly, resolvedLinkData);
         // Нативный WindowTextBox.PrintMyToString вызывает FillPrintingDataEZPL напрямую.
         if (g.FormatType != "None" && g.TypeName != "WindowTextBox")
             text = EzpxWindowsTextFormat.Render(g, text);
@@ -47,14 +50,14 @@ public sealed partial class EzplJob
         return text;
     }
 
-    private string FillPrintingDataEZPL(EzpxGraphic g, bool bformat, bool bcmd, bool usePrinterClock, bool measureOnly)
+    private string FillPrintingDataEZPL(EzpxGraphic g, bool bformat, bool bcmd, bool usePrinterClock, bool measureOnly, string? resolvedLinkData = null)
     {
         var matches = new List<(char Label, int Id)>();
         if (g.Prompt != "None" && bformat)
         {
             throw new NotSupportedException($"Объект с окном ввода ({g.Prompt}) не перенесён: значение должен дать хаб.");
         }
-        string linkData = GetLinkData(g);
+        string linkData = resolvedLinkData ?? GetLinkData(g, displayValues: true);
         char[] a = linkData.ToCharArray();
         string text = "";
         bool flag = false;
@@ -140,7 +143,7 @@ public sealed partial class EzplJob
                                 continue;
                             }
                             int num2 = num * 10 + a[i + 2] - '0';
-                            if (num2 <= EzpxLabel.MaxSerial)
+                            if (num2 < EzpxLabel.MaxSerial)
                             {
                                 if (!string.IsNullOrEmpty(serial[num2]))
                                 {
@@ -333,9 +336,7 @@ public sealed partial class EzplJob
                                 if (_dataRow != null)
                                 {
                                     if (num2 >= _dataRow.Count)
-                                    {
-                                        continue;
-                                    }
+                                        throw new InvalidOperationException($"В строке базы нет поля F{num2:D2}.");
                                     if (_dataRow[num2] is DateTime date)
                                     {
                                         text += date.ToString("yyyy/MM/dd", System.Globalization.CultureInfo.InvariantCulture);
@@ -378,16 +379,17 @@ public sealed partial class EzplJob
         {
             return text;
         }
-        string dFormat = string.IsNullOrEmpty(g.DateFormat) ? Label.DateFormat ?? "" : g.DateFormat;
-        return ConvDateTimeToStrEZPL(text, dFormat, matches);
+        string dFormat = string.IsNullOrEmpty(g.DateFormat) ? Label.DateFormat ?? "y2-me-dd" : g.DateFormat;
+        string tFormat = string.IsNullOrEmpty(g.TimeFormat) ? Label.TimeFormat ?? "h:m:s" : g.TimeFormat;
+        return ConvDateTimeToStrEZPL(text, dFormat, tFormat, matches);
     }
 
     /// <summary>
     /// MyTimeDate.ConvDateTimeToStrEZPL (QLabelSDK/MyTimeDate.cs:241), bShowNowDateTime = true: дата
     /// ПК подставляется в данные (штрихкод растром). Часы — PrintValues.Clock, не DateTime.Now.
-    /// Перенесены формы из шаблонов: «^D%y» (%m, %d) и «^D±Y/M/Hnnnn» без дробной части.
+    /// Используются нативные метки даты/времени, включая сдвиг на дни/часы или часы/минуты.
     /// </summary>
-    private string ConvDateTimeToStrEZPL(string input, string dFormat, List<(char Label, int Id)> matches)
+    private string ConvDateTimeToStrEZPL(string input, string dFormat, string tFormat, List<(char Label, int Id)> matches)
     {
         DateTime now = _values.Clock.GetLocalNow().DateTime;
         var en = System.Globalization.CultureInfo.CreateSpecificCulture("en-US");
@@ -396,16 +398,34 @@ public sealed partial class EzplJob
         {
             int start = matches[k].Id;
             int remain = k != matches.Count - 1 ? matches[k + 1].Id - start : input.Length - start;
-            if (matches[k].Label != 'D')
-            {
-                throw new NotSupportedException("Время ПК в данных (^T) не перенесено.");
-            }
             string part = input.Substring(start, remain);
-            if (remain >= 12 && Regex.IsMatch(part.Substring(0, 12), @"\b%[ymd][+-]\d{4}.\d{2}")
-                || remain >= 10 && Regex.IsMatch(part.Substring(0, 10), @"\b[+-]\d{4}.\d{2}")
-                || remain >= 10 && Regex.IsMatch(part.Substring(0, 10), @"\b%[ymd][+-][YM]\d{4}"))
+            if (matches[k].Label == 'T')
             {
-                throw new NotSupportedException($"Форма даты «{part}» не перенесена.");
+                var time = Regex.Match(part, @"\A\^T(?:%(?<part>[HMS]))?(?:(?<sign>[+-])(?<hour>[0-9]{3})\.(?<minute>[0-5][0-9]))?");
+                int minutes = time.Groups["hour"].Success ? (ReadNumber(time, "hour") * 60 + ReadNumber(time, "minute")) * Sign(time) : 0;
+                string format = time.Groups["part"].Value switch
+                {
+                    "H" => "HH", "M" => "mm", "S" => "ss", _ => tFormat
+                        .Replace("h", tFormat.EndsWith('+') ? "hh" : "HH", StringComparison.Ordinal)
+                        .Replace("m", "mm", StringComparison.Ordinal).Replace("s", "ss", StringComparison.Ordinal)
+                        .Replace("+", tFormat.StartsWith('+') ? "tt " : " tt", StringComparison.Ordinal),
+                };
+                text += now.AddMinutes(minutes).ToString(format, en) + part[time.Length..];
+                continue;
+            }
+            var date = Regex.Match(part, @"\A\^D(?:%(?<part>[ymd]))?(?<sign>[+-])(?:(?<calendar>[YM])(?<amount>[0-9]{4})|(?<day>[0-9]{4})\.(?<hour>[0-9]{2}))");
+            if (date.Success && (date.Groups["day"].Success || date.Groups["part"].Success))
+            {
+                int sign = Sign(date);
+                DateTime run = date.Groups["calendar"].Value switch
+                {
+                    "Y" => now.AddYears(sign * ReadNumber(date, "amount")),
+                    "M" => now.AddMonths(sign * ReadNumber(date, "amount")),
+                    _ => now.AddHours(sign * (ReadNumber(date, "day") * 24 + ReadNumber(date, "hour"))),
+                };
+                text += (date.Groups["part"].Success ? run.ToString(DateFormatPart(date.Groups["part"].Value[0], dFormat), en)
+                    : RunDateFormat(run, dFormat, en)) + part[date.Length..];
+                continue;
             }
             if (remain >= 8 && Regex.IsMatch(part.Substring(0, 8), @"\b[+-][YMH]\d{4}"))
             {
@@ -444,10 +464,13 @@ public sealed partial class EzplJob
             }
             else
             {
-                throw new NotSupportedException($"Форма даты «{part}» не перенесена.");
+                text += RunDateFormat(now, dFormat, en) + part[2..];
             }
         }
         return text;
+
+        static int ReadNumber(Match m, string key) => int.Parse(m.Groups[key].Value, System.Globalization.CultureInfo.InvariantCulture);
+        static int Sign(Match m) => m.Groups["sign"].Value == "-" ? -1 : 1;
     }
 
     private static int NumericLen(string data, int max)
@@ -546,15 +569,57 @@ public sealed partial class EzplJob
         }
     }
 
-    /// <summary>Graphic.GetLinkData.</summary>
-    private static string GetLinkData(EzpxGraphic g)
+    /// <summary>Graphic.GetLinkData: живое значение объекта, со снимком ItemData при отсутствии источника.</summary>
+    private string GetLinkData(EzpxGraphic graphic, bool displayValues = false)
     {
-        if (g.ItemInfoCount > 0 && g.LinkMode == "DisplayData")
+        return Resolve(graphic, new HashSet<EzpxGraphic>());
+
+        string Resolve(EzpxGraphic g, HashSet<EzpxGraphic> path)
         {
-            throw new NotSupportedException("Связь с отображаемыми данными (LinkMode = DisplayData) не перенесена.");
+            if (g.ItemInfoCount == 0 || g.LinkMode != "DisplayData") return g.Data;
+            if (!path.Add(g) || path.Count > 64)
+                throw new InvalidOperationException("Циклическая или слишком длинная цепочка связей объектов этикетки.");
+            var result = new System.Text.StringBuilder();
+            var items = g.Element?.Element("ItemInfoList")?.Elements("Item") ?? [];
+            foreach (var item in items)
+            {
+                string value = (string?)item.Element("ItemData") ?? "";
+                if ((string?)item.Element("ItemSymbol") == "4" && (string?)item.Element("LinkItemLabel") is { Length: > 0 } name)
+                {
+                    var sources = Label.Shapes.OfType<EzpxGraphic>().Where(s => s.ItemLabel == name).Take(2).ToArray();
+                    if (sources.Length > 1) throw new InvalidOperationException("Связь указывает на неоднозначное имя объекта этикетки.");
+                    if (sources.Length == 1)
+                    {
+                        var source = sources[0];
+                        value = Resolve(source, path);
+                        if (displayValues)
+                        {
+                            // Значение уже отформатировано источником; не разбираем полученные ^D/^T/^V как новые команды.
+                            value = FillPrintingDataCore(source, bformat: false, bcmd: false, measureOnly: false, value)
+                                .Replace("^", "^^", StringComparison.Ordinal);
+                        }
+                    }
+                }
+                if (value.Length > 32768 - result.Length) throw new InvalidOperationException("Слишком длинные данные связанных объектов.");
+                result.Append(value);
+            }
+            path.Remove(g);
+            return result.ToString();
         }
-        // Ссылки DataSourceFromObject отвергнуты при чтении, остальное GetLinkData не меняет.
-        return g.Data;
+    }
+
+    internal string? PreviewComposedBarcode(EzpxBarCode barcode, IReadOnlyList<object?>? record)
+    {
+        // В предпросмотре нет строки базы: не строим убедительный, но неверный код без поля.
+        foreach (Match match in Regex.Matches(GetLinkData(barcode), @"\^\^|\^F(?<index>[0-9]{1,2}|PG)"))
+        {
+            if (!match.Groups["index"].Success) continue;
+            if (record == null || !int.TryParse(match.Groups["index"].Value, out int index) || index >= record.Count || record[index] == null)
+                return null;
+        }
+        _dataRow = record;
+        try { return FillPrintingData(barcode, bformat: false); }
+        finally { _dataRow = null; }
     }
 
     /// <summary>Graphic.getSerial: значение счётчика без префикса системы счисления.</summary>

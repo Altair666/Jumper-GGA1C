@@ -36,7 +36,8 @@ public partial class TemplateEditor
 
     private async Task SetBarcodeDimensionAsync(TemplateEditorShapeDto shape, BarcodeDimension dimension, double value)
     {
-        if (Selected != shape || Busy || shape.Locked || !shape.BarcodeDimensionsEditable || !double.IsFinite(value)) return;
+        if (Selected != shape || Busy || shape.Locked || shape.BarcodeSettings is not { } settings
+            || !shape.BarcodeDimensionsEditable || !EzpxBarcodeDimensions.Enabled(dimension, BarcodeType(settings)) || !double.IsFinite(value)) return;
         var previous = BarcodeDots(shape, dimension);
         if (value == Math.Round(previous * BarcodeUnitsPerDot, 3)) return;
         SetBarcodeDots(shape, dimension, (float)(value / BarcodeUnitsPerDot));
@@ -77,17 +78,33 @@ public partial class TemplateEditor
     private async Task SetBarcodeSymbologyAsync(TemplateEditorShapeDto shape, string? value)
     {
         if (Selected != shape || Busy || shape.Locked || shape.BarcodeSettings is not { } settings
-            || settings.Symbology == value || !EzpxBarcodeSymbologies.TryParse(value, out var symbology)) return;
-        shape.BarcodeSettings = settings with { Symbology = value };
-        // После сохранения сервер заново рассчитает доступность размеров для выбранного типа.
-        bool originallyEditable = _savedShapes[shape.Index].BarcodeSettings is { } original
-            && EzpxBarcodeSymbologies.TryParse(original.Symbology, out var originalType)
-            && EzpxBarcodeProperties.Supports(originalType) && original.Rotation is (0 or 90 or 180 or 270)
-            && Enum.TryParse<CaptionType>(original.Alignment, out var alignment) && Enum.IsDefined(alignment);
-        shape.BarcodeDimensionsEditable = originallyEditable && EzpxBarcodeProperties.Supports(symbology);
-        shape.ResizeMode = shape.BarcodeDimensionsEditable ? "uniform" : "none";
+            || settings.Symbology == value || !EzpxBarcodeSymbologies.TryParse(value, out var type)) return;
+        shape.BarcodeSettings = settings with
+        {
+            Symbology = value,
+            Alignment = Enum.TryParse<CaptionType>(settings.Alignment, out var caption) && EzpxBarcodeProperties.AllowsCaption(caption, type)
+                ? settings.Alignment : EzpxBarcodeProperties.DefaultCaption(type).ToString(),
+            BuiltinFont = settings.BuiltinFont || !EzpxBarcodeProperties.HasFontMode(type),
+            Subset = type == BarCodeType.Code128Subset && settings.Subset is not ("A" or "B" or "C") ? "A" : settings.Subset,
+        };
+        if (EzpxBarcodeDimensions.IsPostal(type))
+        {
+            var (height, module) = EzpxBarcodeDimensions.PostalSize(Model!.Dpi);
+            shape.Height = height;
+            shape.BarcodeNarrowDots = shape.Width = module;
+        }
+        shape.ResizeMode = EzpxBarcodeDimensions.IsPostal(type) ? "none" : "uniform";
         await RefreshDataPreviewAsync(shape);
     }
+
+    private static BarCodeType BarcodeType(TemplateEditorBarcodeSettingsDto settings) =>
+        EzpxBarcodeSymbologies.TryParse(settings.Symbology, out var type) ? type : BarCodeType.Code39;
+
+    private static bool CanSetBarcodeFontSize(TemplateEditorBarcodeSettingsDto settings) => settings.BuiltinFont
+        && settings.Alignment is "BottomAndLeft" or "TopAndLeft";
+
+    private static TemplateEditorBarcodeSettingsDto WithBarcodeFontSize(TemplateEditorBarcodeSettingsDto settings, bool enabled) =>
+        settings with { BuiltinFontSize = enabled, FontFamily = "Microsoft Sans Serif", FontPoints = enabled ? settings.FontPoints : 12, FontStyle = 0 };
 
     private static readonly int[] BarcodeRotations = [0, 90, 180, 270];
     private bool _barcodeFontOpen;

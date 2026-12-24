@@ -5,7 +5,8 @@ namespace GGA1C.Sync.Printing.GoLabel.Raster;
 
 internal static partial class BarcodeEncoder
 {
-    private const char Fnc1 = 'Ā'; // Internal token outside the ASCII input alphabet.
+    // Internal tokens outside the ASCII input alphabet.
+    private const char Fnc1 = 'Ā', Fnc2 = 'ā', Fnc3 = 'Ă', Fnc4 = 'ă';
     private static readonly string[] Code128Patterns =
     [
         "212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213",
@@ -25,6 +26,7 @@ internal static partial class BarcodeEncoder
     {
         var type = b.Symbology;
         bool gs1 = type is BarCodeType.EAN128 or BarCodeType.UCC128 or BarCodeType.UCC128KMart or BarCodeType.UCC128RANDAN or BarCodeType.RPS128;
+        if (data.Any(c => c > '')) throw EzpxBarcodeData.Invalid(type);
         string? caption = null;
         switch (type)
         {
@@ -32,6 +34,8 @@ internal static partial class BarcodeEncoder
             case BarCodeType.Code128Subset:
             case BarCodeType.Code128CheckDigit:
                 data = ReplaceClockPreview(data).Replace("&S(13)", "\r", StringComparison.Ordinal).Replace("&S(10)", "\n", StringComparison.Ordinal);
+                data = data.Replace("&G", Fnc1.ToString(), StringComparison.Ordinal).Replace("&B", Fnc2.ToString(), StringComparison.Ordinal)
+                    .Replace("&A", Fnc3.ToString(), StringComparison.Ordinal).Replace("&F", Fnc4.ToString(), StringComparison.Ordinal);
                 if (type == BarCodeType.Code128CheckDigit) data = AddCheckDigit(b, data);
                 break;
             case BarCodeType.UCC128:
@@ -66,12 +70,11 @@ internal static partial class BarcodeEncoder
                 if (data.Length != (b.IsbtAutoChecksum ? 14 : 16) || data[0] != '=' || data[1] == '0'
                     || !data[1..14].All(isbt.Contains) || !b.IsbtAutoChecksum && !EzpxBarcodeData.Digits(data[14..]))
                     throw EzpxBarcodeData.Invalid(type);
-                if (b.IsbtAutoChecksum)
-                {
-                    int residue = 0;
-                    foreach (char c in data.AsSpan(1)) residue = (residue + isbt.IndexOf(c)) * 2 % 37;
-                    data += (60 + (38 - residue) % 37).ToString(CultureInfo.InvariantCulture);
-                }
+                int residue = 0;
+                foreach (char c in data.AsSpan(1, 13)) residue = (residue + isbt.IndexOf(c)) * 2 % 37;
+                int check = (38 - residue) % 37;
+                if (b.IsbtAutoChecksum) data += (60 + check).ToString(CultureInfo.InvariantCulture);
+                p.IsbtCaption = (GroupDigits(data[1..14], [5, 7]), data[14..], isbt[check].ToString());
                 caption = GroupDigits(data[1..], [5, 7]);
                 break;
             case BarCodeType.EAN128:
@@ -79,7 +82,7 @@ internal static partial class BarcodeEncoder
                 break;
         }
         if (gs1) data = data.Replace("&G", Fnc1.ToString(), StringComparison.Ordinal).Replace('\x1d', Fnc1);
-        if (data.Length == 0 || data.Any(c => c > '\x7f' && !(gs1 && c == Fnc1))) throw EzpxBarcodeData.Invalid(type);
+        if (data.Length == 0) throw EzpxBarcodeData.Invalid(type);
         p.Caption = caption ?? new string(data.Where(c => c is >= ' ' and <= '~').ToArray());
         var set = type == BarCodeType.Code128Subset ? b.Code128Subset : Code128Subset.Auto;
         var words = Code128Words(data, gs1, set, type);
@@ -162,6 +165,9 @@ internal static partial class BarcodeEncoder
         {
             char c = data[i];
             if (c == Fnc1) return (102, 1);
+            if (c == Fnc2) return (mode == 2 ? -1 : 97, 1);
+            if (c == Fnc3) return (mode == 2 ? -1 : 96, 1);
+            if (c == Fnc4) return (mode == 2 ? -1 : 101 - mode, 1);
             if (mode == 2)
                 return i + 1 < data.Length && char.IsAsciiDigit(c) && char.IsAsciiDigit(data[i + 1])
                     ? (10 * (c - '0') + data[i + 1] - '0', 2) : (-1, 0);

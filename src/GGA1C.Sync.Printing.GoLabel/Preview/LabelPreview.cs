@@ -15,6 +15,7 @@ using System.Runtime.Versioning;
 using System.Text.RegularExpressions;
 using System.Xml;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
+using GGA1C.Sync.Printing.GoLabel.Ezpl;
 using GGA1C.Sync.Printing.GoLabel.Raster;
 
 namespace GGA1C.Sync.Printing.GoLabel.Preview;
@@ -87,9 +88,22 @@ public static class LabelPreview
     /// векторную канву картинками. Векторные (текст принтера, рамки, линии) — null: их рисует
     /// браузер. Растровые размеры — в точках принтера.
     /// </summary>
-    public static (byte[] Png, int WidthDots, int HeightDots, double OffsetXDots, double OffsetYDots, Size SourceSize)? RenderShapePng(EzpxShape shape, float dpi)
+    public static (byte[] Png, int WidthDots, int HeightDots, double OffsetXDots, double OffsetYDots, Size SourceSize)? RenderShapePng(EzpxShape shape, float dpi, EzpxTemplate? template = null, IReadOnlyList<object?>? record = null)
     {
         string data = PreviewData(shape);
+        if (template != null && shape is EzpxBarCode { ItemInfoCount: > 0 } composed)
+        {
+            try
+            {
+                var resolved = new EzplJob(template, new PrintValues()).PreviewComposedBarcode(composed, record);
+                if (resolved == null) return null;
+                data = resolved;
+            }
+            catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException or FormatException or OverflowException)
+            {
+                return null;
+            }
+        }
 
         Bitmap? bitmap;
         double offsetX = 0, offsetY = 0;

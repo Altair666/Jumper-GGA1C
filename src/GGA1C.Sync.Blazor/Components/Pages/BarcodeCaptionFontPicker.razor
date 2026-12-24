@@ -1,0 +1,188 @@
+@using GGA1C.Sync.Printing.GoLabel.Ezpx
+@using GGA1C.Sync.Templates
+@using System.Drawing
+@using System.Drawing.Imaging
+@using System.Drawing.Text
+@using System.Globalization
+@using System.IO
+@using System.Runtime.Versioning
+
+<div class="sync-font-grid">
+    <div class="sync-font-column">
+        <label for="@($"{_id}-family-search")">Шрифт</label>
+        <input id="@($"{_id}-family-search")" type="search" placeholder="@_draft.FontFamily"
+               @bind="_familyQuery" @bind:event="oninput" autocomplete="off" />
+        <select size="7" aria-label="Список шрифтов" value="@_draft.FontFamily" @onchange="SelectFamily">
+            @foreach (var family in AvailableFamilies.Where(f => Matches(f, _familyQuery)))
+            {
+                <option @key="family" value="@family">@family</option>
+            }
+        </select>
+    </div>
+    <div class="sync-font-column">
+        <label for="@($"{_id}-style-search")">Стиль шрифта</label>
+        <input id="@($"{_id}-style-search")" type="search" placeholder="@StyleNames[_draft.FontStyle & 3]"
+               @bind="_styleQuery" @bind:event="oninput" autocomplete="off" />
+        <div class="sync-font-styles">
+            <select size="4" aria-label="Список стилей шрифта" value="@(_draft.FontStyle & 3)" @onchange="SelectStyle">
+                @for (int i = 0; i < StyleNames.Length; i++)
+                {
+                    if (HasFamilyStyle(i) && Matches(StyleNames[i], _styleQuery))
+                    {
+                        <option @key="i" value="@i">@StyleNames[i]</option>
+                    }
+                }
+            </select>
+            <div class="sync-font-effects">
+                <MudSwitch T="bool" Value="@HasStyle(FontStyle.Strikeout)" ValueChanged="v => SetEffect(FontStyle.Strikeout, v)"
+                           Color="MudBlazor.Color.Primary" Dense="true" Size="MudBlazor.Size.Small">Зачёркнутый</MudSwitch>
+                <MudSwitch T="bool" Value="@HasStyle(FontStyle.Underline)" ValueChanged="v => SetEffect(FontStyle.Underline, v)"
+                           Color="MudBlazor.Color.Primary" Dense="true" Size="MudBlazor.Size.Small">Подчёркнутый</MudSwitch>
+            </div>
+        </div>
+    </div>
+    <div class="sync-font-column">
+        <label for="@($"{_id}-size-input")">Размер</label>
+        <input id="@($"{_id}-size-input")" type="text" inputmode="decimal" value="@_sizeText" @oninput="SetSize"
+               aria-invalid="@(!_sizeValid ? "true" : null)" autocomplete="off" />
+        <select size="7" aria-label="Список размеров шрифта" value="@ListSize" @onchange="SetSize">
+            @foreach (int points in FontSizes)
+            {
+                <option value="@points">@points</option>
+            }
+        </select>
+    </div>
+    <div class="sync-font-sample" aria-label="Предпросмотр шрифта">
+        @if (_preview != null)
+        {
+            <img src="@_preview" alt="@Sample" />
+        }
+        else
+        {
+            <span>@Sample</span>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public TemplateEditorBarcodeSettingsDto Original { get; set; } = null!;
+
+    [Parameter] public EventCallback<TemplateEditorBarcodeSettingsDto?> Changed { get; set; }
+    private readonly string _id = "barcode-font-" + Guid.NewGuid().ToString("N");
+
+    private const string Sample = "AaBbYyZz";
+    // В ru-RU нет Lbl_Regular / Lbl_Bold / Lbl_Italic / Lbl_BoldItalic — берётся основной ресурс.
+    private static readonly string[] StyleNames = ["Regular", "Bold", "Italic", "Bold Italic"];
+    private static readonly int[] FontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
+    private TemplateEditorBarcodeSettingsDto _draft = null!;
+    private readonly Dictionary<string, int> _families = new(StringComparer.OrdinalIgnoreCase);
+    private string[] AvailableFamilies { get; set; } = [];
+    private string _familyQuery = "", _styleQuery = "", _sizeText = "";
+    private bool _sizeValid = true;
+    private string? _preview;
+
+    protected override void OnInitialized()
+    {
+        _draft = Original;
+        _sizeText = Original.FontPoints.ToString(CultureInfo.CurrentCulture);
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (var family in FontFamily.Families)
+            {
+                using (family)
+                {
+                    var name = family.Name;
+                    if (name.IndexOfAny([',', '\r', '\n']) >= 0) continue;
+                    var styles = 0;
+                    for (int i = 0; i < 4; i++)
+                        if (family.IsStyleAvailable((FontStyle)i)) styles |= 1 << i;
+                    if (styles != 0) _families.TryAdd(name, styles);
+                }
+            }
+        }
+        AvailableFamilies = _families.Keys.Append(Original.FontFamily).Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        UpdatePreview();
+    }
+
+    private bool CanApply => _sizeValid && (_draft == Original || HasFamilyStyle(_draft.FontStyle & 3));
+    private bool HasFamilyStyle(int style) => _families.TryGetValue(_draft.FontFamily, out int styles)
+        ? (styles & (1 << style)) != 0 : _draft == Original && style == (Original.FontStyle & 3);
+    private string ListSize => _sizeValid ? _draft.FontPoints.ToString(CultureInfo.InvariantCulture) : "";
+    private static bool Matches(string value, string query) => value.Contains(query.Trim(), StringComparison.CurrentCultureIgnoreCase);
+    private bool HasStyle(FontStyle style) => (_draft.FontStyle & (int)style) != 0;
+
+    private Task SelectFamily(ChangeEventArgs args)
+    {
+        if (args.Value is not string family || !_families.TryGetValue(family, out int styles)) return Task.CompletedTask;
+        var fontStyle = _draft.FontStyle;
+        if ((styles & (1 << (fontStyle & 3))) == 0)
+        {
+            for (int i = 0; i < 4; i++)
+                if ((styles & (1 << i)) != 0) { fontStyle = (fontStyle & ~3) | i; break; }
+        }
+        _familyQuery = _styleQuery = "";
+        return ChangeDraft(_draft with { FontFamily = family, FontStyle = fontStyle });
+    }
+
+    private Task SelectStyle(ChangeEventArgs args)
+    {
+        if (!int.TryParse(args.Value as string, out int style) || style is < 0 or > 3 || !HasFamilyStyle(style)) return Task.CompletedTask;
+        _styleQuery = "";
+        return ChangeDraft(_draft with { FontStyle = (_draft.FontStyle & ~3) | style });
+    }
+
+    private Task SetEffect(FontStyle style, bool on) => ChangeDraft(_draft with
+    {
+        FontStyle = on ? _draft.FontStyle | (int)style : _draft.FontStyle & ~(int)style,
+    });
+
+    private Task SetSize(ChangeEventArgs args)
+    {
+        _sizeText = args.Value as string ?? "";
+        _sizeValid = (float.TryParse(_sizeText, NumberStyles.Float, CultureInfo.CurrentCulture, out var value)
+            || float.TryParse(_sizeText, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+            && float.IsFinite(value) && value is > 0 and <= EzpxBarcodeProperties.MaximumFontPoints;
+        return _sizeValid ? ChangeDraft(_draft with { FontPoints = value }) : Changed.InvokeAsync(null);
+    }
+
+    private Task ChangeDraft(TemplateEditorBarcodeSettingsDto draft)
+    {
+        if (draft != _draft)
+        {
+            _draft = draft;
+            UpdatePreview();
+        }
+        return Changed.InvokeAsync(CanApply ? _draft : null);
+    }
+
+    private void UpdatePreview()
+    {
+        // На компьютере пользователя этого шрифта может не быть: рисуем установленным шрифтом сервера.
+        _preview = OperatingSystem.IsWindows() && _families.ContainsKey(_draft.FontFamily) && HasFamilyStyle(_draft.FontStyle & 3)
+            && _draft.FontPoints is > 0 and <= EzpxBarcodeProperties.MaximumFontPoints
+            ? RenderSample(_draft) : null;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static string RenderSample(TemplateEditorBarcodeSettingsDto draft)
+    {
+        using var font = new Font(draft.FontFamily, Math.Max(1f, draft.FontPoints), (FontStyle)draft.FontStyle);
+        using var probe = new Bitmap(1, 1);
+        probe.SetResolution(96, 96);
+        using var measure = Graphics.FromImage(probe);
+        using var format = new StringFormat(StringFormat.GenericDefault);
+        var bounds = measure.MeasureString(Sample, font, 32767, format);
+        using var bitmap = new Bitmap(Math.Max(1, (int)Math.Ceiling(bounds.Width)), Math.Max(1, (int)Math.Ceiling(bounds.Height)));
+        bitmap.SetResolution(96, 96);
+        using (var graphics = Graphics.FromImage(bitmap))
+        {
+            graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
+            graphics.Clear(System.Drawing.Color.White);
+            graphics.DrawString(Sample, font, Brushes.Black, 0, 0, format);
+        }
+        using var stream = new MemoryStream();
+        bitmap.Save(stream, ImageFormat.Png);
+        return "data:image/png;base64," + Convert.ToBase64String(stream.ToArray());
+    }
+}

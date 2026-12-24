@@ -90,8 +90,8 @@ public sealed partial class BarcodePanelTests
     }
 
     [Theory]
-    [InlineData("Symbology", "Logmars")]
-    [InlineData("Symbology", "EAN13")]
+    [InlineData("Symbology", "99")]
+    [InlineData("Direction", "-1")]
     [InlineData("CaptionAlignment", "99")]
     public void Keeps_unsupported_barcode_sizes_unchanged(string attribute, string value)
     {

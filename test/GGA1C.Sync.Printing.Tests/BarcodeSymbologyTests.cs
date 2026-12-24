@@ -75,7 +75,7 @@ public sealed partial class BarcodePanelTests
         var reopened = Reopen(editor);
         Assert.Equal(BarCodeType.EAN13, reopened.Symbology);
         Assert.Equal(7, reopened.Width);
-        Assert.False(EzpxBarcodeDimensions.CanEdit(reopened));
+        Assert.True(EzpxBarcodeDimensions.CanEdit(reopened));
     }
 
     [Theory]
