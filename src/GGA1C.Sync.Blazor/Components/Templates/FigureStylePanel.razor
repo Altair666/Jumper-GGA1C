@@ -5,91 +5,93 @@
 @using System.Globalization
 
 @{ var fields = EzpxFigureProperties.Fields(Shape.TypeName); }
-@foreach (var field in fields)
+@if (Shape.TypeName == "TableForm")
 {
-    var value = Shape.FigureProperties[field.Key];
-    var disabled = field.DependsOn is { } parent && Shape.FigureProperties[parent] == "false";
-    switch (field.Kind)
+    <div class="sync-prop-row sync-table-thickness">
+        @LengthField(fields.First(f => f.Key == EzpxFigureProperties.TableBorder), caption: "Толщина рамки")
+        @LengthField(fields.First(f => f.Key == "LineThick"))
+    </div>
+    <div class="sync-prop-row">
+        @CountField(fields.First(f => f.Key == "Column"))
+        @CountField(fields.First(f => f.Key == "Row"))
+    </div>
+}
+else
+{
+    @foreach (var field in fields)
     {
-        case FigureFieldKind.Length or FigureFieldKind.Radius:
-            var (min, max) = EzpxFigureProperties.Range(field, Shape.Width ?? 0, Shape.Height ?? 0);
-            var bounds = BoundsInUnit(min, max);
-            var dots = Number(value);
-            var shown = DotsToUnit(dots);
-            if (bounds.Editable && dots >= min && dots <= max)
-                shown = Math.Clamp(shown, bounds.Min, bounds.Max);
-            <MudNumericField @key="(Shape.Index, field.Key, UnitLabel)" T="double" Label="@($"{field.Caption}, {UnitLabel}")"
-                Value="@shown" ValueChanged="v => SetNumber(field, v, min, max, bounds.Min, bounds.Max)" Format="0.##" Step="0.1"
-                Disabled="@(disabled || !bounds.Editable)" Min="@bounds.Min" Max="@bounds.Max"
-                Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
-            break;
-        case FigureFieldKind.Count:
-            <MudNumericField T="int" Label="@field.Caption" Value="@((int)Number(value))"
-                ValueChanged="v => SetValue(field, v.ToString(CultureInfo.InvariantCulture))"
-                Min="1" Max="@EzpxTable.MaxRowsOrColumns" Disabled="@Shape.Locked"
-                Variant="Variant.Outlined" Margin="Margin.Dense" />
-            break;
-        case FigureFieldKind.TriangleRotation:
-            if (EzpxPolygon.IsTriangle(value))
-            {
-                <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
-                    Disabled="@Shape.Locked" Margin="Margin.Dense" Variant="Variant.Outlined">
-                    @foreach (var (degrees, shapeType) in EzpxPolygon.TriangleRotations)
-                    {
-                        <MudSelectItem T="string" Value="@shapeType">@(degrees)°</MudSelectItem>
-                    }
-                </MudSelect>
-            }
-            break;
-        case FigureFieldKind.Toggle:
-            // У стиля переключатель расположен рядом с выпадающим списком.
-            break;
-        case FigureFieldKind.Dash or FigureFieldKind.Hatch:
-            var toggle = fields.First(f => f.Key == field.DependsOn);
-            <div class="sync-prop-style-row">
-                <MudSwitch T="bool" AriaLabel="@toggle.Caption" Size="Size.Small" Color="Color.Primary"
-                    Value="@(Shape.FigureProperties[toggle.Key] == "true")"
-                    ValueChanged="v => SetValue(toggle, System.Xml.XmlConvert.ToString(v))" />
+        var value = Shape.FigureProperties[field.Key];
+        var disabled = field.DependsOn is { } parent && Shape.FigureProperties[parent] == "false";
+        switch (field.Kind)
+        {
+            case FigureFieldKind.Length or FigureFieldKind.Radius:
+                @LengthField(field, disabled)
+                break;
+            case FigureFieldKind.Count:
+                @CountField(field)
+                break;
+            case FigureFieldKind.TriangleRotation:
+                if (EzpxPolygon.IsTriangle(value))
+                {
+                    <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
+                        Disabled="@Shape.Locked" Margin="Margin.Dense" Variant="Variant.Outlined">
+                        @foreach (var (degrees, shapeType) in EzpxPolygon.TriangleRotations)
+                        {
+                            <MudSelectItem T="string" Value="@shapeType">@(degrees)°</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                break;
+            case FigureFieldKind.Toggle:
+                // У стиля переключатель расположен рядом с выпадающим списком.
+                break;
+            case FigureFieldKind.Dash or FigureFieldKind.Hatch:
+                var toggle = fields.First(f => f.Key == field.DependsOn);
+                <div class="sync-prop-style-row">
+                    <MudSwitch T="bool" AriaLabel="@toggle.Caption" Size="Size.Small" Color="Color.Primary"
+                        Value="@(Shape.FigureProperties[toggle.Key] == "true")"
+                        ValueChanged="v => SetValue(toggle, System.Xml.XmlConvert.ToString(v))" />
+                    <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
+                        Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="@disabled">
+                        @if (field.Kind == FigureFieldKind.Dash)
+                        {
+                            @foreach (var option in EzpxFigureProperties.Dashes)
+                            {
+                                <MudSelectItem Value="@option.ToString()">
+                                    <svg width="96" height="12" role="img" aria-label="@option.ToString()">
+                                        <path d="M2 6 H94" stroke="currentColor" stroke-width="2" stroke-dasharray="@DashArray(option)" />
+                                    </svg>
+                                </MudSelectItem>
+                            }
+                        }
+                        else
+                        {
+                            @foreach (var option in EzpxFigureProperties.Hatches)
+                            {
+                                <MudSelectItem Value="@option">
+                                    <span class="sync-hatch-swatch" role="img" aria-label="@option"
+                                        style="@($"background-image:url(data:image/png;base64,{LabelPreview.HatchTile(option, false)})")"></span>
+                                </MudSelectItem>
+                            }
+                        }
+                    </MudSelect>
+                </div>
+                break;
+            case FigureFieldKind.Background:
                 <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
                     Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="@disabled">
-                    @if (field.Kind == FigureFieldKind.Dash)
-                    {
-                        @foreach (var option in EzpxFigureProperties.Dashes)
-                        {
-                            <MudSelectItem Value="@option.ToString()">
-                                <svg width="96" height="12" role="img" aria-label="@option.ToString()">
-                                    <path d="M2 6 H94" stroke="currentColor" stroke-width="2" stroke-dasharray="@DashArray(option)" />
-                                </svg>
-                            </MudSelectItem>
-                        }
-                    }
-                    else
-                    {
-                        @foreach (var option in EzpxFigureProperties.Hatches)
-                        {
-                            <MudSelectItem Value="@option">
-                                <span class="sync-hatch-swatch" role="img" aria-label="@option"
-                                    style="@($"background-image:url(data:image/png;base64,{LabelPreview.HatchTile(option, false)})")"></span>
-                            </MudSelectItem>
-                        }
-                    }
+                    <MudSelectItem T="string" Value='"4294967295"'>@EzpxFigureProperties.White</MudSelectItem>
+                    <MudSelectItem T="string" Value='"0"'>@EzpxFigureProperties.Black</MudSelectItem>
                 </MudSelect>
-            </div>
-            break;
-        case FigureFieldKind.Background:
-            <MudSelect T="string" Label="@field.Caption" Value="@value" ValueChanged="v => SetValue(field, v)"
-                Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="@disabled">
-                <MudSelectItem T="string" Value='"4294967295"'>@EzpxFigureProperties.White</MudSelectItem>
-                <MudSelectItem T="string" Value='"0"'>@EzpxFigureProperties.Black</MudSelectItem>
-            </MudSelect>
-            break;
-        case FigureFieldKind.Operation:
-            <MudText Typo="Typo.subtitle2" Class="mt-2">@field.Caption</MudText>
-            <MudRadioGroup T="string" Value="@value" ValueChanged="v => SetValue(field, v)">
-                <MudRadio T="string" Dense="true" Size="Size.Small" Value='"111"'>@EzpxFigureProperties.Overwrite</MudRadio>
-                <MudRadio T="string" Dense="true" Size="Size.Small" Value='"101"'>@EzpxFigureProperties.Invert</MudRadio>
-            </MudRadioGroup>
-            break;
+                break;
+            case FigureFieldKind.Operation:
+                <MudText Typo="Typo.subtitle2" Class="mt-2">@field.Caption</MudText>
+                <MudRadioGroup T="string" Value="@value" ValueChanged="v => SetValue(field, v)">
+                    <MudRadio T="string" Dense="true" Size="Size.Small" Value='"111"'>@EzpxFigureProperties.Overwrite</MudRadio>
+                    <MudRadio T="string" Dense="true" Size="Size.Small" Value='"101"'>@EzpxFigureProperties.Invert</MudRadio>
+                </MudRadioGroup>
+                break;
+        }
     }
 }
 
@@ -100,6 +102,27 @@
     [Parameter, EditorRequired] public Func<double, double, (double Min, double Max, bool Editable)> BoundsInUnit { get; set; } = null!;
     [Parameter, EditorRequired] public string UnitLabel { get; set; } = null!;
     [Parameter] public EventCallback<(FigureField Field, string Value)> Changed { get; set; }
+
+    private RenderFragment LengthField(FigureField field, bool disabled = false, string? caption = null) => @<text>
+        @{
+            var (min, max) = EzpxFigureProperties.Range(field, Shape.Width ?? 0, Shape.Height ?? 0);
+            var bounds = BoundsInUnit(min, max);
+            var dots = Number(Shape.FigureProperties[field.Key]);
+            var shown = DotsToUnit(dots);
+            if (bounds.Editable && dots >= min && dots <= max)
+                shown = Math.Clamp(shown, bounds.Min, bounds.Max);
+        }
+        <MudNumericField @key="(Shape.Index, field.Key, UnitLabel)" T="double" Label="@($"{caption ?? field.Caption}, {UnitLabel}")"
+            Value="@shown" ValueChanged="v => SetNumber(field, v, min, max, bounds.Min, bounds.Max)" Format="0.##" Step="0.1"
+            Disabled="@(disabled || !bounds.Editable)" Min="@bounds.Min" Max="@bounds.Max"
+            Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+    </text>;
+
+    private RenderFragment CountField(FigureField field) => @<MudNumericField T="int" Label="@field.Caption"
+        Value="@((int)Number(Shape.FigureProperties[field.Key]))"
+        ValueChanged="v => SetValue(field, v.ToString(CultureInfo.InvariantCulture))"
+        Min="1" Max="@EzpxTable.MaxRowsOrColumns" Disabled="@Shape.Locked"
+        Variant="Variant.Outlined" Margin="Margin.Dense" />;
 
     private static double Number(string value) => double.Parse(value, CultureInfo.InvariantCulture);
 

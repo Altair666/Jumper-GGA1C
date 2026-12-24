@@ -6,7 +6,6 @@
 .sync-editor-actions-end,
 .sync-layer-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
 .sync-editor-actions-end { margin-inline-start: auto; gap: 8px; }
-.sync-native-tool-icon { display: block; }
 .sync-editor-actions .mud-button-root { min-height: 28px; padding-block: 0; }
 .sync-switch-nowrap .mud-typography { white-space: nowrap; }
 .sync-editor-actions .mud-button-label,
@@ -75,6 +74,16 @@
 }
 .sync-editor-side .mud-input.mud-input-outlined > .mud-input-outlined-border legend {
     font-size: calc(.75 * var(--sync-side-font-size));
+}
+/* Длинная подпись разделителей должна помещаться в половине боковой панели. */
+.sync-editor-side .sync-table-thickness {
+    --sync-table-label-size: calc(.875 * var(--sync-side-font-size));
+}
+.sync-editor-side .sync-table-thickness .mud-input-control > .mud-input-control-input-container > .mud-input-label-outlined {
+    font-size: var(--sync-table-label-size);
+}
+.sync-editor-side .sync-table-thickness .mud-input.mud-input-outlined > .mud-input-outlined-border legend {
+    font-size: calc(.75 * var(--sync-table-label-size));
 }
 .sync-editor-side .sync-prop-delete.mud-icon-button,
 .sync-editor-side .sync-prop-output-button.mud-button-root {
@@ -176,17 +185,20 @@
 }
 /* П17.4: панель добавления объектов — узкая колонка слева от канвы, как в GoLabel2. */
 .sync-addbar {
+    --sync-add-action-width: 29px;
+    --sync-add-arrow-width: 17px;
+    --sync-add-row-width: calc(var(--sync-add-action-width) + var(--sync-add-arrow-width));
+    --sync-add-row-height: 28px;
     flex: 0 0 56px;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: flex-start;
     gap: 2px;
     padding: 6px 4px;
     border: 1px solid var(--mud-palette-lines-default);
     border-radius: 4px;
     background: var(--mud-palette-surface);
     align-self: stretch;
-    align-items: stretch;
     overflow: visible;
 }
 .sync-addbar-sep {
@@ -197,19 +209,17 @@
     background: var(--mud-palette-lines-default);
 }
 .sync-add-hint { margin: -4px 0 4px; }
-.sync-addbar .mud-icon-button { flex: 0 0 auto; }
-/* П17.4 (1.12, правки): ритм ячейки — 46px: 29px кнопка + 17px под стрелку. Иконки
-   всех кнопок ЦЕНТРИРОВАНЫ в своей 29px части — колонка ровная, у блоков со стрелкой
-   иконка по центру своей кнопки, остальные выровнены по ней. Рамки нет, пока мышь
-   не наведена и кнопка не активна. Кнопки верхней панели — с постоянной яркой рамкой. */
-/* Ячейка ВСЕГДА 46px (как блок со стрелкой: 29px кнопка + 17px стрелка); иконка
-   центрирована в своей 29px «кнопочной» части (padding-left 4.5px при глифе 20px),
-   поэтому иконки всех кнопок идут по одной вертикали. */
+/* Обычная кнопка занимает всю строку, но глиф центрируется в той же
+   колонке, что у кнопки со стрелкой. Справа резервируем ширину стрелки. */
 .sync-addbar .mud-icon-button {
-    width: 46px;
-    height: 28px;
-    justify-content: flex-start;
-    padding-left: 4.5px;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: var(--sync-add-row-width);
+    height: var(--sync-add-row-height);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--sync-add-arrow-width) 0 0;
     border: 1px solid transparent;
     border-radius: 3px;
     background: transparent;
@@ -218,10 +228,13 @@
     border-color: var(--mud-palette-text-secondary, #616161);
 }
 .sync-addbar .mud-icon-button:disabled { opacity: .45; }
-/* Единый размер КАДРА глифов левой панели в одном месте (20×20): перекрывает и
-   MudBlazor-механику 1em/1.25rem, и raw-атрибуты width/height. Стрелки «выборки» —
-   отдельные кнопки, правило их не задевает. */
-.sync-addbar .mud-icon-button svg { width: 20px; height: 20px; }
+/* ChildContent MudIconButton обёрнут в MudTypography, обычный Icon — нет. */
+.sync-addbar .mud-icon-button > :is(.mud-icon-button-label, .mud-typography) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.sync-addbar .mud-icon-button :is(svg, .sync-native-tool-icon) { display: block; width: 20px; height: 20px; }
 .sync-addbar .mud-icon-button.mud-primary-text {
     color: var(--mud-palette-primary);
     border-color: var(--mud-palette-primary);
@@ -277,21 +290,24 @@
     border-color: var(--mud-palette-primary);
 }
 /* Кнопка «выборка» рядом с основной: тонкий блок со стрелкой вниз. */
-.sync-split { position: relative; display: flex; width: 46px; height: 28px; margin-right: 0; }
+.sync-split {
+    position: relative;
+    display: flex;
+    width: var(--sync-add-row-width);
+    height: var(--sync-add-row-height);
+}
 .sync-split > .mud-icon-button {
-    flex: 0 0 29px;
-    width: 29px;
-    margin-right: 0;
-    justify-content: center;
-    padding-left: 0;
+    width: var(--sync-add-action-width);
+    padding: 0;
     border-radius: 3px 0 0 3px;
 }
 .sync-split-arrow {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex: 0 0 17px;
-    width: 17px;
+    box-sizing: border-box;
+    flex: 0 0 var(--sync-add-arrow-width);
+    width: var(--sync-add-arrow-width);
     padding: 0;
     border: 1px solid transparent;
     border-radius: 0 3px 3px 0;

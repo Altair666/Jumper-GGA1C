@@ -784,19 +784,19 @@ else
                             @if (EzpxBarcodeProperties.HasBuiltinSize(codeType))
                             {
                                 var sizeDisabled = codeDisabled || !CanSetBarcodeFontSize(codeSettings);
-                                <MudCheckBox T="bool" Label="Задать размер (Set Size)" Value="@(codeSettings.BuiltinFontSize == true)"
-                                             Disabled="@sizeDisabled" Dense="true" Size="Size.Small"
+                                <MudSwitch T="bool" Label="Задать размер (Set Size)" Value="@(codeSettings.BuiltinFontSize == true)"
+                                             Disabled="@sizeDisabled" Color="Color.Primary" Size="Size.Small"
                                              ValueChanged="v => SetBarcodeSettingsAsync(code, WithBarcodeFontSize(codeSettings, v))" />
                                 <MudNumericField T="float" Label="Размер, пт" Value="@codeSettings.FontPoints" Min="1f" Max="@EzpxBarcodeProperties.MaximumFontPoints"
                                                  ValueChanged="v => SetBarcodeSettingsAsync(code, WithBarcodeFontSize(codeSettings with { FontPoints = v }, true))"
                                                  Disabled="@(sizeDisabled || codeSettings.BuiltinFontSize != true)" HideSpinButtons="true"
                                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
                             }
-                            <MudCheckBox T="bool" Label="Центр при печати" Value="@(codeSettings.CenterOnPrint == true)"
-                                         Disabled="@codeDisabled" Dense="true" Size="Size.Small"
+                            <MudSwitch T="bool" Label="Центр при печати" Value="@(codeSettings.CenterOnPrint == true)"
+                                         Disabled="@codeDisabled" Color="Color.Primary" Size="Size.Small"
                                          ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { CenterOnPrint = v })" />
-                            <MudCheckBox T="bool" Label="Удалить начальные пробелы и нули счётчика" Value="@(codeSettings.RemoveSerialPadding == true)"
-                                         Disabled="@codeDisabled" Dense="true" Size="Size.Small"
+                            <MudSwitch T="bool" Label="без проб/0" Value="@(codeSettings.RemoveSerialPadding == true)"
+                                         Disabled="@codeDisabled" Color="Color.Primary" Size="Size.Small"
                                          ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { RemoveSerialPadding = v })" />
                         }
                         @if (Selected is { TypeName: "BarCode", RasterPngBase64: null } noBars && !string.IsNullOrWhiteSpace(noBars.Data))
