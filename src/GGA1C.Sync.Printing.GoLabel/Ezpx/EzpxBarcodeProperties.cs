@@ -185,7 +185,7 @@ public static class EzpxBarcodeProperties
 
     public static string AlignmentCaption(CaptionType value) => value switch
     {
-        CaptionType.None => "Никто",
+        CaptionType.None => "Нет",
         CaptionType.BottomAndLeft => "Слева, снизу",
         CaptionType.TopAndLeft => "Слева, сверху",
         CaptionType.BottomAndCenter => "В центре, внизу",

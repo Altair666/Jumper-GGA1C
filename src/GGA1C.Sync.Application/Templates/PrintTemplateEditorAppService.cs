@@ -36,7 +36,7 @@ namespace GGA1C.Sync.Templates;
 
 [RemoteService(IsEnabled = false)]
 [Authorize(SyncPermissions.Admin)]
-public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEditorAppService
+public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEditorAppService
 {
     private readonly IRepository<PrintTemplate, int> _templates;
     private readonly ITemplateFileStore _files;
@@ -320,7 +320,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         {
             try
             {
-                ApplyNewBarcode(editor, index, draft, barcodeType);
+                ApplyBarcodeDraft(editor, index, draft, barcodeType);
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.Xml.XmlException)
             {
@@ -330,15 +330,18 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
         return (kind, index);
     }
 
-    private static void ApplyNewBarcode(EzpxEditor editor, int index, TemplateEditorNewBarcodeDto draft, BarCodeType type)
+    private static void ApplyBarcodeDraft(EzpxEditor editor, int index, TemplateEditorNewBarcodeDto draft, BarCodeType type,
+        TemplateEditorNewBarcodeDto? before = null)
     {
         var barcode = (EzpxBarCode)editor.Template.Label.Shapes[index];
         var element = barcode.Element!;
         var label = editor.Template.Label;
         var parts = draft.Parts?.ToArray();
-        if (parts is { Length: > 64 } || draft.ItemLabel?.Length > 128)
+        bool dataChanged = before == null || (parts != null
+            ? !parts.SequenceEqual(before.Parts!) : draft.Data != before.Data);
+        if ((dataChanged && parts is { Length: > 64 }) || draft.ItemLabel?.Length > 128 && draft.ItemLabel != before?.ItemLabel)
             throw new InvalidOperationException("Не более 64 частей данных и 128 знаков в имени объекта.");
-        if (parts != null)
+        if (dataChanged && parts != null)
         {
             for (int i = 0; i < parts.Length; i++)
             {
@@ -371,45 +374,65 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             }
         }
         var data = parts == null ? draft.Data : string.Concat(parts.Select(p => p.Value));
-        if (string.IsNullOrWhiteSpace(data) || data.Length > 4096 || data.Any(char.IsControl))
-            throw new InvalidOperationException("Введите от 1 до 4096 допустимых знаков штрихкода.");
-        XmlConvert.VerifyXmlChars(data);
+        if (dataChanged)
+        {
+            if (string.IsNullOrWhiteSpace(data) || data.Length > 4096 || data.Any(char.IsControl))
+                throw new InvalidOperationException("Введите от 1 до 4096 допустимых знаков штрихкода.");
+            XmlConvert.VerifyXmlChars(data);
+        }
         var settings = draft.Settings;
-        if (!Enum.TryParse<CaptionType>(settings.Alignment, out var caption) || !EzpxBarcodeProperties.AllowsCaption(caption, type)
-            || !settings.BuiltinFont && !EzpxBarcodeProperties.HasFontMode(type))
+        bool typeChanged = before == null || before.Settings.Symbology != settings.Symbology;
+        if ((typeChanged || before!.Settings.Alignment != settings.Alignment)
+                && (!Enum.TryParse<CaptionType>(settings.Alignment, out var caption) || !EzpxBarcodeProperties.AllowsCaption(caption, type))
+            || (typeChanged || before!.Settings.BuiltinFont != settings.BuiltinFont)
+                && !settings.BuiltinFont && !EzpxBarcodeProperties.HasFontMode(type))
             throw new InvalidOperationException("Выравнивание или шрифт недоступны для выбранной символики.");
         var (height, narrow, wide) = (draft.HeightDots, draft.NarrowDots, draft.WideDots);
-        if (EzpxBarcodeDimensions.IsPostal(type))
+        if (EzpxBarcodeDimensions.IsPostal(type) && typeChanged)
         {
             (height, narrow) = EzpxBarcodeDimensions.PostalSize(editor.Template.Setup.Dpi);
             wide = narrow;
         }
-        editor.Apply([new EzpxShapeEdit(index, Width: wide, Height: height, Data: data, Locked: draft.Locked, IsPrint: draft.IsPrint,
-            ItemLabel: string.IsNullOrWhiteSpace(draft.ItemLabel) ? null : draft.ItemLabel.Trim(),
+        bool nameChanged = draft.ItemLabel != before?.ItemLabel;
+        if (before != null && nameChanged && string.IsNullOrWhiteSpace(draft.ItemLabel))
+            throw new InvalidOperationException("Имя объекта не должно быть пустым.");
+        bool rename = nameChanged && !string.IsNullOrWhiteSpace(draft.ItemLabel);
+        editor.Apply([new EzpxShapeEdit(index, Width: wide, Height: height, Locked: draft.Locked, IsPrint: draft.IsPrint,
+            ItemLabel: rename ? draft.ItemLabel!.Trim() : null,
             BarcodeNarrowDots: narrow, BarcodeSettings: ToBarcodeSettings(settings))]);
-        if (draft.DateFormat is { } date)
-        {
-            if (!Regex.IsMatch(date, @"\Ay[24][ ./-]m[en12][ ./-]dd\z"))
-                throw new InvalidOperationException("Некорректный формат даты.");
-            barcode.DateFormat = date;
-            element.SetElementValue("DateFormat", date);
-        }
-        if (draft.TimeFormat is { } time)
-        {
-            if (!Regex.IsMatch(time, @"\A(?:\+h|h)[.:]m[.:]s\+?\z"))
-                throw new InvalidOperationException("Некорректный формат времени.");
-            barcode.TimeFormat = time;
-            element.SetElementValue("TimeFormat", time);
-        }
-        element.SetElementValue("DispData", data);
-        if (parts == null) return;
 
-        barcode.ItemInfoCount = parts.Length;
-        barcode.LinkMode = draft.UseDisplayedObjectValue && parts.Any(p => p.Kind == 4) ? "DisplayData" : "OriginalData";
-        element.SetElementValue("LinkMode", barcode.LinkMode);
-        element.Element("ItemInfoList")!.ReplaceNodes(parts.Select(p => new XElement("Item",
-            new XElement("ItemSymbol", p.Kind), new XElement("ItemData", p.Value),
-            p.LinkItemLabel == null ? null : new XElement("LinkItemLabel", p.LinkItemLabel))));
+        if (draft.DateFormat != before?.DateFormat)
+        {
+            if (draft.DateFormat is { } date && !Regex.IsMatch(date, @"\Ay[24][ ./-]m[en12][ ./-]dd\z"))
+                throw new InvalidOperationException("Некорректный формат даты.");
+            element.SetElementValue("DateFormat", barcode.DateFormat = draft.DateFormat);
+        }
+        if (draft.TimeFormat != before?.TimeFormat)
+        {
+            if (draft.TimeFormat is { } time && !Regex.IsMatch(time, @"\A(?:\+h|h)[.:]m[.:]s\+?\z"))
+                throw new InvalidOperationException("Некорректный формат времени.");
+            element.SetElementValue("TimeFormat", barcode.TimeFormat = draft.TimeFormat);
+        }
+        if (dataChanged)
+        {
+            element.SetElementValue("Data", barcode.Data = data);
+            element.SetElementValue("DispData", data);
+            if (parts != null)
+            {
+                var items = element.Element("ItemInfoList");
+                if (items == null) element.Add(items = new XElement("ItemInfoList"));
+                barcode.ItemInfoCount = parts.Length;
+                items.ReplaceNodes(parts.Select(p => new XElement("Item",
+                    new XElement("ItemSymbol", p.Kind), new XElement("ItemData", p.Value),
+                    p.LinkItemLabel == null ? null : new XElement("LinkItemLabel", p.LinkItemLabel))));
+            }
+        }
+        if (parts != null && (dataChanged || draft.UseDisplayedObjectValue != before?.UseDisplayedObjectValue))
+        {
+            var linkMode = draft.UseDisplayedObjectValue && parts.Any(p => p.Kind == 4) ? "DisplayData" : "OriginalData";
+            if (barcode.LinkMode != linkMode)
+                element.SetElementValue("LinkMode", barcode.LinkMode = linkMode);
+        }
 
         static int Index(string value, char kind) => value.Length == 4 && value[0] == '^' && value[1] == kind
             && char.IsAsciiDigit(value[2]) && char.IsAsciiDigit(value[3]) ? (value[2] - '0') * 10 + value[3] - '0' : -1;
@@ -691,13 +714,7 @@ public class PrintTemplateEditorAppService : SyncAppService, IPrintTemplateEdito
             // Для пустых или неподдержанных кодов используем рамку из EZPX, не Width полосы.
             if (s is EzpxBarCode barcode)
             {
-                var codeSettings = EzpxBarcodeProperties.Read(barcode);
-                dto.BarcodeSettings = new(codeSettings.Rotation, codeSettings.Alignment, codeSettings.BuiltinFont,
-                    codeSettings.OffsetDots, codeSettings.FontFamily, codeSettings.FontPoints, codeSettings.FontStyle,
-                    codeSettings.Symbology, codeSettings.Subset, codeSettings.CheckDigit, codeSettings.BearerStyle,
-                    codeSettings.BearerWidth, codeSettings.QuietZone, codeSettings.CustomGuardBar, codeSettings.GuardHeight,
-                    codeSettings.BuiltinFontSize, codeSettings.IsbtAutoChecksum, codeSettings.BoxThickness,
-                    codeSettings.CenterOnPrint, codeSettings.RemoveSerialPadding);
+                dto.BarcodeSettings = ReadBarcodeSettings(barcode);
                 dto.RasterWidthDots = Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Width));
                 dto.RasterHeightDots = Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Height));
             }

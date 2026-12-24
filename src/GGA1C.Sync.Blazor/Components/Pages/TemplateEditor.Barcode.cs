@@ -12,6 +12,63 @@ namespace GGA1C.Sync.Blazor.Components.Pages;
 
 public partial class TemplateEditor
 {
+    private async Task<TemplateEditorNewBarcodeDto?> ShowLinearBarcodeDialogAsync(TemplateEditorDto model,
+        TemplateEditorAddShapeDto? location = null, TemplateEditorBarcodeTargetDto? target = null,
+        TemplateEditorNewBarcodeDto? initialDraft = null)
+    {
+        var dialog = await DialogService.ShowAsync<LinearBarcodeDialog>(target == null ? "Штрихкод" : "Редактор штрихкода",
+            new DialogParameters<LinearBarcodeDialog>
+            {
+                { d => d.Template, model }, { d => d.Location, location }, { d => d.Target, target },
+                { d => d.InitialDraft, initialDraft }, { d => d.PreviewRecord, BarcodePreviewRecord() },
+                { d => d.UnitsPerDot, BarcodeUnitsPerDot }, { d => d.Unit, UnitShort(Unit) },
+            }, new DialogOptions { CloseOnEscapeKey = true, BackdropClick = false, MaxWidth = MaxWidth.False });
+        return await dialog.Result is { Canceled: false, Data: TemplateEditorNewBarcodeDto draft } ? draft : null;
+    }
+
+    private async Task OnBarcodeShapeDoubleClickedAsync(int index)
+    {
+        if (Busy || SettingsOpen || _pendingAddKind != null || Model is not { } model
+            || model.Shapes.FirstOrDefault(s => s.Index == index) is not { TypeName: "BarCode", BarcodeDimensionsEditable: true } shape)
+            return;
+
+        Busy = true;
+        try
+        {
+            await OnShapeClicked(index, false);
+            var target = new TemplateEditorBarcodeTargetDto(model.TemplateId, index, model.FileHash);
+            var original = await EditorService.OpenBarcodeAsync(target);
+            if (Model != model) return;
+            // Подхватываем правки этой панели, но не присоединяем черновики других объектов.
+            var initial = original with
+            {
+                Settings = shape.BarcodeSettings ?? original.Settings, ItemLabel = shape.ItemLabel,
+                HeightDots = shape.Height ?? original.HeightDots, NarrowDots = shape.BarcodeNarrowDots ?? original.NarrowDots,
+                WideDots = shape.Width ?? original.WideDots, Locked = shape.Locked, IsPrint = shape.IsPrint,
+                Data = shape.Data,
+                Parts = !shape.HasLinkedData && shape.Data != original.Data ? [new(1, shape.Data)] : original.Parts,
+            };
+            var draft = await ShowLinearBarcodeDialogAsync(model, target: target, initialDraft: initial);
+            if (draft == null || Model != model) return;
+            var saved = await EditorService.UpdateBarcodeAsync(target, draft);
+            if (Model != model || saved.FileHash == model.FileHash) return;
+            AdoptStructuralChange(saved, model.Shapes.Where(s => s.Index != index).ToDictionary(s => s.Index, s => s.Index));
+            // Координаты не являются частью диалога: несохранённый перенос остаётся черновиком.
+            saved.Shapes[index].X = shape.X;
+            saved.Shapes[index].Y = shape.Y;
+            await RefreshBufferSubstitutionAsync();
+        }
+        catch (Exception ex)
+        {
+            await Notify.Error(ex.Message);
+        }
+        finally
+        {
+            Busy = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
     private double BarcodeUnitsPerDot => Unit == LengthUnit.Dot ? 1
         : UnitsPerMm / EzpxBarcodeDimensions.DotsPerMillimetre(Model!.Dpi);
 

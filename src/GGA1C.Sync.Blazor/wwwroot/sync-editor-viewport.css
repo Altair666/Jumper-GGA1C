@@ -102,7 +102,7 @@
 }
 /* Code39: две пары размеров и два режима шрифта без уменьшения текста. */
 .sync-barcode-pair { margin-block-end: 4px; }
-.sync-barcode-alignment { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.sync-barcode-alignment, .sync-barcode-flags { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 .sync-barcode-alignment .mud-select .mud-input-slot { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sync-barcode-font-mode { container: sync-barcode-radio / inline-size; }
 .sync-editor-side .sync-barcode-font-mode .sync-barcode-font-options .mud-input-control-input-container > .mud-radio-group,
@@ -629,7 +629,19 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 .sync-linear-barcode-dialog fieldset > label:not(.linear-barcode-check) { display: block; margin-top: 4px; }
 .sync-linear-barcode-dialog :is(input[type=search], textarea, select.linear-barcode-symbols) { width: 100%; }
 .sync-linear-barcode-dialog select.linear-barcode-symbols { display: block; margin-top: 4px; height: 180px; }
-.sync-linear-barcode-dialog .linear-barcode-example { display: block; text-align: left; width: 100%; margin-top: 4px; }
+.linear-barcode-sample { position: relative; margin-bottom: 4px; }
+.sync-linear-barcode-dialog .linear-barcode-example { display: block; text-align: left; width: 100%; overflow-wrap: anywhere; }
+.linear-barcode-copy-status:not(:empty) {
+    position: absolute;
+    right: 3px;
+    top: 100%;
+    z-index: 1;
+    padding: 2px 6px;
+    background: var(--barcode-paper);
+    border: 1px solid var(--barcode-line);
+    border-radius: 2px;
+    pointer-events: none;
+}
 .linear-barcode-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; align-items: end; }
 .linear-barcode-fields select, .linear-barcode-number { display: block; }
 .linear-barcode-number input { width: min(120px, 75%); margin-right: 4px; }

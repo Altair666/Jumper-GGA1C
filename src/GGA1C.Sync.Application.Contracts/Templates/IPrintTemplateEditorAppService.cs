@@ -38,6 +38,15 @@ public interface IPrintTemplateEditorAppService : IApplicationService
     /// <summary>Предпросмотр ещё не вставленного линейного штрихкода, без записи шаблона.</summary>
     Task<string?> PreviewNewBarcodeAsync(TemplateEditorAddShapeDto input);
 
+    /// <summary>Прочитать нативные настройки и состав данных существующего 1D-объекта.</summary>
+    Task<TemplateEditorNewBarcodeDto> OpenBarcodeAsync(TemplateEditorBarcodeTargetDto target);
+
+    /// <summary>Предпросмотр правок существующего объекта без записи файла.</summary>
+    Task<string?> PreviewBarcodeEditAsync(TemplateEditorBarcodePreviewDto input);
+
+    /// <summary>Применить диалог к существующему объекту, не меняя его слой и позицию.</summary>
+    Task<TemplateEditorDto> UpdateBarcodeAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorNewBarcodeDto draft);
+
     /// <summary>Содержимое текущего файла — для скачивания из редактора.</summary>
     Task<PrintTemplateFileDto> DownloadAsync(int templateId);
 }
@@ -209,6 +218,11 @@ public sealed record TemplateEditorNewBarcodeDto(TemplateEditorBarcodeSettingsDt
     float HeightDots, float NarrowDots, float WideDots, bool Locked = false, bool IsPrint = true,
     string? ItemLabel = null, IReadOnlyList<TemplateBarcodeDataPartDto>? Parts = null, string? DateFormat = null,
     string? TimeFormat = null, bool UseDisplayedObjectValue = true);
+
+public sealed record TemplateEditorBarcodeTargetDto(int TemplateId, int Index, string ExpectedFileHash);
+
+public sealed record TemplateEditorBarcodePreviewDto(TemplateEditorBarcodeTargetDto Target, TemplateEditorNewBarcodeDto Draft,
+    string?[]? PreviewRecord = null);
 
 public sealed record TemplateBarcodeDataPartDto(int Kind, string Value, string? LinkItemLabel = null);
 

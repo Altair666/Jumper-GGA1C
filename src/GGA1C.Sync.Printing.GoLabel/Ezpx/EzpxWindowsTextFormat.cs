@@ -9,7 +9,7 @@ public sealed record EzpxWindowsTextFormat(string Type, string P1 = "", string P
     public const string ButtonCaption = "Настройки вывода";
     public static readonly (string Value, string Caption)[] Types =
     [
-        ("None", "Никто"), ("Numeric", "Числовые данные"), ("Date", "Дата"), ("Time", "Время"),
+        ("None", "Нет"), ("Numeric", "Числовые данные"), ("Date", "Дата"), ("Time", "Время"),
         ("DateTime", "ДатаВремя"), ("Percent", "Процент"), ("InsertStr", "Insert Symbol"), ("StrFmt", "String Format"),
     ];
 

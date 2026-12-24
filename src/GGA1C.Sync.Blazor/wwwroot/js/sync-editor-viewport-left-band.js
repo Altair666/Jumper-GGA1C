@@ -135,7 +135,7 @@ export function initEditor(root, dotnetRef) {
     const events = new AbortController();
     const listen = (target, type, handler, options) => target.addEventListener(type, handler, { signal: events.signal, ...options });
     let zoom = 1, frame = 0, dirty = true, pointer = null, gesture = null, committing = false;
-    let lastTextClick = null;
+    let lastDetailsClick = null;
     const selectionOverlay = svgElement('g', { class: 'sync-selection-overlay', 'aria-hidden': 'true' });
     const placementOverlay = svgElement('g', { class: 'sync-placement-overlay', 'aria-hidden': 'true' });
     svg.append(placementOverlay, selectionOverlay);
@@ -574,18 +574,22 @@ export function initEditor(root, dotnetRef) {
     }
 
     // Pointer capture and a Blazor render between clicks can replace the DOM target.
-    // Recognize two completed non-drag clicks on the same text object instead.
+    // Recognize two completed non-drag clicks on the same editable object instead.
     function clickShape(group, e) {
         const index = Number(group.dataset.shapeIndex);
-        const previous = lastTextClick;
-        lastTextClick = null;
-        if (group.dataset.textDetails === 'true' && e.pointerType === 'mouse') {
-            if (previous?.index === index && e.timeStamp - previous.time <= 500
+        const previous = lastDetailsClick;
+        lastDetailsClick = null;
+        const details = group.dataset.barcodeDetails === 'true' ? 'BarcodeShapeDoubleClicked'
+            : group.dataset.textDetails === 'true' ? 'TextShapeDoubleClicked' : null;
+        if (details && e.pointerType === 'mouse') {
+            const fileHash = root.dataset.fileHash;
+            if (previous?.index === index && previous.details === details && previous.fileHash === fileHash
+                && e.timeStamp - previous.time <= 500
                 && Math.hypot(e.clientX - previous.x, e.clientY - previous.y) <= 4) {
-                void invoke('TextShapeDoubleClicked', index);
+                void invoke(details, index);
                 return;
             }
-            lastTextClick = { index, time: e.timeStamp, x: e.clientX, y: e.clientY };
+            lastDetailsClick = { index, details, fileHash, time: e.timeStamp, x: e.clientX, y: e.clientY };
         }
         void invoke('ShapeClicked', index, false);
     }
@@ -594,13 +598,13 @@ export function initEditor(root, dotnetRef) {
         if (!e.isPrimary || gesture || paused()) return;
         const point = position(e);
         if (e.button === 1) {
-            lastTextClick = null;
+            lastDetailsClick = null;
             gesture = { id: e.pointerId, point, scrollX: viewport.scrollLeft, scrollY: viewport.scrollTop };
             viewport.classList.add('is-panning');
         } else if (e.button === 0 && !committing) {
             const addKind = root.dataset.addMode;
             if (addKind) {
-                lastTextClick = null;
+                lastDetailsClick = null;
                 const mm = toArtwork(point);
                 if (!mm) return;
                 if (drawKinds.has(addKind)) {
@@ -621,7 +625,7 @@ export function initEditor(root, dotnetRef) {
                 if (handle) {
                     gesture = beginResize(group, frame, handle, point, e.pointerId);
                     if (gesture) {
-                        lastTextClick = null;
+                        lastDetailsClick = null;
                         viewport.focus({ preventScroll: true });
                         viewport.setPointerCapture(e.pointerId);
                         schedule();
@@ -632,14 +636,14 @@ export function initEditor(root, dotnetRef) {
             }
             let group = pickGroup(point);
             if (!group) {
-                lastTextClick = null;
+                lastDetailsClick = null;
                 if (e.target !== viewport) void invoke('ShapeClicked', null, false);
                 return;
             }
             // П17.4 (1.12): Ctrl/Shift+клик добавляет объект в выделение или снимает его —
             // для выравнивания «между выделенными». Состояние выделения ведёт Blazor.
             if (e.ctrlKey || e.shiftKey || e.metaKey) {
-                lastTextClick = null;
+                lastDetailsClick = null;
                 void invoke('ShapeClicked', Number(group.dataset.shapeIndex), true);
                 return;
             }
@@ -653,16 +657,16 @@ export function initEditor(root, dotnetRef) {
                     group = current;
                 }
             }
-            if (e.altKey) lastTextClick = null;
+            if (e.altKey) lastDetailsClick = null;
             const id = group.dataset.rootGroup;
             const members = id ? [...svg.querySelectorAll(`g[data-root-group="${id}"]`)] : [group];
             if (members.some(member => member.dataset.locked === 'true')) {
-                gesture = { id: e.pointerId, point, group, locked: true, moved: false };
+                gesture = { id: e.pointerId, point, group, fileHash: root.dataset.fileHash, locked: true, moved: false };
             } else {
                 const start = toArtwork(point);
                 if (!start) return;
                 const origin = objectOrigin(group);
-                gesture = { id: e.pointerId, point, group, start, origin, members, moved: false,
+                gesture = { id: e.pointerId, point, group, start, origin, members, fileHash: root.dataset.fileHash, moved: false,
                     anchors: members.map(node => {
                         const anchor = objectOrigin(node);
                         return { node, anchor, offset: dragFrameOffset(node, anchor) };
@@ -694,8 +698,13 @@ export function initEditor(root, dotnetRef) {
             viewport.scrollTop = gesture.scrollY + gesture.point.y - pointer.y;
             return;
         }
-        if (!gesture.group.isConnected) { clearGesture(); return; }
         gesture.moved ||= Math.hypot(pointer.x - gesture.point.x, pointer.y - gesture.point.y) >= 3;
+        if (!gesture.group.isConnected) {
+            // Стороннее поле могло перерисовать SVG между нажатием и отпусканием мыши.
+            // Перенос отменяем, но неподвижный щелчок проверим по актуальному SVG в onUp.
+            if (gesture.moved || gesture.fileHash !== root.dataset.fileHash) clearGesture();
+            return;
+        }
         if (!gesture.moved || gesture.locked) return;
         const mm = toArtwork(pointer);
         if (mm) {
@@ -739,13 +748,21 @@ export function initEditor(root, dotnetRef) {
         }
         const { group, result, moved, members } = gesture;
         if (!group) { clearGesture(); return; }
+        if (!group.isConnected) {
+            const replacement = pickGroup(position(e));
+            clearGesture();
+            if (replacement?.dataset.shapeIndex === group.dataset.shapeIndex
+                && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) clickShape(replacement, e);
+            else lastDetailsClick = null;
+            return;
+        }
         const index = Number(group.dataset.shapeIndex);
         clearGesture(!!result);
         if (!result && !moved && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
             clickShape(group, e);
             return;
         }
-        lastTextClick = null;
+        lastDetailsClick = null;
         if (!result) { void invoke('ShapeClicked', index, false); return; }
         committing = true;
         void invoke('ShapeDragged', index, result.x, result.y)
@@ -766,7 +783,7 @@ export function initEditor(root, dotnetRef) {
     function onLeave() { pointer = null; schedule(); }
     function cancel(e) {
         if (gesture?.id !== e.pointerId) return;
-        lastTextClick = null;
+        lastDetailsClick = null;
         clearGesture();
         onLeave();
     }
@@ -796,7 +813,7 @@ export function initEditor(root, dotnetRef) {
     });
     listen(window, 'keydown', e => {
         if (e.key === 'Escape') {
-            lastTextClick = null;
+            lastDetailsClick = null;
             clearGesture();
             if (root.dataset.addMode) {
                 delete root.dataset.addMode;

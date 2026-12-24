@@ -8,6 +8,7 @@ using GGA1C.Sync.Printing.GoLabel.Ezpx;
 using GGA1C.Sync.Templates;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
 using MudBlazor;
 using Volo.Abp;
 
@@ -18,7 +19,11 @@ public partial class LinearBarcodeDialog : IDisposable
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
     [Inject] private IPrintTemplateEditorAppService Editor { get; set; } = null!;
     [Inject] private ILogger<LinearBarcodeDialog> Logger { get; set; } = null!;
-    [Parameter, EditorRequired] public TemplateEditorAddShapeDto Location { get; set; } = null!;
+    [Inject] private IJSRuntime Js { get; set; } = null!;
+    [Parameter] public TemplateEditorAddShapeDto? Location { get; set; }
+    [Parameter] public TemplateEditorBarcodeTargetDto? Target { get; set; }
+    [Parameter] public TemplateEditorNewBarcodeDto? InitialDraft { get; set; }
+    [Parameter] public string?[]? PreviewRecord { get; set; }
     [Parameter, EditorRequired] public TemplateEditorDto Template { get; set; } = null!;
     [Parameter] public double UnitsPerDot { get; set; } = 1;
     [Parameter] public string Unit { get; set; } = "точ.";
@@ -40,7 +45,7 @@ public partial class LinearBarcodeDialog : IDisposable
     private string _search = "", _label = "", _gs1 = "";
     private bool _locked, _print = true, _showRatio, _gs1Open, _fontValid = true, _checking = true, _validated, _disposed;
     private double _ratio;
-    private string? _png, _error, _dateFormat, _timeFormat;
+    private string? _png, _error, _dateFormat, _timeFormat, _clipboardStatus;
     private bool _useDisplayedObjectValue = true;
     private CancellationTokenSource? _preview;
 
@@ -51,7 +56,8 @@ public partial class LinearBarcodeDialog : IDisposable
     private bool CanAddGs1 => Type == BarCodeType.EAN128;
     private string Sample => Type is BarCodeType.Code39 or BarCodeType.Code39Extended ? "4321"
         : EzpxBarcodeText.ToDisplay(Type, EzpxBarcodeSymbologies.InsertionData(Type));
-    private IEnumerable<TemplateEditorShapeDto> Objects => Template.Shapes.Where(s => s.ShowsData && !string.IsNullOrEmpty(s.ItemLabel));
+    private IEnumerable<TemplateEditorShapeDto> Objects => Template.Shapes
+        .Where(s => s.Index != Target?.Index && s.ShowsData && !string.IsNullOrEmpty(s.ItemLabel));
     private IEnumerable<(BarCodeType Type, string Caption)> Symbols => EzpxBarcodeSymbologies.Options
         .Where(x => Normalize(x.Caption).Contains(Normalize(_search), StringComparison.OrdinalIgnoreCase)
             || Normalize(x.Type.ToString()).Contains(Normalize(_search), StringComparison.OrdinalIgnoreCase))
@@ -59,7 +65,18 @@ public partial class LinearBarcodeDialog : IDisposable
 
     protected override Task OnInitializedAsync()
     {
-        if (Template.Dpi == 300) (_narrow, _wide) = (3, 8);
+        if (InitialDraft is { } draft)
+        {
+            _settings = draft.Settings;
+            if (_settings.BuiltinFont) _builtinPoints = _settings.FontPoints;
+            else _systemFont = (_settings.FontFamily, _settings.FontPoints, _settings.FontStyle);
+            (_height, _narrow, _wide) = (draft.HeightDots, draft.NarrowDots, draft.WideDots);
+            (_label, _locked, _print) = (draft.ItemLabel ?? "", draft.Locked, draft.IsPrint);
+            (_dateFormat, _timeFormat, _useDisplayedObjectValue) = (draft.DateFormat, draft.TimeFormat, draft.UseDisplayedObjectValue);
+            _parts.Clear();
+            _parts.AddRange(draft.Parts ?? [new(1, draft.Data)]);
+        }
+        else if (Template.Dpi == 300) (_narrow, _wide) = (3, 8);
         return PreviewAsync();
     }
 
@@ -78,15 +95,19 @@ public partial class LinearBarcodeDialog : IDisposable
             if (draft.Data.Length == 0) { _error = "Введите данные штрихкода."; return; }
             if (draft.Data.Length > CodeLimit) { _error = "Длина данных не должна превышать 4096 знаков."; return; }
             await Task.Delay(150, request.Token);
-            var png = await Editor.PreviewNewBarcodeAsync(new TemplateEditorAddShapeDto
-            {
-                TemplateId = Location.TemplateId, ExpectedFileHash = Location.ExpectedFileHash,
-                Kind = Location.Kind, XMm = Location.XMm, YMm = Location.YMm, BarcodeDraft = draft, PreviewRecord = Location.PreviewRecord,
-            });
+            var location = Location;
+            var recordValues = location?.PreviewRecord ?? PreviewRecord;
+            var png = Target is { } target
+                ? await Editor.PreviewBarcodeEditAsync(new(target, draft, recordValues))
+                : await Editor.PreviewNewBarcodeAsync(new TemplateEditorAddShapeDto
+                {
+                    TemplateId = location!.TemplateId, ExpectedFileHash = location.ExpectedFileHash,
+                    Kind = location.Kind, XMm = location.XMm, YMm = location.YMm, BarcodeDraft = draft, PreviewRecord = recordValues,
+                });
             if (_disposed || request.IsCancellationRequested) return;
             _png = png;
-            bool record = draft.Parts!.Any(p => p.Kind == 5 && (!int.TryParse(p.Value.AsSpan(2), out int field)
-                || Location.PreviewRecord is not { } row || field >= row.Length || row[field] == null));
+            bool record = draft.Parts!.Any(p => p.Kind == 5 && (p.Value.Length <= 2 || !int.TryParse(p.Value.AsSpan(2), out int field)
+                || recordValues is not { } row || field >= row.Length || row[field] == null));
             _validated = _png != null || record;
             if (_png == null)
                 _error = record ? "Предпросмотр недоступен без строки базы. Значения подставятся при печати."
@@ -149,6 +170,7 @@ public partial class LinearBarcodeDialog : IDisposable
             (_height, _narrow, _wide) = Template.Dpi == 300 ? (80, 3, 8) : (80, 2, 6);
         }
         _showRatio = _gs1Open = false;
+        _clipboardStatus = null;
         var caption = Enum.Parse<CaptionType>(_settings.Alignment);
         var next = _settings with
         {
@@ -274,6 +296,19 @@ public partial class LinearBarcodeDialog : IDisposable
         return PreviewAsync();
     }
 
+    private async Task CopySampleAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", Sample);
+            _clipboardStatus = "Скопировано";
+        }
+        catch (JSException)
+        {
+            _clipboardStatus = "Буфер обмена недоступен";
+        }
+    }
+
     private Task UseSampleAsync()
     {
         // Вставляем образец как текст, не уничтожая настроенные связи и остальные части.
@@ -300,11 +335,13 @@ public partial class LinearBarcodeDialog : IDisposable
     private static int ClockOffset(TemplateBarcodeDataPartDto part)
     {
         var format = ClockFormat(part);
-        var suffix = part.Value[(2 + format.Length)..];
-        if (suffix.Length == 0) return 0;
-        var pieces = suffix[1..].Split('.');
-        return (suffix[0] == '-' ? -1 : 1) * (part.Kind == 6 ? int.Parse(pieces[0], CultureInfo.InvariantCulture)
-            : int.Parse(pieces[0], CultureInfo.InvariantCulture) * 60 + int.Parse(pieces[1], CultureInfo.InvariantCulture));
+        var start = 2 + format.Length;
+        if (part.Value.Length <= start || part.Value[start] is not ('+' or '-')) return 0;
+        var pieces = part.Value[(start + 1)..].Split('.');
+        if (pieces.Length != 2 || !int.TryParse(pieces[0], NumberStyles.None, CultureInfo.InvariantCulture, out int leading)
+            || !int.TryParse(pieces[1], NumberStyles.None, CultureInfo.InvariantCulture, out int trailing)
+            || leading > 9999 || trailing > 59) return 0;
+        return (part.Value[start] == '-' ? -1 : 1) * (part.Kind == 6 ? leading : leading * 60 + trailing);
     }
 
     private Task SetClockAsync(TemplateBarcodeDataPartDto part, string format, int offset)

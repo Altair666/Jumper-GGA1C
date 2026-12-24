@@ -272,7 +272,7 @@ else
     }
 
 
-    <div @ref="_editorRoot" data-unit="@UnitShort(Unit)" data-units-per-mm="@GeometryNumber(UnitsPerMm)"
+    <div @ref="_editorRoot" data-file-hash="@Model.FileHash" data-unit="@UnitShort(Unit)" data-units-per-mm="@GeometryNumber(UnitsPerMm)"
          data-settings-open="@((SettingsOpen || _textDetailsOpen || _barcodeFontOpen) ? "true" : "false")" data-dots-per-mm="@GeometryNumber(Model.DotsPerMm)"
          data-default-stroke-mm="@GeometryNumber(EzpxShapeFactory.DefaultStrokeMm)"
          data-max-x-mm="@GeometryNumber(MaximumPosition(true) / (double)Model.DotsPerMm)"
@@ -482,12 +482,10 @@ else
             <div class="sync-split">
                 <MudIconButton Size="Size.Small" Title="Линейный штрихкод" aria-label="Добавить штрихкод"
                                Disabled="@Busy" Color='@AddButtonColor("barcode")' OnClick="@(() => BeginAddShapeAsync("barcode"))">
-                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                        <path fill="currentColor" d="M1 1h3v22H1zM5 1h2v22H5zM8 1h3v22H8zM12 1h2v22H12zM15 1h3v22H15zM19 1h2v22H19zM22 1h2v22H22z" />
-                    </svg>
+                    @BarcodeToolIcon()
                 </MudIconButton>
                 <button type="button" class="sync-split-arrow" title="Другие виды штрихкодов"
-                        aria-label="Другие виды штрихкодов" @onclick="@(() => ToggleAddMenu("barcode"))" @onclick:stopPropagation="true">
+                        aria-label="Другие виды штрихкодов" aria-expanded="@(_addMenu == "barcode" ? "true" : "false")" disabled="@Busy" @onclick="@(() => ToggleAddMenu("barcode"))" @onclick:stopPropagation="true">
                     <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
                         <path fill="currentColor" d="M7 10l5 5 5-5z" />
                     </svg>
@@ -495,6 +493,11 @@ else
                 @if (_addMenu == "barcode")
                 {
                     <div class="sync-addmenu sync-addmenu-scroll" @onclick:stopPropagation="true">
+                        <button type="button" class="sync-addmenu-item" disabled="@Busy" @onclick='@(() => BeginAddShapeAsync("barcode"))'>
+                            @BarcodeToolIcon()
+                            <span>1D штрихкод</span>
+                        </button>
+                        <div class="sync-addmenu-sep" />
                         <button type="button" class="sync-addmenu-item" disabled title="Печать этой символики не перенесена (П2/П5)">
                             <svg width="20" height="20" viewBox="0 0 21 21" aria-hidden="true"><path d="M0 0h7v1H0zM8 0h4v1H8zM14 0h7v1H14zM0 1h1v6H0zM6 1h1v6H6zM14 1h1v6H14zM20 1h1v6H20zM2 2h3v3H2zM9 2h3v1H9zM16 2h3v3H16zM8 3h3v1H8zM8 4h2v2H8zM11 4h2v1H11zM10 5h1v3H10zM12 5h1v2H12zM1 6h5v1H1zM8 6h1v9H8zM15 6h5v1H15zM0 8h1v4H0zM4 8h1v2H4zM6 8h2v1H6zM9 8h1v3H9zM12 8h6v1H12zM20 8h1v2H20zM1 9h2v1H1zM5 9h1v3H5zM10 9h1v2H10zM12 9h3v1H12zM18 9h2v1H18zM1 10h1v1H1zM6 10h2v1H6zM12 10h2v1H12zM18 10h1v5H18zM3 11h2v1H3zM7 11h1v1H7zM11 11h2v1H11zM15 11h1v4H15zM17 11h1v1H17zM20 11h1v1H20zM1 12h2v1H1zM6 12h1v1H6zM10 12h2v3H10zM14 12h1v1H14zM16 12h1v1H16zM9 13h1v1H9zM12 13h1v1H12zM17 13h1v2H17zM19 13h1v1H19zM0 14h7v1H0zM14 14h1v4H14zM16 14h1v2H16zM20 14h1v4H20zM0 15h1v6H0zM6 15h1v6H6zM9 15h1v1H9zM13 15h1v4H13zM2 16h3v3H2zM8 16h1v1H8zM12 16h1v4H12zM19 16h1v2H19zM18 17h1v1H18zM17 18h1v2H17zM9 19h3v1H9zM15 19h1v2H15zM20 19h1v2H20zM1 20h5v1H1zM8 20h2v1H8zM11 20h1v1H11zM14 20h1v1H14zM16 20h1v1H16zM18 20h2v1H18z" fill="currentColor"/></svg>
                             <span>QR-код — печать не перенесена (П2/П5)</span>
@@ -792,12 +795,14 @@ else
                                                  Disabled="@(sizeDisabled || codeSettings.BuiltinFontSize != true)" HideSpinButtons="true"
                                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
                             }
-                            <MudSwitch T="bool" Label="Центр при печати" Value="@(codeSettings.CenterOnPrint == true)"
-                                         Disabled="@codeDisabled" Color="Color.Primary" Size="Size.Small"
-                                         ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { CenterOnPrint = v })" />
-                            <MudSwitch T="bool" Label="без проб/0" Value="@(codeSettings.RemoveSerialPadding == true)"
-                                         Disabled="@codeDisabled" Color="Color.Primary" Size="Size.Small"
-                                         ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { RemoveSerialPadding = v })" />
+                            <div class="sync-prop-row sync-barcode-flags">
+                                <MudSwitch T="bool" Label="Центр при печати" Value="@(codeSettings.CenterOnPrint == true)"
+                                             Disabled="@codeDisabled" Color="Color.Primary" Size="Size.Small"
+                                             ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { CenterOnPrint = v })" />
+                                <MudSwitch T="bool" Label="без проб/0" Value="@(codeSettings.RemoveSerialPadding == true)"
+                                             Disabled="@codeDisabled" Color="Color.Primary" Size="Size.Small"
+                                             ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { RemoveSerialPadding = v })" />
+                            </div>
                         }
                         @if (Selected is { TypeName: "BarCode", RasterPngBase64: null } noBars && !string.IsNullOrWhiteSpace(noBars.Data))
                         {
@@ -1694,7 +1699,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=p1716");
+            "import", "./js/sync-editor-viewport-left-band.js?v=barcode-edit");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
@@ -2399,6 +2404,10 @@ else
         if (_module is not null) await _module.InvokeVoidAsync("saveCursorMode", crosshair);
     }
 
+    private static RenderFragment BarcodeToolIcon() => @<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="currentColor" d="M1 1h3v22H1zM5 1h2v22H5zM8 1h3v22H8zM12 1h2v22H12zM15 1h3v22H15zM19 1h2v22H19zM22 1h2v22H22z" />
+    </svg>;
+
     private void ToggleAddMenu(string name) => _addMenu = _addMenu == name ? null : name;
 
     /// <summary>Клик по свободному месту вне расширенного меню закрывает его (П17.4):
@@ -2517,11 +2526,8 @@ else
             if (kind == "barcode")
             {
                 input.PreviewRecord = BarcodePreviewRecord();
-                var dialog = await DialogService.ShowAsync<LinearBarcodeDialog>("Штрихкод",
-                    new DialogParameters<LinearBarcodeDialog> { { d => d.Location, input }, { d => d.Template, model },
-                        { d => d.UnitsPerDot, BarcodeUnitsPerDot }, { d => d.Unit, UnitShort(Unit) } },
-                    new DialogOptions { CloseOnEscapeKey = true, BackdropClick = false, MaxWidth = MaxWidth.False });
-                if (await dialog.Result is not { Canceled: false, Data: TemplateEditorNewBarcodeDto draft } || Model != model) return;
+                var draft = await ShowLinearBarcodeDialogAsync(model, location: input);
+                if (draft == null || Model != model) return;
                 input.BarcodeDraft = draft;
             }
             var saved = await EditorService.AddShapeAsync(input);
@@ -2562,6 +2568,9 @@ else
 
         [JSInvokable]
         public Task TextShapeDoubleClicked(int index) => page.OnTextShapeDoubleClicked(index);
+
+        [JSInvokable]
+        public Task BarcodeShapeDoubleClicked(int index) => page.OnBarcodeShapeDoubleClickedAsync(index);
 
         [JSInvokable]
         public Task ShapeResized(int index, double xMm, double yMm, double kx, double ky) =>
@@ -2904,6 +2913,7 @@ else
             }
             if (shape.RootGroupId > 0) svg.Append($"data-root-group=\"{shape.RootGroupId}\" ");
             if (IsTextBlock(shape)) svg.Append("data-text-details=\"true\" ");
+            if (shape.TypeName == "BarCode" && shape.BarcodeDimensionsEditable) svg.Append("data-barcode-details=\"true\" ");
             svg.Append($"data-resize=\"{shape.ResizeMode}\" class=\"sync-shape{selection}\">");
             string hit = $"<rect x=\"{Fmt((float)frameX)}\" y=\"{Fmt((float)frameY)}\" width=\"{Fmt((float)w)}\" " +
                          $"height=\"{Fmt((float)h)}\" class=\"sync-shape-hit\" />";

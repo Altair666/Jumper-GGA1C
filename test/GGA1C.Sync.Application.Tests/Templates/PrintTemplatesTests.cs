@@ -338,6 +338,57 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
     }
 
     [Fact]
+    public async Task ExistingBarcodeOpensAndEditsInPlaceWithoutWritingOnPreview()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var template = await UploadEditableLabelAsync();
+        var source = await _editor.AddShapeAsync(new TemplateEditorAddShapeDto
+        {
+            Kind = "text", TemplateId = template.Id, XMm = 1, YMm = 1,
+        });
+        var label = source.Shapes[0].ItemLabel;
+        var initial = await _editor.AddShapeAsync(new TemplateEditorAddShapeDto
+        {
+            TemplateId = template.Id, ExpectedFileHash = source.FileHash, Kind = "barcode", XMm = 40, YMm = 10,
+            BarcodeDraft = new(new(0, "BottomAndLeft", false, 1, "Arial", 12, 0, "Code128Auto"), "", 80, 2, 6,
+                ItemLabel: "Edit me", Parts: [new(1, "A"), new(4, "", label), new(7, "^T%H")], TimeFormat: "h:m:s"),
+        });
+        initial = await _editor.SaveAsync(new TemplateEditorChangesDto
+        {
+            TemplateId = template.Id, ExpectedFileHash = initial.FileHash,
+            ShapeOrder = [1, 0, .. Enumerable.Range(2, initial.Shapes.Count - 2)], GroupSelection = [0, 1],
+        });
+        var original = initial.Shapes[1];
+        var target = new TemplateEditorBarcodeTargetDto(template.Id, 1, initial.FileHash);
+        var draft = await _editor.OpenBarcodeAsync(target);
+        draft.Settings.Symbology.ShouldBe("Code128Auto");
+        draft.Parts!.Select(p => p.Kind).ShouldBe(new[] { 1, 4, 7 });
+        draft.Parts[1].LinkItemLabel.ShouldBe(label);
+        draft.TimeFormat.ShouldBe("h:m:s");
+        int versions = _files.Files.Count;
+        var settings = draft.Settings with { CenterOnPrint = true, Alignment = "None" };
+        var changed = draft with { Settings = settings, Parts = [new(1, "REV-"), draft.Parts[1], draft.Parts[2]], TimeFormat = null };
+        (await _editor.PreviewBarcodeEditAsync(new(target, changed))).ShouldNotBeNullOrEmpty();
+        (await _editor.OpenAsync(template.Id)).FileHash.ShouldBe(initial.FileHash);
+        (await _editor.UpdateBarcodeAsync(target, draft)).FileHash.ShouldBe(initial.FileHash);
+        _files.Files.Count.ShouldBe(versions);
+        var saved = await _editor.UpdateBarcodeAsync(target, changed);
+        _files.Files.Count.ShouldBe(versions + 1);
+        saved.Shapes.Select(s => s.TypeName).ShouldBe(initial.Shapes.Select(s => s.TypeName));
+        saved.Shapes[1].RootGroupId.ShouldBe(original.RootGroupId);
+        saved.Shapes[1].X.ShouldBe(original.X);
+        saved.Shapes[1].Y.ShouldBe(original.Y);
+        saved.Shapes[1].Data.ShouldBe("REV-QLabel^T%H");
+        var reopened = await _editor.OpenBarcodeAsync(target with { ExpectedFileHash = saved.FileHash });
+        reopened.Settings.CenterOnPrint.ShouldBe(true);
+        reopened.Settings.Alignment.ShouldBe("None");
+        reopened.Parts!.ShouldBe(changed.Parts);
+        reopened.TimeFormat.ShouldBeNull();
+        await Should.ThrowAsync<UserFriendlyException>(() => _editor.UpdateBarcodeAsync(target, changed));
+        await Should.ThrowAsync<UserFriendlyException>(() => _editor.OpenBarcodeAsync(target with { Index = 0, ExpectedFileHash = saved.FileHash }));
+    }
+
+    [Fact]
     public async Task TrialPrintSendsCroppedImageAndOmitsHiddenFrame()
     {
         var template = await UploadEditableLabelAsync();

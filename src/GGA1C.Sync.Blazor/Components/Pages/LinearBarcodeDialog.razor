@@ -20,6 +20,12 @@
                     </div>
                     @if (_tab == 0)
                     {
+                        <div class="linear-barcode-sample">
+                            <button class="linear-barcode-example" type="button"
+                                    title="Щелчок — скопировать пример, двойной щелчок — подставить в данные"
+                                    @onclick="CopySampleAsync" @ondblclick="UseSampleAsync">Sample Data: <span>@Sample</span></button>
+                            <span class="linear-barcode-copy-status" aria-live="polite">@_clipboardStatus</span>
+                        </div>
                         <fieldset>
                             <legend>Символика</legend>
                             <input type="search" placeholder="Поиск" aria-label="Поиск символики" @bind="_search" @bind:event="oninput" />
@@ -30,8 +36,6 @@
                                     <option value="@option.Type" selected="@(option.Type == Type)">@option.Caption</option>
                                 }
                             </select>
-                            <button class="linear-barcode-example" type="button" title="Дважды щёлкните, чтобы использовать образец"
-                                    @ondblclick="UseSampleAsync">Пример: @Sample</button>
                         </fieldset>
                         <fieldset>
                             <legend>Размеры</legend>
@@ -94,7 +98,7 @@
                     {
                         <fieldset>
                             <legend>Основные настройки</legend>
-                            <label>Имя объекта <input maxlength="128" placeholder="Автоматически" value="@_label" @oninput="e => SetLabelAsync(Text(e))" /></label>
+                            <label>Имя объекта <input maxlength="128" placeholder="@(Target == null ? "Автоматически" : "Имя объекта")" value="@_label" @oninput="e => SetLabelAsync(Text(e))" /></label>
                             <label>Поворот
                                 <select value="@_settings.Rotation" @onchange="e => ChangeAsync(_settings with { Rotation = Integer(e) ?? 0 })">
                                     @foreach (var direction in Directions)
@@ -290,7 +294,7 @@
                 break;
             case 5:
                 <label>Номер поля базы (с 0)
-                    <input type="number" min="0" max="@EzpxLabel.MaxField" value="@part.Value[2..]"
+                    <input type="number" min="0" max="@EzpxLabel.MaxField" value="@(part.Value.Length > 2 ? part.Value[2..] : "")"
                            @onchange="e => SetFieldAsync(part, e)" />
                 </label>
                 break;
