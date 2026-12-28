@@ -580,6 +580,8 @@ public sealed partial class EzplJob
                     + Fmt.F(x + line.XInPixel + (int)Math.Round(line.Width, 0) - 1f) + ","
                     + Fmt.F(y + line.YInPixel + (int)Math.Round(line.Height, 0) - 1f));
                 break;
+            case EzpxRasterShape twoD when TwoDNative.TryWrite(this, twoD, x, y, output):
+                break;
             default:
                 _raster.Render(new RasterRequest(shape, x, y, this), output);
                 break;

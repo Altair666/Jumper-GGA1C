@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
+using GGA1C.Sync.Printing.GoLabel.Raster;
 using GGA1C.Sync.Templates;
 
 namespace GGA1C.Sync.Blazor.Components.Pages;
@@ -11,7 +12,8 @@ public partial class TemplateEditor
     private readonly Dictionary<TemplateEditorShapeDto, object> _dataPreviewRequests = new();
 
     private static bool CanRefreshDataPreview(TemplateEditorShapeDto shape) =>
-        shape.TypeName is "BarCode" or "WindowText" or "WindowTextBox" or "GdiWindowTextBox";
+        shape.TypeName is "BarCode" or "WindowText" or "WindowTextBox" or "GdiWindowTextBox"
+        || TwoDBarcode.IsTwoD(shape.TypeName);
 
     private string? PanelData(TemplateEditorShapeDto shape)
     {

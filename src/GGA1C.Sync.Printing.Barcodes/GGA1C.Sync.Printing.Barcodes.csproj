@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="..\..\common.props" />
+
+  <!-- Ядро кодирования 2D-штрихкодов (матрицы и прямоугольники модулей, без лицензионных
+       проверок, ключей и GDI) — выделено из ядра Neodynamic, входящего в поставку GoLabel II.
+       Интеграция отдельным проектом одобрена пользователем 28.12.2026 (вариант 1); новых
+       NuGet-пакетов не добавляет. Документация — docs/printing/decisions.md. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>GGA1C.Sync.Printing.Barcodes</AssemblyName>
+    <RootNamespace>NeoEncoderCore</RootNamespace>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CA2200;CA1416;CS0168;CS0219;CS0414;CS0649;CS0162;CS0618;SYSLIB0011;SYSLIB0050;CS8632;CS0169</NoWarn>
+  </PropertyGroup>
+
+</Project>

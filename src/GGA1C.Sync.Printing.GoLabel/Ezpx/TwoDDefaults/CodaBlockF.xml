@@ -1,0 +1,59 @@
+<GraphicShape xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" Style="Cross" IsPrint="true" PageAlignment="None" Locked="false" bStroke="true" bFill="true" Direction="Angle0" X="40" Y="40" Alignment="Center" AlignPointX="4" AlignPointY="4" FontScript="Default" Height="24" ColsPerRow="4" Rows="2" Narrow="2" xsi:type="CodaBlockF">
+  <qHitOnCircumferance>false</qHitOnCircumferance>
+  <Selected>false</Selected>
+  <iBackground_color>4294967295</iBackground_color>
+  <Id>15</Id>
+  <ItemLabel>B05215</ItemLabel>
+  <ObjectDrawMode>FW</ObjectDrawMode>
+  <Name>B052</Name>
+  <GroupID>0</GroupID>
+  <GroupSelected>false</GroupSelected>
+  <CharTruncateRule>
+    <TrimLeft>false</TrimLeft>
+    <TrimRight>false</TrimRight>
+    <RemoveCharLeft>false</RemoveCharLeft>
+    <RemoveCharLeftNo>0</RemoveCharLeftNo>
+    <RemoveCharRight>false</RemoveCharRight>
+    <RemoveCharRightNo>0</RemoveCharRightNo>
+    <KeepCharLeft>false</KeepCharLeft>
+    <KeepCharLeftNo>6</KeepCharLeftNo>
+    <KeepCharRight>false</KeepCharRight>
+    <KeepCharRightNo>6</KeepCharRightNo>
+    <RemoveDotZero>false</RemoveDotZero>
+  </CharTruncateRule>
+  <bReplaceSpecialCharFromDB>false</bReplaceSpecialCharFromDB>
+  <CharFilterRule>None</CharFilterRule>
+  <LinkMode>OriginalData</LinkMode>
+  <GraphicMode>false</GraphicMode>
+  <ReplaceInfoItems />
+  <FormatType>None</FormatType>
+  <P1 />
+  <P2 />
+  <P3 />
+  <P4 />
+  <Culture>ru-RU</Culture>
+  <calendar>GregorianCalendar</calendar>
+  <GetAiFromDigitalLink>false</GetAiFromDigitalLink>
+  <DataField>None</DataField>
+  <Prompt>None</Prompt>
+  <BoundRectWidth>100.1</BoundRectWidth>
+  <DispData>1234</DispData>
+  <bRemovePreZeroAndEmpty>false</bRemovePreZeroAndEmpty>
+  <Data>0061414199999</Data>
+  <ItemInfoList />
+  <BoundRectHeight>100.3</BoundRectHeight>
+  <BoundRect>
+    <Location>
+      <X>40</X>
+      <Y>40</Y>
+    </Location>
+    <Size>
+      <Width>100.1</Width>
+      <Height>100.3</Height>
+    </Size>
+    <X>40</X>
+    <Y>40</Y>
+    <Width>100.1</Width>
+    <Height>100.3</Height>
+  </BoundRect>
+</GraphicShape>

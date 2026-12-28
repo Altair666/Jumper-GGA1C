@@ -78,7 +78,7 @@ public static class EzpxTextProperties
     ];
 
     public static bool SupportsRotation(EzpxShape shape) =>
-        shape.TypeName is "Text" or "WindowText"
+        (shape.TypeName is "Text" or "WindowText" || Raster.TwoDBarcode.IsTwoD(shape.TypeName))
         && shape.Direction is Orientation.Angle0 or Orientation.Angle90
             or Orientation.Angle180 or Orientation.Angle270;
 

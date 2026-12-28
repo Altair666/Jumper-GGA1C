@@ -25,6 +25,7 @@ using GGA1C.Sync.Printing.GoLabel.Ezpl;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
 using GGA1C.Sync.Printing.GoLabel.Fonts;
 using GGA1C.Sync.Printing.GoLabel.Preview;
+using GGA1C.Sync.Printing.GoLabel.Raster;
 using GGA1C.Sync.Printing.Profiles;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging;
@@ -86,7 +87,8 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
         {
             var edited = changes[index].Any(c => shape.TypeName == "BarCode" || c.Data != null || c.TextProperties is { Count: > 0 }
                 || c.BarcodeSettings != null || c.BarcodeNarrowDots != null
-                || shape.TypeName == "Image" && (c.Width != null || c.Height != null || c.ImageProperties is { Count: > 0 }));
+                || shape.TypeName == "Image" && (c.Width != null || c.Height != null || c.ImageProperties is { Count: > 0 })
+                || TwoDBarcode.IsTwoD(shape.TypeName) && (c.Width != null || c.Height != null));
             if (!edited)
             {
                 continue;
@@ -256,7 +258,7 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
         var file = await ReadFileAsync(template);
         var editor = EzpxEditor.Load(new MemoryStream(file));
         var (kind, index) = PlaceNewShape(editor, input);
-        if (kind is EzpxShapeKind.WindowText or EzpxShapeKind.Image or EzpxShapeKind.BarCode)
+        if (kind is EzpxShapeKind.WindowText or EzpxShapeKind.Image or EzpxShapeKind.BarCode || EzpxShapeKinds.IsTwoDKind(kind))
             AdjustNewShapeBounds(editor, index);
 
         var dto = await SaveNewVersionAsync(template, editor);
@@ -844,6 +846,7 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
         EzpxRasterShape { TypeName: "Image" } image => EzpxImageProperties.IsDeviceImage(image) ? "none"
             : EzpxImageProperties.KeepsRatio(image.Element) ? "uniform" : "free",
         EzpxRasterShape { TypeName: "WindowText" or "WindowTextBox" or "GdiWindowTextBox" } => "uniform",
+        EzpxRasterShape r2d when TwoDBarcode.IsTwoD(r2d.TypeName) => "uniform",
         _ => "none",
     };
 
@@ -879,6 +882,17 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
         EzpxRasterShape r when r.TypeName == "Image" => "Картинка",
         EzpxRasterShape { TypeName: "GdiWindowTextBox" } => "Текстовое поле Windows",
         EzpxRasterShape { TypeName: "WindowTextBox" } => "Текст Windows с переносом строк",
+        EzpxRasterShape { TypeName: "QRCode" } => "QR-код",
+        EzpxRasterShape { TypeName: "DataMatrix" } => "Data Matrix",
+        EzpxRasterShape { TypeName: "Aztec" } => "Aztec",
+        EzpxRasterShape { TypeName: "Pdf417" } => "PDF417",
+        EzpxRasterShape { TypeName: "MicroPdf417" } => "Micro PDF417",
+        EzpxRasterShape { TypeName: "CodaBlockF" } => "CODABLOCK F",
+        EzpxRasterShape { TypeName: "DotCode" } => "DotCode",
+        EzpxRasterShape { TypeName: "HanXin" } => "Han Xin",
+        EzpxRasterShape { TypeName: "MaxiCode" } => "MaxiCode",
+        EzpxRasterShape { TypeName: "GS1DataBar" } => "GS1 DataBar",
+        EzpxRasterShape { TypeName: "GS1Composite" } => "GS1 Composite",
         EzpxRasterShape => "Текст (Windows)",
         _ => "Прочее",
     };

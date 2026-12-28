@@ -78,6 +78,21 @@ public sealed class GdiRasterRenderer : IRasterRenderer
                 break;
             }
             default:
+                // 2D, которые печатаются растром Q: Han Xin (нет команды EZPL), QR/DataMatrix/GS1DataBar
+                // с подписью или GraphicMode, DotCode с bBuiltinFont=false, а также 2D с неподставляемыми
+                // переменными — там же сработает защита от ^C/^V (GdiRasterRenderer рисует только данные).
+                if (request.Shape is EzpxRasterShape twoD && TwoDBarcode.IsTwoD(twoD.TypeName))
+                {
+                    string twoDData = request.Job.FillPrintingData(twoD, bformat: false);
+                    using var twoDBitmap = TwoDBarcode.RenderBitmap(twoD.TypeName, twoDData, twoD.Element, twoD.Direction, request.Job.Dpi);
+                    if (twoDBitmap != null)
+                    {
+                        var (dx2, dy2) = BarcodeRaster.RasterOffset(twoD.Direction, twoDBitmap);
+                        Raster1Bit.WriteQ(output, twoD.XInPixel + (int)Math.Round(request.OffsetX, 0) + dx2,
+                            twoD.YInPixel + (int)Math.Round(request.OffsetY, 0) + dy2, twoDBitmap);
+                    }
+                    break;
+                }
                 throw new NotSupportedException($"Объект {request.Shape.TypeName} растром ещё не перенесён.");
         }
     }

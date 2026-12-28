@@ -1,0 +1,121 @@
+<GraphicShape xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" Style="Cross" IsPrint="true" PageAlignment="None" Locked="false" bStroke="true" bFill="true" Direction="Angle0" X="4" Y="4" Alignment="Center" AlignPointX="4" AlignPointY="4" FontScript="Default" CaptionAlignment="BottomAndLeft" CaptionWidth="150" bBuiltinFont="false" bSingleLine="false" bWrapBarCodeWidth="false" ErrorCorrectionLevel="L1" Encoding="Auto" Multiple="4" Version="Auto" xsi:type="HanXin">
+  <qHitOnCircumferance>false</qHitOnCircumferance>
+  <Selected>false</Selected>
+  <iBackground_color>4294967295</iBackground_color>
+  <Id>14</Id>
+  <ItemLabel>HanXin14</ItemLabel>
+  <ObjectDrawMode>FW</ObjectDrawMode>
+  <Name>HanXin</Name>
+  <GroupID>0</GroupID>
+  <GroupSelected>false</GroupSelected>
+  <CharTruncateRule>
+    <TrimLeft>false</TrimLeft>
+    <TrimRight>false</TrimRight>
+    <RemoveCharLeft>false</RemoveCharLeft>
+    <RemoveCharLeftNo>0</RemoveCharLeftNo>
+    <RemoveCharRight>false</RemoveCharRight>
+    <RemoveCharRightNo>0</RemoveCharRightNo>
+    <KeepCharLeft>false</KeepCharLeft>
+    <KeepCharLeftNo>6</KeepCharLeftNo>
+    <KeepCharRight>false</KeepCharRight>
+    <KeepCharRightNo>6</KeepCharRightNo>
+    <RemoveDotZero>false</RemoveDotZero>
+  </CharTruncateRule>
+  <bReplaceSpecialCharFromDB>false</bReplaceSpecialCharFromDB>
+  <CharFilterRule>None</CharFilterRule>
+  <LinkMode>OriginalData</LinkMode>
+  <GraphicMode>false</GraphicMode>
+  <ReplaceInfoItems />
+  <FormatType>None</FormatType>
+  <P1 />
+  <P2 />
+  <P3 />
+  <P4 />
+  <Culture>ru-RU</Culture>
+  <calendar>GregorianCalendar</calendar>
+  <GetAiFromDigitalLink>false</GetAiFromDigitalLink>
+  <DataField>None</DataField>
+  <Prompt>None</Prompt>
+  <BoundRectWidth>100.1</BoundRectWidth>
+  <DispData>1234</DispData>
+  <bRemovePreZeroAndEmpty>false</bRemovePreZeroAndEmpty>
+  <Data>12345678</Data>
+  <ItemInfoList />
+  <BoundRectHeight>100.3</BoundRectHeight>
+  <BoundRect>
+    <Location>
+      <X>4</X>
+      <Y>4</Y>
+    </Location>
+    <Size>
+      <Width>100.1</Width>
+      <Height>100.3</Height>
+    </Size>
+    <X>4</X>
+    <Y>4</Y>
+    <Width>100.1</Width>
+    <Height>100.3</Height>
+  </BoundRect>
+  <MultiLineCaption Style="Cross" IsPrint="true" PageAlignment="None" Locked="false" bStroke="true" bFill="true" Direction="Angle0" Alignment="Left" AlignPointX="0" AlignPointY="0" FontScript="Default" FontCmd="Microsoft Sans Serif,24&#xD;&#xA;" LineSpacing="Single" LineHeight="0" Multiple="10" DotBeforePara="0" DotAfterPara="0" FontWidth="24" BTrueType="true">
+    <qHitOnCircumferance>false</qHitOnCircumferance>
+    <Selected>false</Selected>
+    <iBackground_color>4294967295</iBackground_color>
+    <Id>13</Id>
+    <ItemLabel>W13</ItemLabel>
+    <ObjectDrawMode>FW</ObjectDrawMode>
+    <Name>W</Name>
+    <GroupID>0</GroupID>
+    <GroupSelected>false</GroupSelected>
+    <CharTruncateRule>
+      <TrimLeft>false</TrimLeft>
+      <TrimRight>false</TrimRight>
+      <RemoveCharLeft>false</RemoveCharLeft>
+      <RemoveCharLeftNo>0</RemoveCharLeftNo>
+      <RemoveCharRight>false</RemoveCharRight>
+      <RemoveCharRightNo>0</RemoveCharRightNo>
+      <KeepCharLeft>false</KeepCharLeft>
+      <KeepCharLeftNo>6</KeepCharLeftNo>
+      <KeepCharRight>false</KeepCharRight>
+      <KeepCharRightNo>6</KeepCharRightNo>
+      <RemoveDotZero>false</RemoveDotZero>
+    </CharTruncateRule>
+    <bReplaceSpecialCharFromDB>false</bReplaceSpecialCharFromDB>
+    <CharFilterRule>None</CharFilterRule>
+    <LinkMode>OriginalData</LinkMode>
+    <GraphicMode>false</GraphicMode>
+    <ReplaceInfoItems />
+    <FormatType>None</FormatType>
+    <P1 />
+    <P2 />
+    <P3 />
+    <P4 />
+    <Culture>ru-RU</Culture>
+    <calendar>GregorianCalendar</calendar>
+    <GetAiFromDigitalLink>false</GetAiFromDigitalLink>
+    <DataField>None</DataField>
+    <Prompt>None</Prompt>
+    <BoundRectWidth>100.1</BoundRectWidth>
+    <DispData>1234</DispData>
+    <bRemovePreZeroAndEmpty>false</bRemovePreZeroAndEmpty>
+    <Data>QLabel</Data>
+    <ItemInfoList />
+    <BoundRectHeight>100.3</BoundRectHeight>
+    <BoundRect>
+      <Location>
+        <X>0</X>
+        <Y>0</Y>
+      </Location>
+      <Size>
+        <Width>100.1</Width>
+        <Height>100.3</Height>
+      </Size>
+      <X>0</X>
+      <Y>0</Y>
+      <Width>100.1</Width>
+      <Height>100.3</Height>
+    </BoundRect>
+    <WrapMode>WordWrap</WrapMode>
+    <SplitDataByAI>false</SplitDataByAI>
+    <TextSpace>0</TextSpace>
+  </MultiLineCaption>
+</GraphicShape>

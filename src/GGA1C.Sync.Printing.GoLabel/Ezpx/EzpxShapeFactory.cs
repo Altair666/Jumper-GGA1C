@@ -40,11 +40,30 @@ public enum EzpxShapeKind
     Triangle,
     Diamond,
     Table,
+
+    // 2D «Другие виды штрихкодов» (внедрено 28.12.2026 по варианту 1: команды EZPL принтера где есть,
+    // иначе растр Q через NeoEncoderCore).
+    QrCode,
+    DataMatrix,
+    Aztec,
+    Pdf417,
+    MicroPdf417,
+    CodaBlockF,
+    DotCode,
+    HanXin,
+    MaxiCode,
+    Gs1DataBar,
+    Gs1Composite,
 }
 
 public static class EzpxShapeKinds
 {
     /// <summary>Имена видов для DTO и JS: text, windowtext, barcode, line, rect, rectfill, ellipse, image.</summary>
+    public static bool IsTwoDKind(EzpxShapeKind kind) => kind is EzpxShapeKind.QrCode or EzpxShapeKind.DataMatrix
+        or EzpxShapeKind.Aztec or EzpxShapeKind.Pdf417 or EzpxShapeKind.MicroPdf417 or EzpxShapeKind.CodaBlockF
+        or EzpxShapeKind.DotCode or EzpxShapeKind.HanXin or EzpxShapeKind.MaxiCode
+        or EzpxShapeKind.Gs1DataBar or EzpxShapeKind.Gs1Composite;
+
     public static bool TryParse(string? value, out EzpxShapeKind kind)
     {
         switch (value?.Trim().ToLowerInvariant())
@@ -61,6 +80,17 @@ public static class EzpxShapeKinds
             case "table": kind = EzpxShapeKind.Table; return true;
             case "roundrect": kind = EzpxShapeKind.RoundRect; return true;
             case "image": kind = EzpxShapeKind.Image; return true;
+            case "qrcode" or "qr": kind = EzpxShapeKind.QrCode; return true;
+            case "datamatrix": kind = EzpxShapeKind.DataMatrix; return true;
+            case "aztec": kind = EzpxShapeKind.Aztec; return true;
+            case "pdf417": kind = EzpxShapeKind.Pdf417; return true;
+            case "micropdf417": kind = EzpxShapeKind.MicroPdf417; return true;
+            case "codablockf": kind = EzpxShapeKind.CodaBlockF; return true;
+            case "dotcode": kind = EzpxShapeKind.DotCode; return true;
+            case "hanxin": kind = EzpxShapeKind.HanXin; return true;
+            case "maxicode": kind = EzpxShapeKind.MaxiCode; return true;
+            case "gs1databar": kind = EzpxShapeKind.Gs1DataBar; return true;
+            case "gs1composite": kind = EzpxShapeKind.Gs1Composite; return true;
             default: kind = default; return false;
         }
     }
@@ -110,8 +140,80 @@ public static class EzpxShapeFactory
             EzpxShapeKind.Image => Image(xDots, yDots, id, imageBase64
                 ?? throw new ArgumentException("Для картинки нужен файл (base64).", nameof(imageBase64)),
                 imageFileName),
+            _ when EzpxShapeKinds.IsTwoDKind(kind) => TwoD(kind, xDots, yDots, id, dotsPerMm),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
+    }
+
+    private static string TwoDXmlType(EzpxShapeKind kind) => kind switch
+    {
+        EzpxShapeKind.QrCode => "QRCode",
+        EzpxShapeKind.Gs1DataBar => "GS1DataBar",
+        EzpxShapeKind.Gs1Composite => "GS1Composite",
+        _ => kind.ToString(),
+    };
+
+    /// <summary>
+    /// Новый 2D объект собирается из XML, который выдал сам XmlSerializer класса QLabelSDK на чистом
+    /// конструкторе (все конструкторные атрибуты, MultiLineCaption, CharTruncateRule — эталонные).
+    /// Отличия от пустого конструктора — осознанные, под пользователя «печать командами где можно»:
+    /// DotCode ставим bBuiltinFont=true (у GoLabel false -> растр, а баг с true в нашем порте исправлен);
+    /// GS1Composite даём Data с «|» (основной|составной), чтобы CCA-код сразу рисовался и на канве.
+    /// </summary>
+    private static XElement TwoD(EzpxShapeKind kind, float xDots, float yDots, int id, float dotsPerMm)
+    {
+        var xmlName = TwoDXmlType(kind);
+        var resource = $"GGA1C.Sync.Printing.GoLabel.Ezpx.TwoDDefaults.{xmlName}.xml";
+        var asm = typeof(EzpxShapeFactory).Assembly;
+        using var stream = asm.GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException($"Нет ресурса {resource}.");
+        var shape = XElement.Load(stream);
+        shape.SetAttributeValue("X", EzpxXml.Num(xDots));
+        shape.SetAttributeValue("Y", EzpxXml.Num(yDots));
+        shape.SetAttributeValue("AlignPointX", EzpxXml.Num(xDots));
+        shape.SetAttributeValue("AlignPointY", EzpxXml.Num(yDots));
+        shape.SetElementValue("Id", id);
+        var label = shape.Element("ItemLabel")?.Value ?? (xmlName + "1");
+        var prefix = new string(label.TakeWhile(char.IsLetter).ToArray());
+        if (string.IsNullOrEmpty(prefix)) prefix = xmlName;
+        shape.SetElementValue("ItemLabel", prefix + id);
+
+        if (kind == EzpxShapeKind.DotCode) shape.SetAttributeValue("bBuiltinFont", "true");
+        var data = kind switch
+        {
+            EzpxShapeKind.Gs1Composite => "0061414199999|12",
+            _ => shape.Element("Data")?.Value ?? "1234",
+        };
+        shape.SetElementValue("Data", data);
+        shape.SetElementValue("DispData", data);
+
+        var dpi = Math.Clamp(dotsPerMm * 25.4f, 72f, 1200f);
+        var (w, h) = Raster.TwoDBarcode.NaturalDotSize(xmlName, data, shape, dpi)
+            ?? Raster.TwoDBarcode.CodaBlockFrameDots(shape);
+        // Рамка-заглушка CODABLOCK F всегда ненулевая — RemoveEmptyShapes его не выбрасывает.
+        if (kind == EzpxShapeKind.CodaBlockF) (w, h) = Raster.TwoDBarcode.CodaBlockFrameDots(shape);
+        w = Math.Max(8, w);
+        h = Math.Max(8, h);
+        shape.SetElementValue("BoundRectWidth", EzpxXml.Num(w));
+        shape.SetElementValue("BoundRectHeight", EzpxXml.Num(h));
+        if (shape.Element("BoundRect") is { } b)
+        {
+            b.SetElementValue("X", EzpxXml.Num(xDots));
+            b.SetElementValue("Y", EzpxXml.Num(yDots));
+            b.SetElementValue("Width", EzpxXml.Num(w));
+            b.SetElementValue("Height", EzpxXml.Num(h));
+            if (b.Element("Location") is { } loc)
+            {
+                loc.SetElementValue("X", EzpxXml.Num(xDots));
+                loc.SetElementValue("Y", EzpxXml.Num(yDots));
+            }
+            if (b.Element("Size") is { } sz)
+            {
+                sz.SetElementValue("Width", EzpxXml.Num(w));
+                sz.SetElementValue("Height", EzpxXml.Num(h));
+            }
+        }
+        return shape;
     }
 
     /// <summary>Размеры, заданные протяжкой, в родных полях фигуры EZPX.</summary>

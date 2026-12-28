@@ -134,6 +134,10 @@ public static class LabelPreview
                     return null;
                 }
                 break;
+            case EzpxRasterShape twoDRaster when TwoDBarcode.IsTwoD(twoDRaster.TypeName):
+                bitmap = rasterTwoD(twoDRaster, data, dpi);
+                if (bitmap != null) (offsetX, offsetY) = BarcodeRaster.RasterOffset(twoDRaster.Direction, bitmap);
+                break;
             case EzpxRasterShape raster:
                 bitmap = shape.TypeName switch
                 {
@@ -168,6 +172,18 @@ public static class LabelPreview
             using var stream = new MemoryStream();
             bitmap.Save(stream, ImageFormat.Png);
             return (stream.ToArray(), bitmap.Width, bitmap.Height, offsetX, offsetY, sourceSize);
+        }
+
+        static Bitmap? rasterTwoD(EzpxRasterShape twoD, string data, float dpi)
+        {
+            try
+            {
+                return TwoDBarcode.RenderBitmap(twoD.TypeName, data, twoD.Element, twoD.Direction, dpi);
+            }
+            catch (Exception ex) when (ex is NotSupportedException or ArgumentException or InvalidOperationException)
+            {
+                return null;
+            }
         }
 
         static Bitmap? rasterBarcode(EzpxBarCode barcode, string data, float dpi)
@@ -274,6 +290,7 @@ public static class LabelPreview
             "GdiWindowTextBox" => RasterShapeBitmaps.GdiTextBoxBitmap(shape, data, dpi),
             "Ellipse" => RasterShapeBitmaps.EllipseBitmap(shape),
             "RoundRect" => RasterShapeBitmaps.RoundRectBitmap(shape),
+            _ when TwoDBarcode.IsTwoD(shape.TypeName) => TwoDBarcode.RenderBitmap(shape.TypeName, data, shape.Element, shape.Direction, dpi),
             _ => null,
         };
 
@@ -281,6 +298,11 @@ public static class LabelPreview
         {
             var origin = TextRasterGeometry.WrappedTextOrigin(shape, bitmap);
             (x, y) = (origin.X, origin.Y);
+        }
+        if (bitmap != null && TwoDBarcode.IsTwoD(shape.TypeName))
+        {
+            var (dx2, dy2) = BarcodeRaster.RasterOffset(shape.Direction, bitmap);
+            (x, y) = (shape.XInPixel + dx2, shape.YInPixel + dy2);
         }
         if (bitmap == null || hidden)
         {

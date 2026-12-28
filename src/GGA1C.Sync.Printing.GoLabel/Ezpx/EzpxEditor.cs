@@ -242,7 +242,7 @@ public sealed partial class EzpxEditor
             switch (shape)
             {
                 case EzpxRasterShape raster:
-                    ApplySizeToRaster(raster, e, edit);
+                    ApplySizeToRaster(raster, e, edit, Template.Setup.Dpi);
                     if (raster.TypeName == "TableForm" && (edit.X != null || edit.Y != null || edit.Width != null
                         || edit.Height != null || edit.FigureProperties is { Count: > 0 }))
                         EzpxTable.Sync(e, shape.X - oldX, shape.Y - oldY);
@@ -297,8 +297,30 @@ public sealed partial class EzpxEditor
             throw new InvalidOperationException($"{EzpxFigureProperties.SizeCaption(null, horizontal)}: {problem}");
     }
 
-    private static void ApplySizeToRaster(EzpxRasterShape raster, XElement e, EzpxShapeEdit edit)
+    private static void ApplySizeToRaster(EzpxRasterShape raster, XElement e, EzpxShapeEdit edit, float dpi)
     {
+        if (Raster.TwoDBarcode.IsTwoD(raster.TypeName))
+        {
+            // 2D масштабируются размером модуля в родном атрибуте (Multiple/Narrow/Width+Height),
+            // а не растягиванием картинки — тогда команда EZPL и растр канвы совпадают.
+            if (edit.Width.HasValue || edit.Height.HasValue)
+            {
+                var (w2d, h2d) = Raster.TwoDBarcode.ScaleToDots(raster, raster.Data, edit.Width, edit.Height, dpi)
+                    ?? ((int)Math.Round(edit.Width ?? raster.BoundRect.Width), (int)Math.Round(edit.Height ?? raster.BoundRect.Height));
+                w2d = Math.Max(1, w2d);
+                h2d = Math.Max(1, h2d);
+                var rect2d = raster.BoundRect;
+                rect2d.Width = w2d;
+                rect2d.Height = h2d;
+                raster.BoundRect = rect2d;
+                SetChild(e, "BoundRectWidth", (float)w2d);
+                SetChild(e, "BoundRectHeight", (float)h2d);
+                SetBoundRectField(e, "Width", w2d);
+                SetBoundRectField(e, "Height", h2d);
+            }
+            return;
+        }
+
         if (raster.TypeName is "Image" or "Ellipse" or "RoundRect" or "VarShape")
         {
             var currentW = raster.IsGraphic ? raster.BoundRect.Width : raster.Width;
@@ -757,6 +779,10 @@ public sealed partial class EzpxEditor
                 => LabelPreview.RenderShapePng(raster, Template.Setup.Dpi) is { } png ? (png.WidthDots, png.HeightDots) : null,
             EzpxBarCode barcode
                 => LabelPreview.RenderShapePng(barcode, Template.Setup.Dpi, Template) is { } png ? (png.WidthDots, png.HeightDots) : null,
+            EzpxRasterShape r2d when Raster.TwoDBarcode.IsTwoD(r2d.TypeName)
+                => LabelPreview.RenderShapePng(r2d, Template.Setup.Dpi, Template) is { } png
+                    ? (png.WidthDots, png.HeightDots)
+                    : Raster.TwoDBarcode.CodaBlockFrameDots(r2d.Element),
             _ => null,
         };
         if (size is not { } bounds)
