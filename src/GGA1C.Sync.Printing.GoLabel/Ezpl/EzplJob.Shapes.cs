@@ -48,12 +48,10 @@ public sealed partial class EzplJob
         {
             output.WriteLine("T" + t.TimeFormat);
         }
-        bool utf8 = t.IsUTF8 && t.FontType is FontSource.TrueType_Font or FontSource.BuiltIn_Bitmap_Font or FontSource.DownLoad_Bitmap_Font;
-        if (!utf8)
-        {
-            throw new NotSupportedException("Текст принтера не в UTF-8 (кодировка ANSI) не перенесён.");
-        }
-        output.WriteBytes(Encoding.UTF8.GetBytes(cmd));
+        bool utf8 = (t.FontType is FontSource.TrueType_Font or FontSource.BuiltIn_Bitmap_Font or FontSource.DownLoad_Bitmap_Font)
+            && t.IsUTF8;
+        var encoding = utf8 ? Encoding.UTF8 : Raster.TwoDBarcode.EncodingOf(0);
+        output.WriteBytes(encoding.GetBytes(cmd));
         output.WriteLine("");
     }
 
@@ -69,11 +67,15 @@ public sealed partial class EzplJob
         if (t.UsePrinterClock)
         {
             // GoLabel подставляет ещё раз без формата — только ради замера (и побочных эффектов).
-            FillPrintingData(t, bformat: false, measureOnly: true);
+            string dm = FillPrintingData(t, bformat: false, measureOnly: true);
+            if (measure)
+            {
+                MeasureAdjustPosition(t, dm);
+            }
         }
-        if (measure)
+        else if (measure)
         {
-            MeasureAdjustPosition(t);
+            MeasureAdjustPosition(t, printdata);
         }
         int posX = t.XInPixel + (int)Math.Round(x, 0);
         int posY = t.YInPixel + (int)Math.Round(y, 0);
@@ -84,49 +86,124 @@ public sealed partial class EzplJob
     /// Text.MeasureAdjustPositionEZPL: точка привязки по BoundRect. Для выравнивания по левому
     /// краю размер текста не нужен; по центру и вправо GoLabel меряет строку шрифтом — не перенесено.
     /// </summary>
-    private static void MeasureAdjustPosition(EzpxText t)
+    private void MeasureAdjustPosition(EzpxText t, string dm)
     {
-        if (t.Alignment != TextAlignment.Left)
-        {
-            throw new NotSupportedException($"Текст принтера с выравниванием {t.Alignment} (нужен замер строки) не перенесён.");
-        }
+        float charW = 0f;
+        float w = t.Alignment == TextAlignment.Left ? 0f : MeasureTextDots(t, dm, out charW);
+        float v = t.Alignment == TextAlignment.Left ? 0f : charW;
         var r = t.BoundRect;
         switch (t.Direction)
         {
             case Orientation.Angle0:
-                t.X = r.Left;
                 t.Y = r.Top;
-                if (t.X < 0f)
+                t.X = t.Alignment switch
                 {
-                    t.X = 0f;
-                }
+                    TextAlignment.Center => r.Left + (r.Width - w) / 2f,
+                    TextAlignment.Right => r.Left + (r.Width - w),
+                    _ => r.Left,
+                };
+                if (t.X < r.Left) t.X = r.Left;
+                if (t.X < 0f) t.X = 0f;
                 break;
             case Orientation.Angle90:
-            case Orientation.Angle90_Vertical:
                 t.X = r.Right;
-                t.Y = r.Top;
+                t.Y = t.Alignment switch
+                {
+                    TextAlignment.Center => r.Top + (r.Height - w) / 2f,
+                    TextAlignment.Right => r.Top + (r.Height - w),
+                    _ => r.Top,
+                };
                 break;
             case Orientation.Angle180:
-                t.X = r.Right;
                 t.Y = r.Bottom;
-                if (t.X < 0f)
+                t.X = t.Alignment switch
                 {
-                    t.X = 0f;
-                }
-                break;
-            case Orientation.Angle180_Vertical:
-                t.X = r.Right;
-                t.Y = r.Bottom;
+                    TextAlignment.Center => r.Right - (r.Width - w) / 2f,
+                    TextAlignment.Right => r.Right - (r.Width - w),
+                    _ => r.Right,
+                };
+                if (t.X > r.Right) t.X = r.Right;
+                if (t.X < 0f && t.Alignment == TextAlignment.Left) t.X = 0f;
                 break;
             case Orientation.Angle270:
-            case Orientation.Angle270_Vertical:
                 t.X = r.Left;
-                t.Y = r.Bottom;
+                t.Y = t.Alignment switch
+                {
+                    TextAlignment.Center => r.Bottom - (r.Height - w) / 2f,
+                    TextAlignment.Right => r.Bottom - (r.Height - w),
+                    _ => r.Bottom,
+                };
+                if (t.Y > r.Bottom) t.Y = r.Bottom;
                 break;
             case Orientation.Angle0_Vertical:
-                t.X = r.Left;
                 t.Y = r.Top;
+                t.X = t.Alignment switch
+                {
+                    TextAlignment.Center => r.Left + (r.Width - v) / 2f,
+                    TextAlignment.Right => r.Left + (r.Width - v),
+                    _ => r.Left,
+                };
                 break;
+            case Orientation.Angle90_Vertical:
+                t.X = r.Right;
+                t.Y = t.Alignment switch
+                {
+                    TextAlignment.Center => r.Top + (r.Height - v) / 2f,
+                    TextAlignment.Right => r.Top + (r.Height - v),
+                    _ => r.Top,
+                };
+                break;
+            case Orientation.Angle180_Vertical:
+                t.Y = r.Bottom;
+                t.X = t.Alignment switch
+                {
+                    TextAlignment.Center => r.Right - (r.Width - v) / 2f,
+                    TextAlignment.Right => r.Right - (r.Width - v),
+                    _ => r.Right,
+                };
+                break;
+            case Orientation.Angle270_Vertical:
+                t.X = r.Left;
+                t.Y = t.Alignment switch
+                {
+                    TextAlignment.Center => r.Bottom - (r.Height - v) / 2f,
+                    TextAlignment.Right => r.Bottom - (r.Height - v),
+                    _ => r.Bottom,
+                };
+                break;
+        }
+    }
+
+    /// <summary>Замер строки для MeasureAdjustPositionEZPL (ширина строки и ширина знака sizeV.Width).</summary>
+    private float MeasureTextDots(EzpxText t, string dm, out float charW)
+    {
+        charW = 0f;
+        if (dm.Length == 0) dm = " ";
+        try
+        {
+            using var probe = new System.Drawing.Bitmap(1, 1);
+            using var g = System.Drawing.Graphics.FromImage(probe);
+            float em = t.FontType == FontSource.TrueType_Font
+                ? Math.Max(1f, (float)Math.Round(Dpi / 72f * t.FontHeight, 0))
+                : t.FontType == FontSource.BuiltIn_Bitmap_Font ? BuiltInScreenFont(t.FontId).Pixels : Math.Max(8f, t.FontHeight);
+            string family = t.FontType == FontSource.BuiltIn_Bitmap_Font ? BuiltInScreenFont(t.FontId).Family : t.FontFamily;
+            if (string.IsNullOrWhiteSpace(family)) family = "Microsoft Sans Serif";
+            var style = (t.Bold ? System.Drawing.FontStyle.Bold : 0) | (t.Italic ? System.Drawing.FontStyle.Italic : 0);
+            using var font = new System.Drawing.Font(family, em, style, System.Drawing.GraphicsUnit.Pixel);
+            using var format = new System.Drawing.StringFormat(System.Drawing.StringFormat.GenericTypographic);
+            float w = g.MeasureString(dm, font, 32767, format).Width;
+            charW = g.MeasureString("W", font, 32767, format).Width;
+            if (t.FontType != FontSource.TrueType_Font)
+            {
+                w *= t.FontWidth;
+                charW *= t.FontWidth;
+            }
+            return w;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            charW = Math.Max(1f, t.FontHeight);
+            return Math.Max(1f, dm.Length * t.FontHeight);
         }
     }
 
@@ -154,12 +231,9 @@ public sealed partial class EzplJob
                 x = posX + lineNo * advX;
                 y = posY + lineNo * advY;
             }
-            if (t.Name.Length > 0 && t.Name[0] == 'A')
-            {
-                bool selfAlign = SelfAligns(t);
-                var (ax, ay) = selfAlign ? AlignedStart(t, x, y, line, dotsPerPoint) : (x, y);
-                AppendTextCommand(sb, t, ax, ay, line, dotsPerPoint, alignSuffix: !selfAlign);
-            }
+            bool selfAlign = SelfAligns(t);
+            var (ax, ay) = selfAlign ? AlignedStart(t, x, y, line, dotsPerPoint) : (x, y);
+            AppendTextCommand(sb, t, ax, ay, line, dotsPerPoint, alignSuffix: !selfAlign);
             lineNo++;
         }
         return sb.ToString();
@@ -281,7 +355,7 @@ public sealed partial class EzplJob
                 return PrinterTextWidth.Measure(family, 0, pixels, (int)t.FontWidth, t.TextSpace, line);
             }
             default:
-                throw new NotSupportedException($"Выравнивание портом для шрифта {t.FontType} не перенесено (принтер без P2/P3).");
+                return MeasureTextDots(t, line, out _);
         }
     }
 
@@ -313,9 +387,14 @@ public sealed partial class EzplJob
             int style = (t.Bold ? 1 : 0) | (t.Italic ? 2 : 0) | (t.Underline ? 4 : 0) | (t.Strikeout ? 8 : 0);
             h = GdiPlusFonts.FontHeight(t.FontFamily, style, emPixels);
         }
+        else if (t.FontType == FontSource.TrueType_Font || t.FontType == FontSource.DownLoad_Bitmap_Font)
+        {
+            int emPixels = Math.Max(1, (int)Math.Round(Dpi / 72f * t.FontHeight, 0));
+            h = GdiPlusFonts.FontHeight(string.IsNullOrWhiteSpace(t.FontFamily) ? "Microsoft Sans Serif" : t.FontFamily, 0, emPixels);
+        }
         else
         {
-            throw new NotSupportedException("Многострочный текст этим шрифтом принтера (шаг строки) не перенесён.");
+            h = Math.Max(1, (int)Math.Round(t.FontHeight, 0));
         }
         (int X, int Y) advance = t.Direction switch
         {

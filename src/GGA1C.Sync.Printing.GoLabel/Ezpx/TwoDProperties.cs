@@ -139,6 +139,9 @@ public static class TwoDProperties
     private static TwoDFieldSpec RemovePaddingField() =>
         Bool(RemovePaddingKey, "без проб/0", GBase, false, false) with { AsElement = true };
 
+    private static TwoDFieldSpec CenterOnPrintField() =>
+        Bool("CenterOnPrint", "Центр при печати", GBase, false, false);
+
     private static TwoDFieldSpec ToAsciiField() =>
         Bool("bReplaceSpecialCharFromDB", "Преобразование <XX> в базе данных в символы ASCII", GBase, false, false) with { AsElement = true };
 
@@ -303,6 +306,10 @@ public static class TwoDProperties
                     1 => "Numeric", 2 => "AlphaNumeric", 3 => "Byte", 4 => "Kanji", _ => "Auto",
                 };
             }
+            else if (f.Key == "CenterOnPrint")
+            {
+                value = (string?)e.Attribute("PageAlignment") == "Center" ? "true" : "false";
+            }
             else if (f.Kind == TwoDFieldKind.Bool)
             {
                 var def = f.DefaultValue == "true";
@@ -384,6 +391,13 @@ public static class TwoDProperties
                 continue;
             }
 
+            if (f.Key == "CenterOnPrint")
+            {
+                bool center = merged[f.Key] == "true";
+                SetNode(e, "PageAlignment", center ? "Center" : "None", asElement: false);
+                shape.PageAlignment = center ? PageAlignment.Center : PageAlignment.None;
+                continue;
+            }
             var xmlValue = f.Kind == TwoDFieldKind.Bool ? merged[f.Key]
                 : raster.TypeName == "QRCode" && f.Key == "ErrorCorrectionLevel"
                     ? ((int)merged[f.Key][0]).ToString(Ci)
@@ -864,6 +878,8 @@ public static class TwoDProperties
             list.Add(RemovePaddingField());
             if (key is "Aztec" or "Pdf417" or "DataMatrix" or "QRCode" or "MicroPdf417")
                 list.Add(ToAsciiField());
+            if (key is "GS1DataBar" or "Pdf417" or "MaxiCode" or "DataMatrix" or "QRCode" or "MicroPdf417")
+                list.Add(CenterOnPrintField());
             map[key] = list;
         }
         return map;

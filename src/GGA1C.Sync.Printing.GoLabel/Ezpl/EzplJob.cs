@@ -256,7 +256,7 @@ public sealed partial class EzplJob
                     formatType = g.FormatType;
                     break;
             }
-            if (formatType != "None" || shape.PageAlignment == PageAlignment.Center)
+            if (formatType != "None")
             {
                 return false;
             }
@@ -434,13 +434,10 @@ public sealed partial class EzplJob
             {
                 var shape = shapes[k];
                 if (!shape.IsPrint) continue;
-                if (shape.PageAlignment == PageAlignment.Center)
-                {
-                    throw new NotSupportedException("Выравнивание объекта по центру страницы не перенесено.");
-                }
                 if (shape.IsPrint && !OutOfPageArea(shape))
                 {
-                    PrintShape(shape, x, y, output);
+                    var (px, py) = PageAlignOffset(shape, x, y);
+                    PrintShape(shape, px, py, output);
                 }
             }
             if (number > 1)
@@ -503,13 +500,10 @@ public sealed partial class EzplJob
                     {
                         var shape = shapes[k];
                         if (!shape.IsPrint) continue;
-                        if (shape.PageAlignment == PageAlignment.Center)
-                        {
-                            throw new NotSupportedException("Выравнивание объекта по центру страницы не перенесено.");
-                        }
                         if (shape.IsPrint && !OutOfPageArea(shape))
                         {
-                            PrintShape(shape, x, y, output);
+                            var (px, py) = PageAlignOffset(shape, x, y);
+                        PrintShape(shape, px, py, output);
                         }
                     }
                 }

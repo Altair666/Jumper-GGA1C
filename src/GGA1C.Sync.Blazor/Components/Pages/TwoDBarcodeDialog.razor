@@ -102,15 +102,15 @@
                                     {
                                         var position = i;
                                         var pair = _dlAttrs[position];
-                                        var rowEnabled = DigitalLinkBuilder.IsAttrRowEnabled(position, _dlAttrs);
-                                        <div class="twod-dl-attr-row" @key="position">
-                                            <input type="text" aria-label="@($"Data Attributes Key {position + 1}")" maxlength="20"
-                                                   disabled="@(!rowEnabled)" value="@pair.Key"
-                                                   @onchange="e => OnDlAttrKeyChange(position, e)" />
-                                            <input type="text" aria-label="@($"Data Attributes Value {position + 1}")" maxlength="200"
-                                                   disabled="@(!rowEnabled)" value="@pair.Value"
-                                                   @onchange="e => OnDlAttrValueChange(position, e)" />
-                                        </div>
+                                        @if (DigitalLinkBuilder.IsAttrRowEnabled(position, _dlAttrs))
+                                        {
+                                            <div class="twod-dl-attr-row" @key="position">
+                                                <input type="text" aria-label="@($"Data Attributes Key {position + 1}")" maxlength="20"
+                                                       value="@pair.Key" @onchange="e => OnDlAttrKeyChange(position, e)" />
+                                                <input type="text" aria-label="@($"Data Attributes Value {position + 1}")" maxlength="200"
+                                                       value="@pair.Value" @onchange="e => OnDlAttrValueChange(position, e)" />
+                                            </div>
+                                        }
                                     }
                                 </div>
                             </fieldset>
@@ -159,6 +159,10 @@
                                 <MudSwitch T="bool" Class="twod-switch" Label="Не печатать объект" Color="Color.Primary" Size="MudBlazor.Size.Small"
                                            Value="@(!_print)" ValueChanged="OnNoPrintChanged" />
                                 @SwitchControl(ByKey("bRemovePreZeroAndEmpty"), null)
+                                @if (TwoDProps.FieldsFor(TypeName).Any(f => f.Key == "CenterOnPrint"))
+                                {
+                                    @SwitchControl(ByKey("CenterOnPrint"), null)
+                                }
                                 @if (HasToAscii)
                                 {
                                     @SwitchControl(ByKey("bReplaceSpecialCharFromDB"), null)

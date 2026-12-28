@@ -66,7 +66,7 @@ internal sealed class TextBoxRaster
         _wordWrap = (e.Element("WrapMode")?.Value ?? "WordWrap") == "WordWrap";
         _inverse = !window && EzpxTextProperties.IsInverse(shape);
         _attachTop = !window && EzpxTextProperties.ReadBool(shape, "bSpaceCropping");
-        if ((string?)e.Attribute("FontScript") is { } script && script != "Default" || e.Element("BTrueType") is { } tt && !XmlConvert.ToBoolean(tt.Value)
+        if (e.Element("BTrueType") is { } tt && !XmlConvert.ToBoolean(tt.Value)
             || e.Attribute("BTrueType") is { } ta && !XmlConvert.ToBoolean(ta.Value) || Bool(e.Element("SplitDataByAI")))
         {
             throw new NotSupportedException("Текстовое поле с письмом справа налево или не-TrueType шрифтом не перенесено.");

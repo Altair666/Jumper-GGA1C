@@ -35,13 +35,16 @@ internal static class WindowTextRaster
         bool crop = EzpxTextProperties.ReadBool(shape, "bSpaceCropping");
         bool inverse = EzpxTextProperties.IsInverse(shape);
         var angleDegrees = Float(e.Element("Angle"), 0f);
-        if (Int(e.Element("VerticalKerningOffset")) != 0 || Int(e.Element("CharacterSpacingRate")) != 0
-            || Int(e.Attribute("TextSpace")) != 0
+        float charSpacingRate = Float(e.Element("CharacterSpacingRate"), 0f);
+        int vertKerningPct = Int(e.Element("VerticalKerningOffset"));
+        string fontScript = (string?)e.Attribute("FontScript") ?? "Default";
+        if (Int(e.Attribute("TextSpace")) != 0
             || e.Element("BTrueType") is { } tt && !XmlConvert.ToBoolean(tt.Value)
-            || (string?)e.Attribute("FontScript") is { } script && script != "Default")
+            || fontScript is not ("Default" or "Hebrew"))
         {
-            throw new NotSupportedException("WindowText с особыми интервалами, письмом справа налево или не-TrueType шрифтом не перенесён.");
+            throw new NotSupportedException("WindowText с нестандартным TextSpace, не-TrueType шрифтом или неизвестным письмом не перенесён.");
         }
+        bool hebrew = fontScript == "Hebrew";
         bool vertical = shape.Direction >= Orientation.Angle0_Vertical;
         var direction = (Orientation)((int)shape.Direction % 4);
         if (dispData == "")
@@ -66,9 +69,30 @@ internal static class WindowTextRaster
         SizeF size = measure.MeasureString(dispData, font, 32767, defaultWithTypoFlags);
         string[] columns = vertical ? dispData.Replace("\r\n", "\n").Split('\n') : [];
         float columnWidth = 1f, rowHeight = 1f;
+        if (charSpacingRate != 0f && !vertical)
+        {
+            float extra = (float)Math.Round(points * (dpi / measure.DpiX) * charSpacingRate, 0);
+            float maxLine = 1f;
+            foreach (var rawLine in dispData.Replace("\r\n", "\n").Split('\n'))
+            {
+                float sum = 0f;
+                foreach (char ch in rawLine)
+                {
+                    sum += measure.MeasureString(ch.ToString(), font, 32767, typographic).Width + extra;
+                }
+                maxLine = Math.Max(maxLine, sum);
+            }
+            size = new SizeF(maxLine, size.Height);
+        }
+        if (vertKerningPct != 0 && !vertical)
+        {
+            float baseH = measure.MeasureString("H", font, 32767, typographic).Height;
+            size = new SizeF(size.Width, baseH * (1f + vertKerningPct / 100f) * (dispData.Count(c => c == '\n') + 1));
+        }
         if (vertical)
         {
             rowHeight = measure.MeasureString("H", font, 32767, typographic).Height;
+            if (vertKerningPct != 0) rowHeight *= 1f + vertKerningPct / 100f;
             foreach (var column in columns)
             foreach (char c in column)
                 columnWidth = Math.Max(columnWidth, measure.MeasureString(c.ToString(), font, 32767, typographic).Width);
@@ -114,6 +138,12 @@ internal static class WindowTextRaster
                     format.Alignment = StringAlignment.Near;
                     break;
             }
+            if (hebrew)
+            {
+                format.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
+                format.Alignment = StringAlignment.Far;
+                anchor = num3;
+            }
             g.ScaleTransform(fontWidth / fontHeight, 1f);
             using var drawFont = new Font(family, points * (dpi / g.DpiX), style);
             var brush = inverse ? Brushes.White : Brushes.Black;
@@ -133,6 +163,27 @@ internal static class WindowTextRaster
                 var bounds = glyphs.GetBounds();
                 float scale = fontWidth / fontHeight;
                 trim = new RectangleF(bounds.X * scale, bounds.Y, bounds.Width * scale, bounds.Height);
+            }
+            else if (charSpacingRate != 0f && !vertical)
+            {
+                float extra = (float)Math.Round(points * (dpi / g.DpiX) * charSpacingRate, 0);
+                string[] drawLines = dispData.Replace("\r\n", "\n").Split('\n');
+                float stepY = (size.Height) / Math.Max(1, drawLines.Length);
+                for (int row = 0; row < drawLines.Length; row++)
+                {
+                    string ln = drawLines[row];
+                    float lineW = 0f;
+                    foreach (char ch in ln)
+                        lineW += g.MeasureString(ch.ToString(), drawFont, 32767, format).Width + extra;
+                    float cx = format.Alignment == StringAlignment.Center ? anchor - lineW / 2f
+                        : format.Alignment == StringAlignment.Far || hebrew ? anchor - lineW : 0f;
+                    foreach (char ch in ln)
+                    {
+                        string cs = ch.ToString();
+                        g.DrawString(cs, drawFont, brush, cx, row * stepY, format);
+                        cx += g.MeasureString(cs, drawFont, 32767, format).Width + extra;
+                    }
+                }
             }
             else
             {

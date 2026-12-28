@@ -754,8 +754,8 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 .twod-muted { opacity: .85; font-size: 11.5px; line-height: 1.3; }
 .twod-switches-inline { display: flex; flex-wrap: wrap; gap: 2px 22px; align-items: center; margin: 2px 0; }
 .twod-switch-item { display: inline-flex; align-items: center; }
-.twod-barcode-dialog .twod-switch { margin: 0; }
-.twod-barcode-dialog .twod-switch .mud-typography { font: inherit; }
+.sync-linear-barcode-dialog .twod-switch { margin: 0; }
+.sync-linear-barcode-dialog .twod-switch .mud-typography { font: inherit; }
 .twod-basic-checks { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; margin-left: 2px; align-items: flex-start; }
 .twod-top-select { margin-bottom: 6px; }
 .twod-top-select select { width: 100%; display: block; }
@@ -793,3 +793,40 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
     .linear-barcode-switches { grid-template-columns: 1fr; }
     .linear-barcode-layout { grid-template-columns: minmax(0, 1fr); min-height: 0; gap: 0; }
 }
+
+/* Окно текста (двойной клик): вкладки GoLabel II, шрифты, выравнивание, фильтр/замена и truncate. */
+.text-object-dialog .linear-barcode-tabs { max-width: 640px; }
+.sync-linear-barcode-dialog .text-subtabs button { font-size: 11px; padding: 2px 5px; }
+.sync-linear-barcode-dialog select.text-listbox { width: 100%; min-height: 0; background: var(--barcode-paper); padding: 2px; }
+.text-list-fieldset { padding: 4px 8px 8px; }
+.text-ttot-extra { margin-top: 6px; }
+.text-ttot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.text-ttot-row select { max-width: 170px; }
+.text-style-checks { display: flex; gap: 14px; margin-top: 6px; }
+.text-style-checks label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.text-size-rows { margin-top: 6px; margin-bottom: 6px; }
+.text-align-row { margin-top: 4px; }
+.text-inner-group { margin-top: 8px; }
+.text-checks-inline { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+.text-angle-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.text-angle-row input[type=range] { flex: 1; min-width: 0; }
+.text-angle-value { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+.text-align-lcr { display: flex; gap: 6px; }
+.text-align-lcr button { flex: 1; }
+.sync-linear-barcode-dialog .text-align-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.sync-linear-barcode-dialog .text-align-grid button { min-height: 26px; padding: 2px 4px; font-size: 11px; }
+.text-line-spacing { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.text-line-spacing select { flex: 1; min-width: 0; }
+.text-multiple { display: inline-flex; align-items: center; gap: 4px; }
+.text-multiple input[type=number] { width: 58px; }
+.sync-linear-barcode-dialog .text-fmt-radios { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
+.text-fmt-radios .text-fmt-radio { display: flex; align-items: flex-start; gap: 6px; margin: 0; cursor: pointer; }
+.text-fmt-radios .text-fmt-radio input[type=radio] { margin: 3px 0 0; flex: 0 0 auto; }
+.text-full-input { width: 100%; box-sizing: border-box; }
+.twod-muted { display: block; margin-top: 3px; opacity: .75; }
+.text-trunc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+.text-trunc-row .linear-barcode-check { margin: 0; }
+.text-trunc-row input[type=number] { width: 74px; flex: 0 0 auto; }
+.text-replace-buttons { margin-top: 6px; }
+.text-replace-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 140px; overflow: auto; border: 1px solid var(--barcode-line); }
+.sync-linear-barcode-dialog .text-replace-list button { width: 100%; text-align: left; border: 0; display: block; overflow-wrap: anywhere; border-bottom: 1px solid var(--barcode-line); }

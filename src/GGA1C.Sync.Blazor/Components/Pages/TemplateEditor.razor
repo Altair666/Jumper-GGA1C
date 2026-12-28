@@ -1948,27 +1948,7 @@ else
 
     private bool _textDetailsOpen;
 
-    private async Task OnTextShapeDoubleClicked(int index)
-    {
-        if (Busy || SettingsOpen || _textDetailsOpen
-            || Model?.Shapes.FirstOrDefault(shape => shape.Index == index) is not { } target || !IsTextBlock(target))
-            return;
-
-        _textDetailsOpen = true;
-        try
-        {
-            await OnShapeClicked(index, false);
-            var dialog = await DialogService.ShowAsync<TextObjectDetailsDialog>("Дополнительные настройки",
-                new DialogParameters<TextObjectDetailsDialog> { { d => d.KindCaption, target.KindCaption } },
-                new DialogOptions { CloseOnEscapeKey = true });
-            await dialog.Result;
-        }
-        finally
-        {
-            _textDetailsOpen = false;
-            await InvokeAsync(StateHasChanged);
-        }
-    }
+    private Task OnTextShapeDoubleClicked(int index) => OnTextShapeDoubleClickedDialogAsync(index);
 
     private void SelectShape(int? index, bool additive)
     {

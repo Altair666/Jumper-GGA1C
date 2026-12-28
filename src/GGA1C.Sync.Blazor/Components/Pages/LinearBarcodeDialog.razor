@@ -98,24 +98,32 @@
                     }
                     else
                     {
-                        <fieldset>
-                            <legend>Основные настройки</legend>
-                            <label>Имя объекта <input maxlength="128" placeholder="@(Target == null ? "Автоматически" : "Имя объекта")" value="@_label" @oninput="e => SetLabelAsync(Text(e))" /></label>
-                            <label>Поворот
-                                <select value="@_settings.Rotation" @onchange="e => ChangeAsync(_settings with { Rotation = Integer(e) ?? 0 })">
-                                    @foreach (var direction in Directions)
-                                    {
-                                        <option value="@direction">@(direction)°</option>
-                                    }
-                                </select>
-                            </label>
-                            <div class="linear-barcode-switches">
-                                <MudSwitch T="bool" Label="Заблокировать" Size="MudBlazor.Size.Small" Color="Color.Error" @bind-Value="_locked" />
-                                <MudSwitch T="bool" Label="Не печатать" Size="MudBlazor.Size.Small" Color="Color.Error" Value="@(!_print)" ValueChanged="v => _print = !v" />
-                                <MudSwitch T="bool" Label="Центр при печати" Size="MudBlazor.Size.Small" Color="Color.Primary" Value="@(_settings.CenterOnPrint == true)"
-                                           ValueChanged="v => ChangeAsync(_settings with { CenterOnPrint = v })" />
-                                <MudSwitch T="bool" Label="без проб/0" Size="MudBlazor.Size.Small" Color="Color.Primary" Value="@(_settings.RemoveSerialPadding == true)"
-                                           ValueChanged="v => ChangeAsync(_settings with { RemoveSerialPadding = v })" />
+                        <fieldset class="twod-basic">
+                            <div class="twod-rows">
+                                <div class="twod-row">
+                                    <label class="twod-row-label" for="linear-obj-name">Имя объекта</label>
+                                    <input id="linear-obj-name" type="text" maxlength="128" placeholder="@(Target == null ? "Автоматически" : "Имя объекта")"
+                                           value="@_label" @oninput="e => SetLabelAsync(Text(e))" />
+                                </div>
+                                <div class="twod-row">
+                                    <label class="twod-row-label" for="linear-rotate">Повернуть</label>
+                                    <select id="linear-rotate" value="@_settings.Rotation" @onchange="e => ChangeAsync(_settings with { Rotation = Integer(e) ?? 0 })">
+                                        @foreach (var direction in Directions)
+                                        {
+                                            <option value="@direction">@(direction)°</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="twod-basic-checks">
+                                <MudSwitch T="bool" Class="twod-switch" Label="Заблокировать объект" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                           Value="@_locked" ValueChanged="v => _locked = v" />
+                                <MudSwitch T="bool" Class="twod-switch" Label="Не печатать объект" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                           Value="@(!_print)" ValueChanged="v => _print = !v" />
+                                <MudSwitch T="bool" Class="twod-switch" Label="Центр при печати" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                           Value="@(_settings.CenterOnPrint == true)" ValueChanged="v => ChangeAsync(_settings with { CenterOnPrint = v })" />
+                                <MudSwitch T="bool" Class="twod-switch" Label="без проб/0" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                           Value="@(_settings.RemoveSerialPadding == true)" ValueChanged="v => ChangeAsync(_settings with { RemoveSerialPadding = v })" />
                             </div>
                         </fieldset>
                     }

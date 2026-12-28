@@ -88,9 +88,21 @@ public static class LabelPreview
     /// векторную канву картинками. Векторные (текст принтера, рамки, линии) — null: их рисует
     /// браузер. Растровые размеры — в точках принтера.
     /// </summary>
-    public static (byte[] Png, int WidthDots, int HeightDots, double OffsetXDots, double OffsetYDots, Size SourceSize)? RenderShapePng(EzpxShape shape, float dpi, EzpxTemplate? template = null, IReadOnlyList<object?>? record = null)
+    public static (byte[] Png, int WidthDots, int HeightDots, double OffsetXDots, double OffsetYDots, Size SourceSize)? RenderShapePng(EzpxShape shape, float dpi, EzpxTemplate? template = null, IReadOnlyList<object?>? record = null, string? resolvedData = null, bool usePrintingPipeline = false)
     {
-        string data = PreviewData(shape);
+        string data = resolvedData ?? PreviewData(shape);
+        if (resolvedData == null && usePrintingPipeline && template != null && shape is EzpxGraphic pipelineText)
+        {
+            try
+            {
+                var job = new EzplJob(template, new PrintValues());
+                data = job.PreviewComposedBarcode(pipelineText, record) ?? data;
+            }
+            catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException or FormatException or OverflowException)
+            {
+                // Для диалога текста ошибку конвейера возвращает сервис до отрисовки.
+            }
+        }
         bool compose = shape is EzpxBarCode { ItemInfoCount: > 0 }
             || shape is EzpxRasterShape r2d && TwoDBarcode.IsTwoD(r2d.TypeName)
                 && (r2d.ItemInfoCount > 0 || r2d.Data.Contains('^'));
@@ -113,6 +125,9 @@ public static class LabelPreview
         Size sourceSize = default;
         switch (shape)
         {
+            case EzpxText printerText:
+                bitmap = PrinterTextBitmap(printerText, data, dpi);
+                break;
             case EzpxRasterShape { TypeName: "WindowText" } text:
                 var rendered = RasterShapeBitmaps.WindowTextBitmap(text, data, dpi);
                 bitmap = rendered.Bitmap;
@@ -170,7 +185,9 @@ public static class LabelPreview
             // Белый → прозрачный, как Image.Draw → MakeTransparent(White) у GoLabel: иначе
             // растровые тексты-картинки рисуют на канве белую плашку поверх соседних объектов
             // (замечено пользователем 30.11 на блоках 7 и 9; в печати белого не видно).
-            if (!EzpxTextProperties.IsWindowsText(shape.TypeName) || !EzpxTextProperties.IsInverse(shape))
+            bool inverseText = shape is EzpxText { IsInverse: true }
+                || EzpxTextProperties.IsWindowsText(shape.TypeName) && EzpxTextProperties.IsInverse(shape);
+            if (!inverseText)
                 bitmap.MakeTransparent(Color.White);
             using var stream = new MemoryStream();
             bitmap.Save(stream, ImageFormat.Png);
@@ -316,6 +333,60 @@ public static class LabelPreview
         }
 
         g.DrawImage(bitmap, new Rectangle(x, y, bitmap.Width, bitmap.Height));
+    }
+
+    private static Bitmap? PrinterTextBitmap(EzpxText t, string data, float dpi)
+    {
+        if (data.Length == 0) data = " ";
+        float em;
+        string family;
+        if (t.FontType == FontSource.BuiltIn_Bitmap_Font)
+        {
+            var (fam, px) = GGA1C.Sync.Printing.GoLabel.Fonts.BuiltInScreenFonts.ScreenFont(t.FontId, dpi);
+            family = fam;
+            em = Math.Clamp(px * Math.Max(1f, t.FontHeight), 6f, 400f);
+        }
+        else
+        {
+            family = string.IsNullOrWhiteSpace(t.FontFamily) ? "Microsoft Sans Serif" : t.FontFamily;
+            em = Math.Clamp(t.FontHeight * dpi / 72f, 6f, 400f);
+        }
+        float scaleX = t.FontHeight > 0 ? Math.Clamp(t.FontWidth / t.FontHeight, 0.05f, 20f) : 1f;
+        var style = (t.Bold ? FontStyle.Bold : 0) | (t.Italic ? FontStyle.Italic : 0)
+            | (t.Underline ? FontStyle.Underline : 0) | (t.Strikeout ? FontStyle.Strikeout : 0);
+        Font font;
+        try { font = new Font(family, em, style, GraphicsUnit.Pixel); }
+        catch (ArgumentException) { font = new Font("Microsoft Sans Serif", em, style, GraphicsUnit.Pixel); }
+
+        using (font)
+        using (var probe = new Bitmap(4, 4))
+        using (var mg = Graphics.FromImage(probe))
+        using (var fmt = new StringFormat(StringFormat.GenericTypographic))
+        {
+            mg.TextRenderingHint = Raster.TextBoxRaster.Hint;
+            string[] lines = data.Replace("\r\n", "\n").Split('\n');
+            float maxW = 1f;
+            foreach (var line in lines)
+                maxW = Math.Max(maxW, mg.MeasureString(line.Length == 0 ? " " : line, font, 32767, fmt).Width);
+            float stepY = Math.Max(em, mg.MeasureString("H", font, 32767, fmt).Height);
+            int w = Math.Max(4, (int)Math.Ceiling(maxW * scaleX) + 4);
+            int h = Math.Max(4, (int)Math.Ceiling(stepY * lines.Length) + 4);
+            var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(t.IsInverse ? Color.Black : Color.White);
+                g.TextRenderingHint = Raster.TextBoxRaster.Hint;
+                g.ScaleTransform(scaleX, 1f);
+                using var brush = new SolidBrush(t.IsInverse ? Color.White : Color.Black);
+                for (int i = 0; i < lines.Length; i++)
+                    g.DrawString(lines[i], font, brush, 2f, 2f + i * stepY, fmt);
+            }
+            if (t.Direction is Orientation.Angle90 or Orientation.Angle180 or Orientation.Angle270)
+                bmp.RotateFlip(t.Direction == Orientation.Angle90 ? RotateFlipType.Rotate90FlipNone
+                    : t.Direction == Orientation.Angle180 ? RotateFlipType.Rotate180FlipNone
+                    : RotateFlipType.Rotate270FlipNone);
+            return bmp;
+        }
     }
 
     private static void DrawPrinterText(Graphics g, EzpxText text, int x, int y, bool hidden)

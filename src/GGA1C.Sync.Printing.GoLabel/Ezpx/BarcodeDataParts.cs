@@ -145,6 +145,18 @@ public static class BarcodeDataParts
             bool same = items != null
                 && items.Elements("Item").Count() == wanted.Count
                 && items.Elements("Item").Zip(wanted, (a, b) => XNode.DeepEquals(a, b)).All(x => x);
+            // Без частей в ItemInfoList GoLabel строит одну часть из Data: если parts — ровно этот разбор,
+            // пустой/отсутствующий ItemInfoList оставляем как есть (неизменённое «ОК» не портит XML).
+            bool keptImplicit = false;
+            if (!same && parts.Count == 1 && (items == null || !items.Elements("Item").Any()))
+            {
+                var implied = Split(data).Select(q => new BarcodeDataPart(q.Kind, q.Value, q.LinkItemLabel)).ToList();
+                if (implied.SequenceEqual(parts.Select(q => new BarcodeDataPart(q.Kind, q.Value, q.LinkItemLabel))))
+                {
+                    same = true;
+                    keptImplicit = true;
+                }
+            }
             if (!same)
             {
                 if (items == null)
@@ -154,7 +166,7 @@ public static class BarcodeDataParts
                 }
                 items.ReplaceNodes(wanted);
             }
-            graphic.ItemInfoCount = parts.Count;
+            graphic.ItemInfoCount = keptImplicit ? 0 : parts.Count;
         }
 
         if (dateFormat != graphic.DateFormat)

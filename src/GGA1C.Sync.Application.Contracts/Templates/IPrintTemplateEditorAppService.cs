@@ -56,6 +56,10 @@ public interface IPrintTemplateEditorAppService : IApplicationService
     /// <summary>Применить диалог 2D и сохранить новой версией (по кнопке ОК), позицию не меняет.</summary>
     Task<TemplateEditorDto> UpdateTwoDAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorTwoDDraftDto draft);
 
+    Task<TemplateEditorTextDraftDto> OpenTextAsync(TemplateEditorBarcodeTargetDto target);
+    Task<TemplateTextPreviewDto> PreviewTextEditAsync(TemplateTextPreviewInputDto input);
+    Task<TemplateEditorDto> UpdateTextAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorTextDraftDto draft);
+
     /// <summary>Содержимое текущего файла — для скачивания из редактора.</summary>
     Task<PrintTemplateFileDto> DownloadAsync(int templateId);
 }
@@ -247,6 +251,18 @@ public sealed record TemplateTwoDPreviewInputDto(TemplateEditorBarcodeTargetDto 
 
 public sealed record TemplateTwoDPreviewDto(string? Png, int WidthDots, int HeightDots, double OffsetXDots,
     double OffsetYDots, bool PrintsNative, bool IsValid, string Message, string?[]? PartValues = null);
+
+public sealed record TemplateTextReplaceDto(string Find, string Replace);
+
+public sealed record TemplateEditorTextDraftDto(string Data, string ItemLabel, bool Locked, bool IsPrint,
+    Dictionary<string, string> Values, IReadOnlyList<TemplateTextReplaceDto>? Replacements = null,
+    IReadOnlyList<TemplateBarcodeDataPartDto>? Parts = null, string? DateFormat = null,
+    string? TimeFormat = null, bool UseDisplayedObjectValue = true);
+
+public sealed record TemplateTextPreviewInputDto(TemplateEditorBarcodeTargetDto Target,
+    TemplateEditorTextDraftDto Draft, string?[]? PreviewRecord = null);
+
+public sealed record TemplateTextPreviewDto(string? Png, bool IsValid, string Message, string?[]? PartValues = null);
 
 public class TemplateEditorShapeDto
 {

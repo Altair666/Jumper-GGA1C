@@ -119,7 +119,7 @@ public class TwoDDialogLayoutTests
 
             // bRemovePreZeroAndEmpty и bReplaceSpecialCharFromDB стоят на вкладке «Основные настройки».
             var expected = fields.Select(f => f.Key)
-                .Where(k => k != "bRemovePreZeroAndEmpty" && k != "bReplaceSpecialCharFromDB")
+                .Where(k => k is not ("bRemovePreZeroAndEmpty" or "bReplaceSpecialCharFromDB" or "CenterOnPrint"))
                 .OrderBy(x => x, StringComparer.Ordinal).ToArray();
             placed.Count.ShouldBe(placed.Distinct(StringComparer.Ordinal).Count(), $"{typeName}: поле встречается дважды");
             placed.OrderBy(x => x, StringComparer.Ordinal).ShouldBe(expected);

@@ -34,18 +34,35 @@ public sealed partial class EzplJob
         // Нативный WindowTextBox.PrintMyToString вызывает FillPrintingDataEZPL напрямую.
         if (g.FormatType != "None" && g.TypeName != "WindowTextBox")
             text = EzpxWindowsTextFormat.Render(g, text);
-        if (g.CharFilterRule != "None")
+        string filterRule = g.Element?.Element("CharFilterRule")?.Value ?? g.CharFilterRule;
+        if (!string.IsNullOrEmpty(filterRule) && filterRule != "None")
         {
-            throw new NotSupportedException($"Фильтр символов ({g.CharFilterRule}) не перенесён.");
+            text = DoCharFilter(text, filterRule, (string?)g.Element?.Element("CharFilterData")?.Value ?? "");
         }
-        if (g.ReplaceInfoCount != 0)
+        var replaceItems = g.Element?.Element("ReplaceInfoItems")?.Elements("ReplaceInfo").ToArray();
+        if (replaceItems is { Length: > 0 })
         {
-            throw new NotSupportedException("Замена текста (ReplaceInfoItems) не перенесена.");
+            foreach (var item in replaceItems)
+            {
+                string find = item.Element("FindText")?.Value ?? "";
+                string replace = item.Element("ReplaceText")?.Value ?? "";
+                if (find.Length > 0)
+                {
+                    text = text.Replace(find, replace);
+                }
+            }
+            if (g.TypeName is "CurvedText" or "WindowText" or "WinWordArt" or "WindowTextBox")
+            {
+                text = text.Trim();
+            }
         }
         text = g.CharTruncateRule.DoTruncate(text);
-        if (g.GetAiFromDigitalLink)
+        bool parseDl = g.Element?.Element("GetAiFromDigitalLink") is { } dlNode
+            ? bool.TryParse(dlNode.Value, out var dlFlag) && dlFlag
+            : g.GetAiFromDigitalLink;
+        if (parseDl)
         {
-            throw new NotSupportedException("GS1 Digital Link не перенесён.");
+            text = GetAiFromDigitalLinkText(text);
         }
         return text;
     }
@@ -608,7 +625,7 @@ public sealed partial class EzplJob
         }
     }
 
-    internal string? PreviewComposedBarcode(EzpxGraphic barcode, IReadOnlyList<object?>? record)
+    public string? PreviewComposedBarcode(EzpxGraphic barcode, IReadOnlyList<object?>? record)
     {
         if (MissingField(GetLinkData(barcode), record)) return null;
         _dataRow = record;

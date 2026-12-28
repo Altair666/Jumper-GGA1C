@@ -197,3 +197,20 @@ PDF417, Micro PDF417, CODABLOCK F, DotCode, Han Xin, MaxiCode, GS1 DataBar, GS1 
 - **Не проверено на физическом принтере**: нативные команды сверены с выводом GoLabel SDK, но реальная
   распечатка каждой символики на принтере Godex ещё не проводилась. `TLC39` и `HIBC*` из таблицы выше
   в эти 11 типов не входят и по-прежнему не перенесены.
+
+## 1.0.37 (2026-12-28) — единая база настроек 1D/2D и окно текста по GoLabel II
+
+- «Центр при печати» реализован централизованно в `EzplJob` (`PageAlignOffset` в `EzplJob.Center.cs`):
+  `PageAlignment=Center` смещает позицию нативной печати по X (и по Y при многостолбцовой раскладке) в пределах
+  ширины этикетки без изменения `BoundRect` фигур в файле шаблона.
+- Окно текста (`TextObjectDetailsDialog.razor` + `.razor.cs`, `OpenTextAsync`/`PreviewTextEditAsync`/
+  `UpdateTextAsync` в `PrintTemplateEditorAppService.Text.cs`, маппинг `TextDialogProperties.cs`) пишет XML
+  идемпотентно: значения сравниваются перед записью, списки замены, усечение и `BoundRect` перестраиваются только
+  при отличии — иначе `HasXmlChanges` не ставится и «ОК» без правок не создаёт пустую версию.
+- Единицы XML: `CharacterSpacingRate` — доля (`"0.1"` = 10 %), `Multiple` в атрибуте — десятые доли (`15` = 1.5).
+  Диалог держит в `Values` проценты и отображаемое число, конверсию выполняет `TextDialogProperties`.
+- Порядок подготовки текста в печати совпадает с `Graphic.FillPrintingData`: переменные → формат (кроме
+  `WindowTextBox`) → `CharFilterRule` → `ReplaceInfoItems` (trim после замены только у `CurvedText`, `WindowText`,
+  `WinWordArt`, `WindowTextBox`) → `CharTruncateRule` → AI из Digital Link URL.
+- Браузерная проверка — только с закрытием «Отменой» (без «ОК» и без «Сохранить» на странице). На физическом
+  принтере не проверялось.
