@@ -173,6 +173,18 @@ PDF417, Micro PDF417, CODABLOCK F, DotCode, Han Xin, MaxiCode, GS1 DataBar, GS1 
     идёт через `EzplJob.FillPrintingData` (`PreviewComposedBarcode`/`PreviewPartValues` расширены до
     `EzpxGraphic`) и в `LabelPreview.RenderShapePng` для 2D. Флажок `bRemovePreZeroAndEmpty` пишется
     дочерним элементом (как в сериализаторе GoLabel) и обновляет модель.
+  - Правка 1.0.36 (по замечанию пользователя про Digital Link и переключатели): для QR и DataMatrix
+    добавлена вкладка `Digital Link` второй по порядку (`TwoDProperties.DialogTabs`), конструктор URI
+    `Ezpx/DigitalLinkBuilder.cs` повторяет `UC_DigitalLink` и таблицу `QlabelDlg.Wizard` (21 AI, квалификаторы
+    22/10/21 и 254, 4 пары Data Attributes). Сборка URI записывает части дерева через `BarcodeDataParts.Split`,
+    поэтому `Data` и `ItemInfoList` совпадают; флаг `DigitalLink` влияет на печать так же, как в GoLabel SDK
+    (снимает `bGS1`, сама строка кодируется напрямую). Переключатели `bGS1` и `DigitalLink` в диалоге и на
+    «Основных настройках» — единые `MudSwitch` с общим классом `twod-switch`; подсказки перенесены в `title`.
+    Перенесён `bReplaceSpecialCharFromDB` («Преобразование <XX> в базе данных в символы ASCII», дочерний элемент
+    XML, только 5 символик как в `BaseObjectForm.BaseInitial`): `SpecialCharConverter` заменяет обозначения
+    `<SOH>`…`<DEL>` (включая FNC в `Ê`/`Å`/`Ä`/`É` и вариант `<<US>`/`<US>`) в данных поля `^F`, заглушка
+    `NotSupportedException` в `EzplJob` снята. Из диалога убраны «Разбить GS1 AI» и режим «Строка целиком…»,
+    из превью — служебные подписи режима/размера и мерцающее «Проверка…». Распечатка на принтере не проверена.
   - Клиент: `TwoDBarcodeDialog.razor` (повторяет разметку и стили `LinearBarcodeDialog`, `InputFile` до 2 МБ),
     `TwoDFieldsEditor.razor` (общий рендерер полей для диалога и панели с пересчётом точек в единицы линейки),
     `TemplateEditor.TwoD.cs` + мост JS `TwoDShapeDoubleClicked` (`data-twod-details="true"`, `?v=twod-edit`).

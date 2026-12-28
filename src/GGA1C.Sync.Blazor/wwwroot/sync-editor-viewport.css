@@ -750,22 +750,40 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 .twod-row-control select, .twod-row-control input[type=text], .twod-control-inner select, .twod-control-inner input[type=text] { width: 100%; }
 .twod-num { display: flex; align-items: center; gap: 6px; }
 .twod-num input { width: min(120px, 100%); flex: 1 1 auto; }
-.twod-checks { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 2px; }
 .twod-row-wrap { margin: 2px 0; }
-.twod-hint { display: block; margin: 1px 0 2px; font-size: 11.5px; }
 .twod-muted { opacity: .85; font-size: 11.5px; line-height: 1.3; }
-.twod-basic-checks { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; margin-left: 2px; }
-.twod-basic-checks .mud-typography { font: inherit; }
+.twod-switches-inline { display: flex; flex-wrap: wrap; gap: 2px 22px; align-items: center; margin: 2px 0; }
+.twod-switch-item { display: inline-flex; align-items: center; }
+.twod-barcode-dialog .twod-switch { margin: 0; }
+.twod-barcode-dialog .twod-switch .mud-typography { font: inherit; }
+.twod-basic-checks { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; margin-left: 2px; align-items: flex-start; }
 .twod-top-select { margin-bottom: 6px; }
 .twod-top-select select { width: 100%; display: block; }
+.twod-barcode-dialog .linear-barcode-preview { display: flex; align-items: center; justify-content: center; }
+.twod-barcode-dialog .linear-barcode-preview img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
 .twod-logo-group { margin-top: 6px; }
-.twod-logo-inner { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: center; }
-.twod-logo-pic { height: 72px; display: grid; place-items: center; background: #fff; border: 1px solid var(--barcode-line); overflow: hidden; }
-.twod-logo-pic img { max-width: 88px; max-height: 68px; object-fit: contain; }
-.twod-logo-buttons { display: grid; gap: 5px; }
-.twod-logo-buttons input[type=file] { width: 100%; font-size: 11px; padding: 1px 3px; }
-.twod-logo-buttons button { height: 26px; text-align: left; }
-.twod-preview-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 5px; font-size: 12px; }
+.twod-logo-inner { --twod-logo-btn-h: 22px; --twod-logo-btn-gap: 6px; display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 10px; align-items: center; }
+.twod-logo-pic { width: 56px; height: calc(2 * var(--twod-logo-btn-h) + var(--twod-logo-btn-gap)); display: grid; place-items: center; background: #fff; border: 1px solid var(--barcode-line); box-sizing: border-box; overflow: hidden; }
+.twod-logo-pic img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.twod-logo-buttons { display: flex; flex-direction: column; justify-content: space-between; gap: var(--twod-logo-btn-gap); margin: 0; padding: 0; }
+.twod-logo-btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; margin: 0; height: var(--twod-logo-btn-h); width: 98px; min-height: 0; padding: 0 8px; font-size: 12px; line-height: 1; color: var(--barcode-ink); background: var(--barcode-paper); border: 1px solid var(--barcode-line); border-radius: 2px; cursor: pointer; text-align: center; white-space: nowrap; text-decoration: none; }
+.sync-linear-barcode-dialog .twod-logo-group .twod-logo-btn { height: var(--twod-logo-btn-h); width: 98px; min-height: 0; padding: 0 8px; background: var(--barcode-paper); border: 1px solid var(--barcode-line); border-radius: 2px; color: var(--barcode-ink); font-size: 12px; line-height: 1; }
+.sync-linear-barcode-dialog .twod-logo-group .twod-logo-btn:is(:hover, :focus-visible) { background: var(--barcode-active); outline: none; }
+.sync-linear-barcode-dialog .twod-logo-group button.twod-logo-btn:disabled { opacity: .56; cursor: default; }
+.twod-logo-btn .twod-logo-file { display: none; }
+.twod-logo-desc { font-size: 12px; line-height: 1.3; color: inherit; opacity: .9; }
+.twod-dl-main { border: 0; margin: 0; padding: 0; min-width: 0; max-height: 460px; overflow-y: auto; display: block; }
+.sync-linear-barcode-dialog .twod-dl-main:disabled { opacity: 1; }
+.twod-dl-block { margin-bottom: 7px; }
+.twod-dl-block label { display: block; margin-bottom: 2px; line-height: 1.25; }
+.twod-dl-block input[type=text], .twod-dl-block select { display: block; width: 100%; box-sizing: border-box; margin-top: 0; }
+.twod-dl-block select { margin-bottom: 4px; }
+.twod-dl-section { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--barcode-line); }
+.twod-dl-section-title { font-weight: 600; margin-bottom: 4px; }
+.twod-dl-attr-head { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 6px; font-size: 12px; margin-bottom: 2px; }
+.twod-dl-attr-row { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 6px; margin-bottom: 4px; }
+.twod-dl-attr-row input[type=text] { width: 100%; box-sizing: border-box; }
+.twod-dl-invalid { background: #ffd4d4 !important; color: #232329 !important; }
 .twod-full-input { width: 100%; }
 .twod-data-footer { margin-top: 6px; display: flex; justify-content: flex-end; }
 .twod-part-editor label:not(.linear-barcode-check) { display: block; margin-top: 5px; }

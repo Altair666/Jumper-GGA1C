@@ -346,7 +346,7 @@ public sealed partial class EzplJob
                                         text += _dataRow[num2]?.ToString();
                                         if (g.ReplaceSpecialCharFromDB)
                                         {
-                                            throw new NotSupportedException("Замена спецсимволов из базы не перенесена.");
+                                            text = SpecialCharConverter.Convert(text);
                                         }
                                     }
                                 }

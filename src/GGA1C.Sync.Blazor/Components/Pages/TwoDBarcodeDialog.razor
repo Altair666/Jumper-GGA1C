@@ -45,6 +45,77 @@
                             </div>
                         </fieldset>
                     }
+                    else if (_tab == "dl")
+                    {
+                        <fieldset class="twod-dl-fieldset">
+                            <legend>Digital Link</legend>
+                            <fieldset class="twod-dl-main" disabled="@(!IsDigitalLink)">
+                                <div class="twod-dl-block">
+                                    <label for="twod-dl-resolver">GS1 Resolver</label>
+                                    <input id="twod-dl-resolver" type="text" maxlength="512" class="@DlInputClass(DigitalLinkBuilder.IsResolverValid(_dlResolver))"
+                                           value="@_dlResolver" @onchange="OnDlResolverChange" />
+                                </div>
+                                <div class="twod-dl-block">
+                                    <label for="twod-dl-ai">Primary Identification Key</label>
+                                    <select id="twod-dl-ai" value="@_dlAi" @onchange="OnDlAiChange">
+                                        @foreach (var item in DigitalLinkBuilder.PrimaryKeys)
+                                        {
+                                            <option value="@item.Code">@item.Caption</option>
+                                        }
+                                    </select>
+                                    <input type="text" aria-label="Значение первичного ключа" maxlength="@DigitalLinkBuilder.MaxLengthOf(_dlAi)"
+                                           class="@DlInputClass(DigitalLinkBuilder.IsLengthValid(_dlAi, _dlPrimary))"
+                                           value="@_dlPrimary" @onchange="OnDlPrimaryChange" />
+                                </div>
+                                @if (DigitalLinkBuilder.HasKeyQualifiers(_dlAi))
+                                {
+                                    <div class="twod-dl-section">
+                                        <div class="twod-dl-section-title">Key Qualifiers</div>
+                                        @if (_dlAi == "01")
+                                        {
+                                            <div class="twod-dl-block">
+                                                <label for="twod-dl-ai22">(22) Consumer product variant</label>
+                                                <input id="twod-dl-ai22" type="text" maxlength="@Ai22MaxLength" value="@_dlAi22" @onchange="OnDl22Change" />
+                                            </div>
+                                            <div class="twod-dl-block">
+                                                <label for="twod-dl-ai10">(10) Batch or lot number</label>
+                                                <input id="twod-dl-ai10" type="text" maxlength="@Ai10MaxLength" value="@_dlAi10" @onchange="OnDl10Change" />
+                                            </div>
+                                            <div class="twod-dl-block">
+                                                <label for="twod-dl-ai21">(21) Serial number</label>
+                                                <input id="twod-dl-ai21" type="text" maxlength="@Ai21MaxLength" value="@_dlAi21" @onchange="OnDl21Change" />
+                                            </div>
+                                        }
+                                        else if (_dlAi == "414")
+                                        {
+                                            <div class="twod-dl-block">
+                                                <label for="twod-dl-ai254">(254) Global Location Number (GLN) extension component</label>
+                                                <input id="twod-dl-ai254" type="text" maxlength="@Ai254MaxLength" value="@_dlAi254" @onchange="OnDl254Change" />
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                                <div class="twod-dl-section">
+                                    <div class="twod-dl-section-title">Data Attributes</div>
+                                    <div class="twod-dl-attr-head" aria-hidden="true"><span>Key</span><span>Value</span></div>
+                                    @for (var i = 0; i < DigitalLinkBuilder.MaxAttrRows; i++)
+                                    {
+                                        var position = i;
+                                        var pair = _dlAttrs[position];
+                                        var rowEnabled = DigitalLinkBuilder.IsAttrRowEnabled(position, _dlAttrs);
+                                        <div class="twod-dl-attr-row" @key="position">
+                                            <input type="text" aria-label="@($"Data Attributes Key {position + 1}")" maxlength="20"
+                                                   disabled="@(!rowEnabled)" value="@pair.Key"
+                                                   @onchange="e => OnDlAttrKeyChange(position, e)" />
+                                            <input type="text" aria-label="@($"Data Attributes Value {position + 1}")" maxlength="200"
+                                                   disabled="@(!rowEnabled)" value="@pair.Value"
+                                                   @onchange="e => OnDlAttrValueChange(position, e)" />
+                                        </div>
+                                    }
+                                </div>
+                            </fieldset>
+                        </fieldset>
+                    }
                     else if (_tab == "cap")
                     {
                         <fieldset>
@@ -61,7 +132,6 @@
                                     <label class="linear-barcode-check"><input type="radio" name="twod-font-mode" checked="@IsBuiltinFont" @onchange="OnBuiltinFontRadio" />Встроенный шрифт</label>
                                     <label class="linear-barcode-check"><input type="radio" name="twod-font-mode" checked="@(!IsBuiltinFont)" @onchange="OnSystemFontRadio" />Системный шрифт</label>
                                 </div>
-                                <small class="twod-muted">Встроенный шрифт — нативная команда принтера B5… (подпись выводит принтер). Системный шрифт — печать растром Q.</small>
                             </fieldset>
                         }
                     }
@@ -84,11 +154,15 @@
                                 </div>
                             </div>
                             <div class="twod-basic-checks">
-                                <MudSwitch T="bool" Label="Заблокировать объект" Color="Color.Error" Size="MudBlazor.Size.Small"
+                                <MudSwitch T="bool" Class="twod-switch" Label="Заблокировать объект" Color="Color.Primary" Size="MudBlazor.Size.Small"
                                            Value="@_locked" ValueChanged="OnLockedChanged" />
-                                <MudSwitch T="bool" Label="Не печатать объект" Color="Color.Error" Size="MudBlazor.Size.Small"
+                                <MudSwitch T="bool" Class="twod-switch" Label="Не печатать объект" Color="Color.Primary" Size="MudBlazor.Size.Small"
                                            Value="@(!_print)" ValueChanged="OnNoPrintChanged" />
-                                @BoolCheck(ByKey("bRemovePreZeroAndEmpty"), null)
+                                @SwitchControl(ByKey("bRemovePreZeroAndEmpty"), null)
+                                @if (HasToAscii)
+                                {
+                                    @SwitchControl(ByKey("bReplaceSpecialCharFromDB"), null)
+                                }
                             </div>
                         </fieldset>
                     }
@@ -147,31 +221,7 @@
                                 }
                             </div>
                         }
-                        @Tool("config_28", "Разбить GS1 AI", CanAddGs1, OpenGs1Async)
                     </div>
-                    @if (_gs1Open)
-                    {
-                        <label>Строка GS1 — исходная или с (01), (10)…
-                            <input class="twod-full-input" value="@_gs1" maxlength="4096" @oninput="OnGs1Input" />
-                        </label>
-                        <div class="linear-barcode-buttons">
-                            <button type="button" disabled="@(Gs1Pieces().Length == 0)" @onclick="ApplyGs1Async">Разбить на части</button>
-                            <button type="button" @onclick="CloseGs1">Закрыть</button>
-                        </div>
-                    }
-                    else if (_wholeOpen)
-                    {
-                        <label style="display:block;margin-top:6px;">Все данные одной строкой
-                            <textarea rows="3" maxlength="4096" class="twod-full-input" value="@WholeData" @onchange="OnWholeDataChange"></textarea>
-                        </label>
-                        <small class="twod-muted">При правке строки части дерева пересобираются по знакам ^F, ^C, ^V, ^D, ^T.</small>
-                    }
-                    else
-                    {
-                        <div class="twod-data-footer">
-                            <button type="button" title="Редактировать всю строку данных сразу (части пересоберутся автоматически)" @onclick="OpenWholeData">Строка целиком…</button>
-                        </div>
-                    }
                 </fieldset>
                 <fieldset>
                     <legend>Предпросмотр</legend>
@@ -180,18 +230,14 @@
                         {
                             <img src="@("data:image/png;base64," + _png)" alt="Предпросмотр 2D штрихкода" />
                         }
-                        else
+                        else if (!_checking)
                         {
-                            <span>@(_checking ? "Проверка…" : "Нет растрового предпросмотра")</span>
+                            <span>Нет растрового предпросмотра</span>
                         }
-                    </div>
-                    <div class="twod-preview-meta">
-                        <span>Размер: @_width × @_height точ.</span>
-                        <span>@(_printsNative ? "Команда EZPL" : "Растр Q (картинка)")</span>
                     </div>
                     <div class="linear-barcode-message" role="status"
                          style="color:@(_isError ? ErrorColor : InfoColor);">
-                        @(_message + (_checking ? " Проверка…" : ""))
+                        @_message
                     </div>
                 </fieldset>
             </section>
@@ -212,11 +258,9 @@
 
     private Task EditPartAsync() { EditPart(); return Task.CompletedTask; }
     private Task BackToTabsAsync() { LeavePart(); return Task.CompletedTask; }
-    private Task OpenGs1Async() { OpenGs1(); return Task.CompletedTask; }
-    private void CloseGs1() => _gs1Open = false;
-    private void OnGs1Input(ChangeEventArgs e) => _gs1 = Text(e);
-    private void OpenWholeData() { _wholeOpen = true; LeavePart(); }
     private void CancelDialog() => Dialog.Cancel();
+
+    private static string? DlInputClass(bool valid) => valid ? null : "twod-dl-invalid";
 
     private RenderFragment Tool(string image, string caption, bool enabled, Func<Task> action) =>
         @<button type="button" class="linear-barcode-icon" title="@caption" aria-label="@caption" disabled="@(!enabled)" @onclick="action">
@@ -224,19 +268,20 @@
         </button>;
 
     private RenderFragment FieldRow(TwoDFieldSpec f, string? label) => @<div class="twod-row" @key="f.Key">
-        <span class="twod-row-label">@(label ?? f.Label)</span>
+        <span class="twod-row-label" title="@f.Hint">@(label ?? f.Label)</span>
         <div class="twod-row-control">@FieldControl(f, label)</div>
     </div>;
 
+    private RenderFragment SwitchControl(TwoDFieldSpec f, string? label) => @<span class="twod-switch-item" @key="f.Key" title="@f.Hint">
+        <MudSwitch T="bool" Class="twod-switch" Label="@(label ?? f.Label)" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                   Disabled="@IsDisabled(f)" Value="@IsTrue(f)" ValueChanged="v => OnSwitchChanged(f, v)" />
+    </span>;
+
     private RenderFragment BoolCheck(TwoDFieldSpec f, string? label) => @<div @key="f.Key">
-        <label class="linear-barcode-check">
+        <label class="linear-barcode-check" title="@f.Hint">
             <input type="checkbox" checked="@IsTrue(f)" disabled="@IsDisabled(f)" @onchange="e => OnFieldBool(f, e)" />
             <span>@(label ?? f.Label)</span>
         </label>
-        @if (f.Hint is { Length: > 0 } bh)
-        {
-            <small class="twod-muted twod-hint">@bh</small>
-        }
     </div>;
 
     private RenderFragment SymbologyRow(TwoDLayoutRow row) => @<div>
@@ -249,10 +294,6 @@
                     {
                         <div class="twod-row-wrap" @key="rf.Key">
                             @FieldRow(rf, row.Label)
-                            @if (rf.Hint is { Length: > 0 } rh)
-                            {
-                                <small class="twod-muted twod-hint">@rh</small>
-                            }
                         </div>
                     }
                     break;
@@ -266,14 +307,14 @@
                     }
                     break;
                 }
-            case "checks":
-                <div class="twod-checks">
+            case "switches":
+                <div class="twod-switches-inline" @key="row.Keys[0]">
                     @foreach (var key in row.Keys)
                     {
                         var cf = ByKey(key);
                         if (cf.IsVisible(_props))
                         {
-                            @BoolCheck(cf, null)
+                            @SwitchControl(cf, row.Label)
                         }
                     }
                 </div>
@@ -289,11 +330,15 @@
                             }
                         </div>
                         <div class="twod-logo-buttons">
-                            <InputFile OnChange="OnLogoFileAsync" accept=".png,.jpg,.jpeg,.bmp,.gif,image/png,image/jpeg,image/bmp,image/gif" aria-label="Выбрать файл логотипа" />
-                            <button type="button" disabled="@(_logo == null)" @onclick="RemoveLogo">Clear Logo</button>
+                            <label class="twod-logo-btn" title="Выбрать файл логотипа">
+                                Select Logo
+                                <InputFile OnChange="OnLogoFileAsync" class="twod-logo-file"
+                                           accept=".png,.jpg,.jpeg,.bmp,.gif,image/png,image/jpeg,image/bmp,image/gif" />
+                            </label>
+                            <button type="button" class="twod-logo-btn" disabled="@(_logo == null)" @onclick="RemoveLogo">Clear Logo</button>
                         </div>
+                        <div class="twod-logo-desc">PNG, JPG, BMP или GIF до 2 МБ. Логотип выводится в центре QR-кода; с логотипом печать идёт растром Q.</div>
                     </div>
-                    <small class="twod-muted">Выберите файл логотипа или нажмите Clear Logo. PNG, JPG, BMP, GIF до 2 МБ. С логотипом QR печатается растром Q.</small>
                 </fieldset>
                 break;
         }

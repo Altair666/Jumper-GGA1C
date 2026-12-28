@@ -53,7 +53,7 @@ public sealed record TwoDFieldSpec
 }
 
 /// <summary>Строка на странице «Настройки символов» диалога 2D по образцу GrpSymblolgySettings GoLabel2.
-/// Kind: "row" (подпись слева, поле справа), "check" (один флажок), "checks" (два флажка в ряд), "logo" (группа Logo QR).</summary>
+/// Kind: "row" (подпись слева, поле справа), "check" (один флажок), "switches" (переключатели в ряд), "logo" (группа Logo QR).</summary>
 public sealed record TwoDLayoutRow(string Kind, IReadOnlyList<string> Keys, string? Label = null);
 
 public sealed record TwoDSymbologyPage(string GroupCaption, bool SampleAndSymbologyAbove, IReadOnlyList<TwoDLayoutRow> Rows);
@@ -137,17 +137,20 @@ public static class TwoDProperties
         ByType.GetValueOrDefault(typeName) ?? [];
 
     private static TwoDFieldSpec RemovePaddingField() =>
-        Bool(RemovePaddingKey, "Удалить пустое поле и 0 серийного номера", GBase, false, false) with { AsElement = true };
+        Bool(RemovePaddingKey, "без проб/0", GBase, false, false) with { AsElement = true };
+
+    private static TwoDFieldSpec ToAsciiField() =>
+        Bool("bReplaceSpecialCharFromDB", "Преобразование <XX> в базе данных в символы ASCII", GBase, false, false) with { AsElement = true };
 
     /// <summary>Порядок вкладок как в GoLabel2 после BaseForm_Shown (MoveBasicSettingsToLast):
-    /// сначала «Символика»/«Символика штрих-кода» (выбрана при открытии), для DataBar/Composite — «Текст»,
-    /// последней — «Основные настройки». Отдельной вкладки Digital Link нет: флажок GS1 Digital Link стоит
-    /// на странице символики (как Chk_DigitalLink в GrpSymblolgySettings), а URI-конструктор не перенесён.</summary>
+    /// сначала «Символика»/«Символика штрих-кода» (выбрана при открытии), у QR и DataMatrix далее
+    /// «Digital Link» (Tab_DigitalLink), для DataBar/Composite — «Текст», последней — «Основные настройки».</summary>
     public static IReadOnlyList<TwoDDialogTab> DialogTabs(string typeName)
     {
         string symTitle = typeName is "DataMatrix" or "Pdf417" or "MaxiCode" or "GS1DataBar"
             ? "Символика штрих-кода" : "Символика";
         var tabs = new List<TwoDDialogTab> { new("sym", symTitle) };
+        if (typeName is "QRCode" or "DataMatrix") tabs.Add(new("dl", "Digital Link"));
         if (typeName is "GS1DataBar" or "GS1Composite") tabs.Add(new("cap", "Текст"));
         tabs.Add(new("base", "Основные настройки"));
         return tabs;
@@ -168,7 +171,7 @@ public static class TwoDProperties
             R("Mode", "Режим"),
             R("CaptionAlignment", "Выравнивание"),
             R("TextEncoding", "Кодировка текста"),
-            new TwoDLayoutRow("checks", ["bGS1", "DigitalLink"]),
+            new TwoDLayoutRow("switches", ["bGS1", "DigitalLink"]),
             new TwoDLayoutRow("logo", []),
         ]),
         "DataMatrix" => new("Настройки символов", false,
@@ -177,7 +180,8 @@ public static class TwoDProperties
             R("DataMatrixFormat", "Размер"),
             R("CaptionAlignment", "Выравнивание"),
             R("CodePage", "Кодировка текста"),
-            new TwoDLayoutRow("checks", ["bGS1", "DigitalLink"]),
+            new TwoDLayoutRow("switches", ["bGS1"]),
+            new TwoDLayoutRow("switches", ["DigitalLink"]),
             new TwoDLayoutRow("check", ["IsRect"], "Прямоугольный формат DataMatrix"),
             C("GraphicMode"),
         ]),
@@ -389,6 +393,8 @@ public static class TwoDProperties
                 raster.GraphicMode = xmlValue == "true";
             if (f.Key == RemovePaddingKey)
                 raster.RemovePreZeroAndEmpty = xmlValue == "true";
+            if (f.Key == "bReplaceSpecialCharFromDB")
+                raster.ReplaceSpecialCharFromDB = xmlValue == "true";
         }
     }
 
@@ -621,49 +627,49 @@ public static class TwoDProperties
     {
         ["QRCode"] =
         [
-            Select("Type", "Тип QR", GSym, true, "1",
-                ("1", "QR Code (оригинальный)"), ("2", "QR Code Enhanced"), ("3", "Micro QR Code")),
-            Select("Mode", "Режим данных (Mode)", GCode, true, "Auto",
-                ("Auto", "Авто (смешанный)"), ("Numeric", "Цифровой"), ("AlphaNumeric", "Алфавитно-цифровой"),
+            Select("Type", "Тип", GSym, true, "1",
+                ("1", "QR Code"), ("2", "QR Code Enhanced"), ("3", "Micro QR Code")),
+            Select("Mode", "Режим", GCode, true, "Auto",
+                ("Auto", "Смешанный"), ("Numeric", "Цифровой"), ("AlphaNumeric", "Алфавитно-цифровой"),
                 ("Byte", "Байтовый (8 бит)"), ("Kanji", "Кандзи")),
             new TwoDFieldSpec
             {
-                Key = "ErrorCorrectionLevel", Label = "Коррекция ошибок (ECC)", Group = GEcc, InPanel = true,
+                Key = "ErrorCorrectionLevel", Label = "Исправление ошибки", Group = GEcc, InPanel = true,
                 Kind = TwoDFieldKind.Select, DefaultValue = "M",
                 Options =
                 [
-                    new("L", "L — 7%"), new("M", "M — 15%"), new("Q", "Q — 25%"), new("H", "H — 30%"),
+                    new("L", "Low - 7%"), new("M", "Medium - 15%"), new("Q", "Medium High - 25%"), new("H", "High - 30%"),
                 ],
                 OptionsFor = v => v.GetValueOrDefault("Type") == "3"
                     ? new TwoDFieldOption[]
                     {
-                        new("L", "L — 7%"), new("M", "M — 15%"), new("Q", "Q — 25%"),
+                        new("L", "Low - 7%"), new("M", "Medium - 15%"), new("Q", "Medium High - 25%"),
                     }
-                    : new TwoDFieldOption[] { new("L", "L — 7%"), new("M", "M — 15%"), new("Q", "Q — 25%"), new("H", "H — 30%") },
+                    : new TwoDFieldOption[] { new("L", "Low - 7%"), new("M", "Medium - 15%"), new("Q", "Medium High - 25%"), new("H", "High - 30%") },
             },
-            Select("QrcodeVersion", "Версия (0 — авто)", GSym, true, "0",
-                Enumerable.Range(0, 41).Select(i => (i.ToString(Ci), i == 0 ? "0 — Авто" : i.ToString(Ci))).ToArray())
+            Select("QrcodeVersion", "Версия", GSym, true, "0",
+                Enumerable.Range(0, 41).Select(i => (i.ToString(Ci), i == 0 ? "Авто" : i.ToString(Ci))).ToArray())
                 with
                 {
                     OptionsFor = v => Enumerable.Range(0, v.GetValueOrDefault("Type") == "3" ? 5 : 41)
-                        .Select(i => new TwoDFieldOption(i.ToString(Ci), i == 0 ? "0 — Авто" : i.ToString(Ci))).ToArray(),
+                        .Select(i => new TwoDFieldOption(i.ToString(Ci), i == 0 ? "Авто" : i.ToString(Ci))).ToArray(),
                 },
             Int("Multiple", "Модуль (1–40)", GSize, true, 1, 40, "5"),
-            Select("Mask", "Маска (8 — авто)", GSym, true, "8",
-                Enumerable.Range(0, 9).Select(i => (i.ToString(Ci), i == 8 ? "8 — Авто" : i.ToString(Ci))).ToArray())
+            Select("Mask", "Фактор маски", GSym, true, "8",
+                Enumerable.Range(0, 9).Select(i => (i.ToString(Ci), i == 8 ? "Авто" : i.ToString(Ci))).ToArray())
                 with
                 {
                     EnabledWhen = v => v.GetValueOrDefault("Type") != "3",
                 },
             Select("TextEncoding", "Кодировка текста", GCode, true, "65001")
                 with { Options = CodePageOptions },
-            Bool("bGS1", "Формат GS1 (FNC1)", GCode, true, false) with
+            Bool("bGS1", "GS1 QR Code", GCode, true, false) with
             {
                 EnabledWhen = v => v.GetValueOrDefault("DigitalLink") != "true",
             },
-            Bool("DigitalLink", "GS1 Digital Link (URI)", GCode, false, false) with
+            Bool("DigitalLink", "GS1 Digital Link", GCode, false, false) with
             {
-                Hint = "Включение снимает флаг GS1 (FNC1). Строку Digital Link URI задайте в поле «Данные» — она кодируется напрямую.",
+                EnabledWhen = v => v.GetValueOrDefault("bGS1") != "true",
             },
             Select("CaptionAlignment", "Выравнивание подписи", GCaption, true, "None", null)
                 with
@@ -683,11 +689,14 @@ public static class TwoDProperties
                     EnabledWhen = v => v.GetValueOrDefault("bGS1") != "true" && v.GetValueOrDefault("IsRect") != "true",
                 },
             Bool("IsRect", "Прямоугольная матрица (Rect)", GSym, true, false),
-            Bool("bGS1", "GS1 DataMatrix (FNC1)", GCode, true, false),
-            Select("CodePage", "Кодировка текста", GCode, true, "65001", null) with { Options = CodePageOptions },
-            Bool("DigitalLink", "GS1 Digital Link (URI)", GCode, false, false) with
+            Bool("bGS1", "GS1 DataMatrix", GCode, true, false) with
             {
-                Hint = "Строку Digital Link URI задайте в поле «Данные».",
+                EnabledWhen = v => v.GetValueOrDefault("DigitalLink") != "true",
+            },
+            Select("CodePage", "Кодировка текста", GCode, true, "65001", null) with { Options = CodePageOptions },
+            Bool("DigitalLink", "GS1 Digital Link", GCode, false, false) with
+            {
+                EnabledWhen = v => v.GetValueOrDefault("bGS1") != "true",
             },
             Select("CaptionAlignment", "Выравнивание подписи", GCaption, true, "None", null)
                 with
@@ -853,6 +862,8 @@ public static class TwoDProperties
         {
             var list = map[key].ToList();
             list.Add(RemovePaddingField());
+            if (key is "Aztec" or "Pdf417" or "DataMatrix" or "QRCode" or "MicroPdf417")
+                list.Add(ToAsciiField());
             map[key] = list;
         }
         return map;

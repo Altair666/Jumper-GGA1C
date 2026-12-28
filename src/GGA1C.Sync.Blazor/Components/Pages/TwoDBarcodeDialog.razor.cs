@@ -55,18 +55,22 @@ public partial class TwoDBarcodeDialog : IDisposable
     private string _tab = "sym";
     private int _selected = -1;
     private int _sourceMenu;
-    private bool _gs1Open;
-    private string _gs1 = "";
-    private bool _wholeOpen;
     private string? _clipboardStatus;
     private int _copyGeneration;
     private bool _focusPart;
     private ElementReference _partInput;
 
+    // Поля вкладки Digital Link (UC_DigitalLink в GoLabel II).
+    private string _dlResolver = DigitalLinkBuilder.DefaultResolver;
+    private string _dlAi = "01";
+    private string _dlPrimary = "";
+    private string _dlAi22 = "";
+    private string _dlAi10 = "";
+    private string _dlAi21 = "";
+    private string _dlAi254 = "";
+    private (string Key, string Value)[] _dlAttrs = NewAttrRows();
+
     private string? _png;
-    private int _width;
-    private int _height;
-    private bool _printsNative;
     private bool _isValid;
     private bool _isError;
     private bool _checking;
@@ -78,8 +82,14 @@ public partial class TwoDBarcodeDialog : IDisposable
     private IReadOnlyList<TwoDDialogTab> Tabs => TwoDProps.DialogTabs(TypeName);
     private TemplateBarcodeDataPartDto? SelectedPart => _selected >= 0 && _selected < _parts.Count ? _parts[_selected] : null;
     private TestPrintSourceDto? CurrentBuffer => Sources.FirstOrDefault(b => b.ClientId == _bufferId);
-    private bool CanAddGs1 => TypeName is "GS1DataBar" or "GS1Composite"
-        || _props.GetValueOrDefault("bGS1") == "true";
+
+    private bool IsDigitalLink => TypeName is "QRCode" or "DataMatrix" && _props.GetValueOrDefault("DigitalLink") == "true";
+    private bool HasToAscii => TypeName is "Aztec" or "Pdf417" or "DataMatrix" or "QRCode" or "MicroPdf417";
+
+    private static int Ai22MaxLength => DigitalLinkBuilder.MaxLengthOf("22");
+    private static int Ai10MaxLength => DigitalLinkBuilder.MaxLengthOf("10");
+    private static int Ai21MaxLength => DigitalLinkBuilder.MaxLengthOf("21");
+    private static int Ai254MaxLength => DigitalLinkBuilder.MaxLengthOf("254");
 
     private string WholeData => string.Concat(_parts.Select(p => p.Value));
 
@@ -109,6 +119,8 @@ public partial class TwoDBarcodeDialog : IDisposable
         _bufferId = BufferId;
         _recordIndex = RecordIndex;
         _record = CurrentBuffer?.Rows.ElementAtOrDefault(_recordIndex)?.PreviewRecord() ?? PreviewRecord;
+
+        if (IsDigitalLink) LoadDigitalLinkFromData(regenerateData: true);
 
         await PreviewAsync();
     }
@@ -155,6 +167,31 @@ public partial class TwoDBarcodeDialog : IDisposable
     private Task OnFieldBool(TwoDFieldSpec f, ChangeEventArgs e) =>
         SetFieldAsync(f.Key, e.Value is true ? "true" : "false");
 
+    private Task OnSwitchChanged(TwoDFieldSpec f, bool value)
+    {
+        if (f.Key == "DigitalLink")
+        {
+            SetPropsValue(f.Key, value ? "true" : "false");
+            if (value) LoadDigitalLinkFromData(regenerateData: true);
+            return PreviewAsync();
+        }
+        return SetFieldAsync(f.Key, value ? "true" : "false");
+    }
+
+    private void SetPropsValue(string key, string value)
+    {
+        try
+        {
+            _props = TwoDProps.WithValue(TypeName, _props, key, value);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _isValid = false;
+            _isError = true;
+            _message = ex.Message;
+        }
+    }
+
     private Task OnFieldSelect(TwoDFieldSpec f, ChangeEventArgs e) => SetFieldAsync(f.Key, Text(e));
 
     private Task OnFieldText(TwoDFieldSpec f, ChangeEventArgs e) => SetFieldAsync(f.Key, Text(e));
@@ -197,14 +234,103 @@ public partial class TwoDBarcodeDialog : IDisposable
         }
     }
 
-    private void OnWholeDataChange(ChangeEventArgs e)
+    // ── Digital Link (UC_DigitalLink) ─────────────────────────────────────────
+
+    private static (string Key, string Value)[] NewAttrRows() =>
+        [("", ""), ("", ""), ("", ""), ("", "")];
+
+    private void LoadDigitalLinkFromData(bool regenerateData)
     {
-        var text = Text(e);
-        if (text.Length > MaxDataLength) text = text[..MaxDataLength];
+        var parsed = DigitalLinkBuilder.Parse(WholeData);
+        _dlResolver = parsed.Resolver;
+        _dlAi = parsed.AiCode;
+        _dlPrimary = parsed.Primary;
+        _dlAi22 = parsed.Ai22;
+        _dlAi10 = parsed.Ai10;
+        _dlAi21 = parsed.Ai21;
+        _dlAi254 = parsed.Ai254;
+        _dlAttrs = parsed.Attrs;
+
+        if (regenerateData && parsed.CanGenerate) GenerateDigitalLinkIntoParts();
+    }
+
+    private string GenerateDigitalLink() =>
+        DigitalLinkBuilder.Generate(_dlResolver, _dlAi, _dlPrimary, _dlAi22, _dlAi10, _dlAi21, _dlAi254, _dlAttrs);
+
+    private void GenerateDigitalLinkIntoParts()
+    {
+        var uri = GenerateDigitalLink();
+        if (uri.Length > MaxDataLength) uri = uri[..MaxDataLength];
+        if (WholeData == uri) return;
         _parts.Clear();
-        _parts.AddRange(BarcodeDataParts.Split(text).Select(ToDto));
+        _parts.AddRange(BarcodeDataParts.Split(uri).Select(ToDto));
         LeavePart();
-        _ = PreviewAsync();
+    }
+
+    private Task ApplyDigitalLinkChangeAsync()
+    {
+        if (!IsDigitalLink) return Task.CompletedTask;
+        GenerateDigitalLinkIntoParts();
+        return PreviewAsync();
+    }
+
+    private Task OnDlResolverChange(ChangeEventArgs e)
+    {
+        _dlResolver = Text(e);
+        return ApplyDigitalLinkChangeAsync();
+    }
+
+    private Task OnDlAiChange(ChangeEventArgs e)
+    {
+        _dlAi = Text(e);
+        _dlPrimary = DigitalLinkBuilder.Sanitize(_dlAi, _dlPrimary);
+        return ApplyDigitalLinkChangeAsync();
+    }
+
+    private Task OnDlPrimaryChange(ChangeEventArgs e)
+    {
+        _dlPrimary = DigitalLinkBuilder.Sanitize(_dlAi, Text(e));
+        return ApplyDigitalLinkChangeAsync();
+    }
+
+    private Task OnDl22Change(ChangeEventArgs e)
+    {
+        _dlAi22 = DigitalLinkBuilder.Sanitize("22", Text(e));
+        return ApplyDigitalLinkChangeAsync();
+    }
+
+    private Task OnDl10Change(ChangeEventArgs e)
+    {
+        _dlAi10 = DigitalLinkBuilder.Sanitize("10", Text(e));
+        return ApplyDigitalLinkChangeAsync();
+    }
+
+    private Task OnDl21Change(ChangeEventArgs e)
+    {
+        _dlAi21 = DigitalLinkBuilder.Sanitize("21", Text(e));
+        return ApplyDigitalLinkChangeAsync();
+    }
+
+    private Task OnDl254Change(ChangeEventArgs e)
+    {
+        _dlAi254 = DigitalLinkBuilder.Sanitize("254", Text(e));
+        return ApplyDigitalLinkChangeAsync();
+    }
+
+    private Task OnDlAttrKeyChange(int index, ChangeEventArgs e)
+    {
+        if (index < 0 || index >= _dlAttrs.Length) return Task.CompletedTask;
+        var (_, value) = _dlAttrs[index];
+        _dlAttrs[index] = (DigitalLinkBuilder.SanitizeKey(Text(e)), value);
+        return ApplyDigitalLinkChangeAsync();
+    }
+
+    private Task OnDlAttrValueChange(int index, ChangeEventArgs e)
+    {
+        if (index < 0 || index >= _dlAttrs.Length) return Task.CompletedTask;
+        var (key, _) = _dlAttrs[index];
+        _dlAttrs[index] = (key, DigitalLinkBuilder.Sanitize(key, Text(e)));
+        return ApplyDigitalLinkChangeAsync();
     }
 
     private void RemoveLogo()
@@ -286,7 +412,6 @@ public partial class TwoDBarcodeDialog : IDisposable
     {
         CloseSourceMenu();
         _selected = index;
-        _gs1Open = false;
     }
 
     private void LeavePart()
@@ -331,7 +456,6 @@ public partial class TwoDBarcodeDialog : IDisposable
         _parts.Add(part);
         if (kind == 5 && _record == null && Sources.Count > 0) SelectRecord(Sources[0], 0);
         SelectPart(_parts.Count - 1);
-        _wholeOpen = false;
         return PreviewAsync();
     }
 
@@ -462,31 +586,7 @@ public partial class TwoDBarcodeDialog : IDisposable
 
     private static int? Integer(ChangeEventArgs e) => int.TryParse(Text(e), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : null;
 
-    // ── GS1 и образец ─────────────────────────────────────────────────────
-
-    private void OpenGs1()
-    {
-        _gs1 = string.Concat(_parts.Where(p => p.Kind == 1).Select(p => p.Value));
-        LeavePart();
-        _gs1Open = true;
-    }
-
-    private string[] Gs1Pieces()
-    {
-        var pieces = EzpxGs1Text.Split(_gs1.Trim());
-        return pieces.Length <= BarcodeDataParts.MaxParts ? pieces : [];
-    }
-
-    private Task ApplyGs1Async()
-    {
-        var pieces = Gs1Pieces();
-        if (pieces.Length == 0) return Task.CompletedTask;
-        _parts.Clear();
-        _parts.AddRange(pieces.Select(v => new TemplateBarcodeDataPartDto(1, v)));
-        _gs1Open = false;
-        LeavePart();
-        return PreviewAsync();
-    }
+    // ── Образец ──────────────────────────────────────────────────────────────
 
     private void UseSample()
     {
@@ -551,12 +651,11 @@ public partial class TwoDBarcodeDialog : IDisposable
 
             _png = preview.Png;
             _partValues = preview.PartValues;
-            _width = preview.WidthDots;
-            _height = preview.HeightDots;
-            _printsNative = preview.PrintsNative;
             _isValid = preview.IsValid;
             _isError = !preview.IsValid;
-            _message = preview.Message;
+            // При отрисованной картинке служебные подписи («Команда EZPL», «Размер», «Печать нативной…») не показываем;
+            // текст остаётся только для реальных ошибок и недоступности растрового превью.
+            _message = preview.IsValid && !string.IsNullOrEmpty(preview.Png) ? "" : preview.Message;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
