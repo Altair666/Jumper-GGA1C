@@ -63,7 +63,8 @@ public sealed record EzpxShapeEdit(
     IReadOnlyDictionary<string, string>? ImageProperties = null,
     IReadOnlyDictionary<string, string>? TextProperties = null,
     float? BarcodeNarrowDots = null,
-    EzpxBarcodeSettings? BarcodeSettings = null);
+    EzpxBarcodeSettings? BarcodeSettings = null,
+    IReadOnlyDictionary<string, string>? TwoDProperties = null);
 
 public sealed partial class EzpxEditor
 {
@@ -232,6 +233,8 @@ public sealed partial class EzpxEditor
                 EzpxImageProperties.Apply(shape, imagePatch);
             if (edit.TextProperties is { Count: > 0 } textPatch)
                 EzpxTextProperties.Apply(shape, textPatch);
+            if (edit.TwoDProperties is { Count: > 0 } twoDPatch)
+                TwoDProperties.Apply(shape, twoDPatch);
 
             bool barcodeSizesEditable = shape is EzpxBarCode priorBarcode && EzpxBarcodeDimensions.CanEdit(priorBarcode);
             if (edit.BarcodeSettings is { } barcodeSettings)
@@ -318,6 +321,10 @@ public sealed partial class EzpxEditor
                 SetBoundRectField(e, "Width", w2d);
                 SetBoundRectField(e, "Height", h2d);
             }
+            if (!(edit.Width.HasValue || edit.Height.HasValue)
+                && (edit.TwoDProperties is { Count: > 0 } || edit.Data != null
+                    || edit.TextProperties?.ContainsKey("Direction") == true))
+                TwoDProperties.RefreshBounds(raster, dpi);
             return;
         }
 
@@ -782,7 +789,9 @@ public sealed partial class EzpxEditor
             EzpxRasterShape r2d when Raster.TwoDBarcode.IsTwoD(r2d.TypeName)
                 => LabelPreview.RenderShapePng(r2d, Template.Setup.Dpi, Template) is { } png
                     ? (png.WidthDots, png.HeightDots)
-                    : Raster.TwoDBarcode.CodaBlockFrameDots(r2d.Element),
+                    : r2d.TypeName == "CodaBlockF"
+                        ? Raster.TwoDBarcode.CodaBlockFrameDots(r2d.Element)
+                        : (Math.Max(1, (int)r2d.BoundRect.Width), Math.Max(1, (int)r2d.BoundRect.Height)),
             _ => null,
         };
         if (size is not { } bounds)

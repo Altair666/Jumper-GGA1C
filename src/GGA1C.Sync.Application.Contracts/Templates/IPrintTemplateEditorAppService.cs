@@ -47,6 +47,15 @@ public interface IPrintTemplateEditorAppService : IApplicationService
     /// <summary>Применить диалог к существующему объекту, не меняя его слой и позицию.</summary>
     Task<TemplateEditorDto> UpdateBarcodeAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorNewBarcodeDto draft);
 
+    /// <summary>Прочитать настройки 2D-штрихкода для диалога по двойному клику.</summary>
+    Task<TemplateEditorTwoDDraftDto> OpenTwoDAsync(TemplateEditorBarcodeTargetDto target);
+
+    /// <summary>Предпросмотр правок 2D-штрихкода без записи файла шаблона.</summary>
+    Task<TemplateTwoDPreviewDto> PreviewTwoDEditAsync(TemplateTwoDPreviewInputDto input);
+
+    /// <summary>Применить диалог 2D и сохранить новой версией (по кнопке ОК), позицию не меняет.</summary>
+    Task<TemplateEditorDto> UpdateTwoDAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorTwoDDraftDto draft);
+
     /// <summary>Содержимое текущего файла — для скачивания из редактора.</summary>
     Task<PrintTemplateFileDto> DownloadAsync(int templateId);
 }
@@ -228,6 +237,15 @@ public sealed record TemplateEditorBarcodePreviewDto(TemplateEditorBarcodeTarget
 
 public sealed record TemplateBarcodeDataPartDto(int Kind, string Value, string? LinkItemLabel = null);
 
+public sealed record TemplateEditorTwoDDraftDto(string Data, Dictionary<string, string> Properties,
+    int Rotation, string ItemLabel, bool Locked, bool IsPrint, string? LogoBase64 = null);
+
+public sealed record TemplateTwoDPreviewInputDto(TemplateEditorBarcodeTargetDto Target,
+    TemplateEditorTwoDDraftDto Draft, string?[]? PreviewRecord = null);
+
+public sealed record TemplateTwoDPreviewDto(string? Png, int WidthDots, int HeightDots, double OffsetXDots,
+    double OffsetYDots, bool PrintsNative, bool IsValid, string Message);
+
 public class TemplateEditorShapeDto
 {
     public int RootGroupId { get; set; }
@@ -236,6 +254,8 @@ public class TemplateEditorShapeDto
     public string? LineOrientation { get; set; }
     public Dictionary<string, string> FigureProperties { get; set; } = new();
     public Dictionary<string, string> ImageProperties { get; set; } = new();
+    /// <summary>Точки расширения настроек 2D-штрихкода (ключи TwoDProperties, без большого логотипа).</summary>
+    public Dictionary<string, string> TwoDProperties { get; set; } = new();
 
     public bool ImageFromDevice { get; set; }
     public int ImageSourceWidth { get; set; }
@@ -478,6 +498,8 @@ public class TemplateEditorShapeChangeDto
 {
     public Dictionary<string, string>? FigureProperties { get; set; }
     public Dictionary<string, string>? ImageProperties { get; set; }
+    /// <summary>Точечные правки настроек 2D; ключи и значения валидирует TwoDProperties.Apply.</summary>
+    public IReadOnlyDictionary<string, string>? TwoDProperties { get; set; }
 
     /// <summary>Точечные правки текста; нативные ключи валидирует EzpxTextProperties.</summary>
     public IReadOnlyDictionary<string, string>? TextProperties { get; set; }

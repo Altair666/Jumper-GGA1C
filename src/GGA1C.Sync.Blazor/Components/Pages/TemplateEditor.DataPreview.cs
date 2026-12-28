@@ -38,6 +38,7 @@ public partial class TemplateEditor
     {
         var before = _savedShapes[shape.Index];
         var textProperties = ChangedTextProperties(shape, before);
+        var twoDProperties = TwoDBarcode.IsTwoD(shape.TypeName) ? ChangedTwoDProperties(shape, before) : new Dictionary<string, string>();
         var scale = _fontScales.GetValueOrDefault(shape.Index, 1f);
         return new TemplateEditorShapeChangeDto
         {
@@ -50,6 +51,7 @@ public partial class TemplateEditor
             BarcodeSettings = shape.BarcodeSettings != before.BarcodeSettings ? shape.BarcodeSettings : null,
             FontScale = scale != 1f ? scale : null,
             TextProperties = textProperties.Count > 0 ? textProperties : null,
+            TwoDProperties = twoDProperties.Count > 0 ? twoDProperties : null,
             FontHeightPoints = shape.TypeName == "Text" && shape.FontHeightPoints != before.FontHeightPoints
                 ? shape.FontHeightPoints : null,
         };

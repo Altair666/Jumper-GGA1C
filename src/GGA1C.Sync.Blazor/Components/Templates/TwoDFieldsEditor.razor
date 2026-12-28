@@ -1,0 +1,217 @@
+@using System.Globalization
+@using GGA1C.Sync.Printing.GoLabel.Ezpx
+@using TwoDProps = GGA1C.Sync.Printing.GoLabel.Ezpx.TwoDProperties
+
+@* Поля настроек 2D из единого описания TwoDProperties. В боковой панели (Panel=true) — только
+   InPanel и в элементах MudBlazor; в диалоге (Panel=false) — все видимые поля, сгруппированные
+   fieldset-ами, в стиле окна настроек 1D. Все значения передаются наружу строками словаря. *@
+
+@if (Panel)
+{
+    @foreach (var group in VisibleGroups)
+    {
+        <MudText @key="group.Key" Typo="Typo.subtitle2" Class="mt-2">@group.Key</MudText>
+        @foreach (var f in group)
+        {
+            <div @key="f.Key">@PanelField(f)</div>
+        }
+    }
+}
+else
+{
+    @foreach (var group in VisibleGroups)
+    {
+        <fieldset @key="group.Key">
+            <legend>@group.Key</legend>
+            <div class="linear-barcode-fields">
+                @foreach (var f in group)
+                {
+                    <div @key="f.Key">@DialogField(f)</div>
+                }
+            </div>
+        </fieldset>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public string TypeName { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, string> Values { get; set; } = new Dictionary<string, string>();
+    [Parameter] public EventCallback<(string Key, string Value)> Changed { get; set; }
+    [Parameter] public bool Panel { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>Когда Panel=false: true — только поля группы «Подпись», false — остальные группы.</summary>
+    [Parameter] public bool CaptionOnly { get; set; }
+    /// <summary>Множитель точек → отображаемые единицы (1 для точек, mm/точка для миллиметров).</summary>
+    [Parameter] public double UnitsPerDot { get; set; } = 1;
+    [Parameter] public string Unit { get; set; } = "точ.";
+
+    private IEnumerable<IGrouping<string, TwoDFieldSpec>> VisibleGroups =>
+        TwoDProps.FieldsFor(TypeName)
+            .Where(f => Panel ? f.InPanel : (CaptionOnly ? f.Group == "Подпись" : f.Group != "Подпись"))
+            .Where(f => f.IsVisible(Values))
+            .GroupBy(f => f.Group);
+
+    private string Raw(TwoDFieldSpec f) => Values.TryGetValue(f.Key, out var v) ? v : f.DefaultValue;
+
+    private bool IsDisabled(TwoDFieldSpec f) => Disabled || !f.IsEnabled(Values);
+
+    private string LabelOf(TwoDFieldSpec f) => f.InDots ? $"{f.Label}, {Unit}" : f.Label;
+
+    private double Scale(TwoDFieldSpec f) => f.InDots ? (UnitsPerDot > 0 ? UnitsPerDot : 1) : 1;
+
+    private double FactorMin(TwoDFieldSpec f) => f.Min * Scale(f);
+
+    private double FactorMax(TwoDFieldSpec f) => f.Max * Scale(f);
+
+    private double NumericValue(TwoDFieldSpec f) =>
+        double.TryParse(Raw(f), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v * Scale(f) : FactorMin(f);
+
+    private Task Emit(string key, string value) => Changed.InvokeAsync((key, value));
+
+    private static string NumText(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private string StepText(TwoDFieldSpec f) => f.InDots ? NumText(Scale(f)) : "1";
+
+    private Task OnTextInput(TwoDFieldSpec f, ChangeEventArgs e) => Emit(f.Key, e.Value?.ToString() ?? "");
+
+    private Task OnBoolChanged(TwoDFieldSpec f, ChangeEventArgs e) =>
+        Emit(f.Key, e.Value is true ? "true" : "false");
+
+    private async Task OnNumericAsync(TwoDFieldSpec f, double value)
+    {
+        var dots = f.InDots
+            ? Math.Clamp((int)Math.Round(value / Scale(f), MidpointRounding.AwayFromZero), (int)f.Min, (int)f.Max)
+            : (int)Math.Clamp(Math.Round(value, MidpointRounding.AwayFromZero), f.Min, f.Max);
+        var text = dots.ToString(CultureInfo.InvariantCulture);
+        if (!string.Equals(text, Raw(f), StringComparison.Ordinal))
+            await Emit(f.Key, text);
+    }
+
+    private async Task OnNumberInputAsync(TwoDFieldSpec f, string? text)
+    {
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) return;
+        await OnNumericAsync(f, value);
+    }
+
+    private RenderFragment PanelField(TwoDFieldSpec f) => builder =>
+    {
+        var seq = 0;
+        switch (f.Kind)
+        {
+            case TwoDFieldKind.Bool:
+                builder.OpenComponent<MudSwitch<bool>>(seq++);
+                builder.AddAttribute(seq++, "Label", f.Label);
+                builder.AddAttribute(seq++, "Color", Color.Primary);
+                builder.AddAttribute(seq++, "Size", Size.Small);
+                builder.AddAttribute(seq++, "Disabled", IsDisabled(f));
+                builder.AddAttribute(seq++, "Value", Raw(f) == "true");
+                builder.AddAttribute(seq++, "ValueChanged", EventCallback.Factory.Create<bool>(this, v => Emit(f.Key, v ? "true" : "false")));
+                builder.CloseComponent();
+                break;
+            case TwoDFieldKind.Select:
+                builder.OpenComponent<MudSelect<string>>(seq++);
+                builder.AddAttribute(seq++, "Label", f.Label);
+                builder.AddAttribute(seq++, "Variant", Variant.Outlined);
+                builder.AddAttribute(seq++, "Margin", Margin.Dense);
+                builder.AddAttribute(seq++, "Class", "mb-1");
+                builder.AddAttribute(seq++, "Disabled", IsDisabled(f));
+                builder.AddAttribute(seq++, "Value", Raw(f));
+                builder.AddAttribute(seq++, "ValueChanged", EventCallback.Factory.Create<string>(this, v => Emit(f.Key, v ?? "")));
+                builder.AddAttribute(seq++, "ChildContent", (RenderFragment)(content =>
+                {
+                    foreach (var option in SelectOptions(f))
+                    {
+                        content.OpenComponent<MudSelectItem<string>>(0);
+                        content.AddAttribute(1, "Value", option.Value);
+                        content.AddAttribute(2, "ChildContent", (RenderFragment)(t => t.AddContent(0, option.Caption)));
+                        content.CloseComponent();
+                    }
+                }));
+                builder.CloseComponent();
+                break;
+            case TwoDFieldKind.Text:
+                builder.OpenComponent<MudTextField<string>>(seq++);
+                builder.AddAttribute(seq++, "Label", f.Label);
+                builder.AddAttribute(seq++, "Variant", Variant.Outlined);
+                builder.AddAttribute(seq++, "Margin", Margin.Dense);
+                builder.AddAttribute(seq++, "Class", "mb-1");
+                builder.AddAttribute(seq++, "Disabled", IsDisabled(f));
+                builder.AddAttribute(seq++, "Value", Raw(f));
+                builder.AddAttribute(seq++, "Immediate", true);
+                builder.AddAttribute(seq++, "ValueChanged", EventCallback.Factory.Create<string>(this, v => Emit(f.Key, v ?? "")));
+                builder.CloseComponent();
+                break;
+            default:
+                builder.OpenComponent<MudNumericField<double>>(seq++);
+                builder.AddAttribute(seq++, "Label", LabelOf(f));
+                builder.AddAttribute(seq++, "Variant", Variant.Outlined);
+                builder.AddAttribute(seq++, "Margin", Margin.Dense);
+                builder.AddAttribute(seq++, "Class", "mb-1");
+                builder.AddAttribute(seq++, "HideSpinButtons", true);
+                builder.AddAttribute(seq++, "Disabled", IsDisabled(f));
+                builder.AddAttribute(seq++, "Format", f.InDots && Scale(f) != 1 ? "0.##" : "0");
+                builder.AddAttribute(seq++, "Step", f.InDots ? Scale(f) : 1d);
+                builder.AddAttribute(seq++, "Min", FactorMin(f));
+                builder.AddAttribute(seq++, "Max", FactorMax(f));
+                builder.AddAttribute(seq++, "Value", NumericValue(f));
+                builder.AddAttribute(seq++, "ValueChanged", EventCallback.Factory.Create<double>(this, v => OnNumericAsync(f, v)));
+                builder.CloseComponent();
+                break;
+        }
+    };
+
+    private List<TwoDFieldOption> SelectOptions(TwoDFieldSpec f)
+    {
+        var options = f.EffectiveOptions(Values).ToList();
+        var current = Raw(f);
+        if (!string.IsNullOrEmpty(current) && options.All(o => o.Value != current))
+            options.Add(new TwoDFieldOption(current, current));
+        return options;
+    }
+
+    private RenderFragment DialogField(TwoDFieldSpec f) => @<div>
+        @switch (f.Kind)
+        {
+            case TwoDFieldKind.Bool:
+                <label class="linear-barcode-check">
+                    <input type="checkbox" checked="@(Raw(f) == "true")" disabled="@IsDisabled(f)"
+                           @onchange="e => OnBoolChanged(f, e)" />
+                    @f.Label
+                </label>
+                break;
+            case TwoDFieldKind.Select:
+                <label>@f.Label
+                    <select value="@Raw(f)" disabled="@IsDisabled(f)"
+                            @onchange="e => Emit(f.Key, e.Value?.ToString() ?? Raw(f))">
+                        @foreach (var option in SelectOptions(f))
+                        {
+                            <option value="@option.Value">@option.Caption</option>
+                        }
+                    </select>
+                </label>
+                break;
+            case TwoDFieldKind.Text:
+                <label>@f.Label
+                    <input type="text" style="width:100%" value="@Raw(f)" disabled="@IsDisabled(f)" maxlength="32"
+                           @oninput="e => OnTextInput(f, e)" />
+                </label>
+                break;
+            default:
+                <label>@LabelOf(f)
+                    <span class="linear-barcode-number">
+                        <input type="number" value="@NumText(NumericValue(f))"
+                               min="@NumText(FactorMin(f))"
+                               max="@NumText(FactorMax(f))"
+                               step="@StepText(f)"
+                               disabled="@IsDisabled(f)"
+                               @onchange="e => OnNumberInputAsync(f, e.Value?.ToString())" />
+                    </span>
+                </label>
+                break;
+        }
+        @if (f.Hint is { Length: > 0 } hint)
+        {
+            <small style="display:block;opacity:.8;margin-top:2px;line-height:1.25;">@hint</small>
+        }
+    </div>;
+}

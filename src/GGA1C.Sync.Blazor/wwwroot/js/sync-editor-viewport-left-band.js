@@ -579,7 +579,8 @@ export function initEditor(root, dotnetRef) {
         const index = Number(group.dataset.shapeIndex);
         const previous = lastDetailsClick;
         lastDetailsClick = null;
-        const details = group.dataset.barcodeDetails === 'true' ? 'BarcodeShapeDoubleClicked'
+        const details = group.dataset.twodDetails === 'true' ? 'TwoDShapeDoubleClicked'
+            : group.dataset.barcodeDetails === 'true' ? 'BarcodeShapeDoubleClicked'
             : group.dataset.textDetails === 'true' ? 'TextShapeDoubleClicked' : null;
         if (details && e.pointerType === 'mouse') {
             const fileHash = root.dataset.fileHash;

@@ -694,7 +694,7 @@ else
                                            OnClick="@(() => DeleteShapeAsync(Selected.Index))" />
                         </div>
                         var isTextBlock = IsTextBlock(Selected);
-                        var dataBelowCoordinates = isTextBlock || Selected.TypeName == "BarCode";
+                        var dataBelowCoordinates = isTextBlock || Selected.TypeName == "BarCode" || IsTwoDShape(Selected);
                         var xBounds = PanelBounds(MinimumPosition(Selected, true), MaximumPosition(true));
                         var yBounds = PanelBounds(MinimumPosition(Selected, false), MaximumPosition(false));
                         <div class="sync-prop-row">
@@ -811,7 +811,35 @@ else
                         {
                             <MudText Typo="Typo.body2" Class="mt-1 mb-1">Полосы не построены. Проверьте данные для выбранной символики или подставьте значение из буфера.</MudText>
                         }
-                        @if (Selected.Width != null && Selected.TypeName != "BarCode" && !EzpxTextProperties.IsWindowsText(Selected.TypeName))
+                        @if (IsTwoDShape(Selected))
+                        {
+                            var twod = Selected;
+                            var twodDisabled = Busy || twod.Locked;
+                            <MudText Typo="Typo.subtitle2" Class="mt-2">Настройки 2D штрихкода</MudText>
+                            <div class="sync-prop-row">
+                                <MudButton Variant="Variant.Outlined" Size="Size.Small" FullWidth="true"
+                                           Disabled="@Busy" OnClick="() => OnTwoDShapeDoubleClickedAsync(twod.Index)"
+                                           title="Двойной клик по штрихкоду на этикетке открывает то же окно">Настройки 2D (двойной клик)…</MudButton>
+                            </div>
+                            @if (twod.RasterPngBase64 == null)
+                            {
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-1">@TwoDPreviewNote(twod)</MudText>
+                            }
+                            <MudSelect @key='(twod.Index, "twod-rotation")' T="int" Label="Поворот"
+                                       Value="@twod.RotationDegrees" ValueChanged="v => SetTwoDRotationAsync(twod, v)"
+                                       Disabled="@(twodDisabled || !twod.DirectionEditable)" Variant="Variant.Outlined"
+                                       Margin="Margin.Dense" Class="mb-1">
+                                @foreach (var degrees in new[] { 0, 90, 180, 270 })
+                                {
+                                    <MudSelectItem T="int" Value="@degrees">@(degrees)°</MudSelectItem>
+                                }
+                            </MudSelect>
+                            <TwoDFieldsEditor @key='(twod.Index, Unit, "twod-fields")' TypeName="@twod.TypeName"
+                                              Values="@twod.TwoDProperties" Changed="SetTwoDPanelValueAsync"
+                                              Panel="true" Disabled="@twodDisabled"
+                                              UnitsPerDot="@BarcodeUnitsPerDot" Unit="@UnitShort(Unit)" />
+                        }
+                        @if (Selected.Width != null && Selected.TypeName != "BarCode" && !IsTwoDShape(Selected) && !EzpxTextProperties.IsWindowsText(Selected.TypeName))
                         {
                             var widthBounds = PanelDimensionBounds(Selected, true);
                             var heightBounds = PanelDimensionBounds(Selected, false);
@@ -1114,14 +1142,15 @@ else
         int RotationDegrees, bool DirectionEditable, string BoundingAlignment, bool? AutoFontResize,
         string? WindowsDirection, float? WindowsAngle, string? BoxAlignment, bool? WindowsSpaceCropping,
         TemplateEditorWindowsFormatDto? WindowsFormat,
-        bool IsCheckDigit, bool IsInverse, bool IsUTF8, bool UsePrinterClock, bool RemoveEmpty)
+        bool IsCheckDigit, bool IsInverse, bool IsUTF8, bool UsePrinterClock, bool RemoveEmpty,
+        Dictionary<string, string> TwoDProperties)
     {
         public static ShapeSnapshot From(TemplateEditorShapeDto s) => new(s.X, s.Y, s.Width, s.Height, s.BarcodeNarrowDots, s.BarcodeSettings, s.Data,
             s.ItemLabel, s.Locked, s.IsPrint, s.TextAlign, s.Bold, s.Italic, s.Underline, s.FontFamily, s.FontHeightPoints,
             s.FigureProperties, s.ImageProperties, s.FontWidth, s.FontWidthRatio, s.RotationDegrees,
             s.DirectionEditable, s.BoundingAlignment, s.AutoFontResize,
             s.WindowsDirection, s.WindowsAngle, s.BoxAlignment, s.WindowsSpaceCropping, s.WindowsFormat,
-            s.IsCheckDigit, s.IsInverse, s.IsUTF8, s.UsePrinterClock, s.RemoveEmpty);
+            s.IsCheckDigit, s.IsInverse, s.IsUTF8, s.UsePrinterClock, s.RemoveEmpty, s.TwoDProperties);
     }
 
     private void AdoptObjectModel(TemplateEditorDto loaded)
@@ -1702,7 +1731,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=barcode-edit");
+            "import", "./js/sync-editor-viewport-left-band.js?v=twod-edit");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
@@ -2113,7 +2142,7 @@ else
 
     private RenderFragment DataField(TemplateEditorShapeDto shape) =>
         @<MudTextField T="string" Label="Данные" Value="@PanelData(shape)"
-                       ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@(shape.HasLinkedData || shape.Locked)" Lines="@(shape.TypeName == "BarCode" ? 2 : 5)"
+                       ValueChanged="SetSelectedDataAsync" Immediate="true" ReadOnly="@(shape.HasLinkedData || shape.Locked)" Lines="@(shape.TypeName == "BarCode" || IsTwoDShape(shape) ? 2 : 5)"
                        Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1" />;
 
     private string SelectedFontFamily => IsTextSelected && FontFieldsAvailable ? Selected!.FontFamily : "";
@@ -2577,6 +2606,9 @@ else
         public Task BarcodeShapeDoubleClicked(int index) => page.OnBarcodeShapeDoubleClickedAsync(index);
 
         [JSInvokable]
+        public Task TwoDShapeDoubleClicked(int index) => page.OnTwoDShapeDoubleClickedAsync(index);
+
+        [JSInvokable]
         public Task ShapeResized(int index, double xMm, double yMm, double kx, double ky) =>
             page.OnShapeResized(index, xMm, yMm, kx, ky);
 
@@ -2917,6 +2949,7 @@ else
             if (shape.RootGroupId > 0) svg.Append($"data-root-group=\"{shape.RootGroupId}\" ");
             if (IsTextBlock(shape)) svg.Append("data-text-details=\"true\" ");
             if (shape.TypeName == "BarCode" && shape.BarcodeDimensionsEditable) svg.Append("data-barcode-details=\"true\" ");
+            if (IsTwoDShape(shape)) svg.Append("data-twod-details=\"true\" ");
             svg.Append($"data-resize=\"{shape.ResizeMode}\" class=\"sync-shape{selection}\">");
             string hit = $"<rect x=\"{Fmt((float)frameX)}\" y=\"{Fmt((float)frameY)}\" width=\"{Fmt((float)w)}\" " +
                          $"height=\"{Fmt((float)h)}\" class=\"sync-shape-hit\" />";
@@ -3221,14 +3254,15 @@ else
         foreach (var s in Model!.Shapes)
         {
             var before = _savedShapes[s.Index];
-            var now = ShapeSnapshot.From(s) with { FigureProperties = before.FigureProperties, ImageProperties = before.ImageProperties };
+            var now = ShapeSnapshot.From(s) with { FigureProperties = before.FigureProperties, ImageProperties = before.ImageProperties, TwoDProperties = before.TwoDProperties };
             var scale = _fontScales.GetValueOrDefault(s.Index, 1f);
             var figureChanges = s.FigureProperties.Where(p => before.FigureProperties.GetValueOrDefault(p.Key) != p.Value)
                 .ToDictionary(p => p.Key, p => p.Value);
             var imageChanges = ChangedImageProperties(s, before);
             var textChanges = ChangedTextProperties(s, before);
+            var twoDChanges = ChangedTwoDProperties(s, before);
             if (now == before && scale == 1f && figureChanges.Count == 0 && imageChanges.Count == 0
-                && textChanges.Count == 0) continue;
+                && textChanges.Count == 0 && twoDChanges.Count == 0) continue;
             changes.Add(new TemplateEditorShapeChangeDto
             {
                 Index = s.Index,
@@ -3252,6 +3286,7 @@ else
                 FontFamily = s.FontFamily != before.FontFamily ? s.FontFamily : null,
                 FontHeightPoints = s.TypeName == "Text" && s.FontHeightPoints != before.FontHeightPoints ? s.FontHeightPoints : null,
                 TextProperties = textChanges.Count > 0 ? textChanges : null,
+                TwoDProperties = twoDChanges.Count > 0 ? twoDChanges : null,
             });
         }
         return changes;
@@ -3294,6 +3329,17 @@ else
             BlackMarkAfter = Diff(SetupEdits.BlackMarkAfter, original.BlackMarkAfter),
         };
         return changed ? delta : null;
+    }
+
+    /// <summary>Точечные правки настроек 2D относительно сохранённого снимка.</summary>
+    private static Dictionary<string, string> ChangedTwoDProperties(TemplateEditorShapeDto s, ShapeSnapshot before)
+    {
+        var changes = new Dictionary<string, string>();
+        foreach (var (key, value) in s.TwoDProperties)
+        {
+            if (before.TwoDProperties.GetValueOrDefault(key) != value) changes[key] = value;
+        }
+        return changes;
     }
 
     /// <summary>П17.10, этап «текст»: точечные правки текстовых полей относительно сохранённого

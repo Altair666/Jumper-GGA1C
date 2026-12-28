@@ -145,6 +145,34 @@ PDF417, Micro PDF417, CODABLOCK F, DotCode, Han Xin, MaxiCode, GS1 DataBar, GS1 
   (проверено `XmlSerializer` оригинальной x86 `QLabelSDK.dll`), встроенные XML лежат в
   `Ezpx/TwoDDefaults/*.xml`. Размер меняется масштабированием модуля (`Multiple` / `Narrow` / `Width`+`Height`),
   поворот — `Direction` (0/90/180/270), превью `RasterPngBase64` обновляется при правке данных, размера и поворота.
+- **Настройки 2D (1.0.34, 28.12.2026)** — по запросу пользователя «сделай окно настроек 2D по двойному клику,
+  как для 1D, обнови правую (боковую панель)… добавь их к нам в веб редактор»:
+  - Единое описание полей `Ezpx/TwoDProperties.cs` (`TwoDFieldSpec`: ключ, подпись, тип Int/Bool/Select/Text,
+    группа, вхождение в правую панель `InPanel`, Min/Max, единицы точек `InDots`, видимость/доступность и
+    динамические списки по текущим значениям). Поля сопоставлены с диалогами `Barcode.*` и панелями
+    `UC_Barcode_*` GoLabel II и с тем, что реально исполняет наш EZPL либо NeoEncoderCore.
+  - Запись сохраняет форму узла сериализатора GoLabel (существующий атрибут или прямой дочерний элемент,
+    иначе атрибут / `AsElement`). Проверка значений выполняется до записи, связанные инварианты применяются
+    в `WithValue`/`Apply`: QR Micro (`Type=3`) запрещает ECC H (H→M) и ограничивает версию 0..4, блокирует Mask;
+    `DigitalLink` и `bGS1` взаимоисключаются; у DM `IsRect` сбрасывает прямоугольный формат в `DataMatrixFormat`;
+    Aztec ECC Percent/Compact/Full отображаются виртуальным ключом на числовой атрибут `ErrorCorrectionLevel`.
+    Кодировка QR — виртуальный `TextEncoding` (`IsUTF8` + `CodePage`), для других типов — `CodePage`.
+  - `EzpxShapeEdit` получил `TwoDProperties`; `EzpxEditor.Apply` обновляет XML и вызывает
+    `TwoDProperties.RefreshBounds` (пересчёт `BoundRect` по данным/модулю/повороту без сдвига X/Y; для
+    `CodaBlockF` и переменных принтера — запасная рамка `CodaBlockFrameDots`).
+  - Сервер (`PrintTemplateEditorAppService.TwoD.cs`): `OpenTwoDAsync` (чтение черновика без изменений),
+    `PreviewTwoDEditAsync` (предпросмотр на копии в памяти без сохранения; сообщение о режиме печати и причинах
+    отсутствия растра) и `UpdateTwoDAsync` (применение через `EzpxEditor.Apply` + `SaveNewVersionAsync` только
+    при фактических изменениях XML). Логотип QR хранится в атрибуте `LogoBase64`, не входит в словарь DTO.
+  - Клиент: `TwoDBarcodeDialog.razor` (повторяет разметку и стили `LinearBarcodeDialog`, `InputFile` до 2 МБ),
+    `TwoDFieldsEditor.razor` (общий рендерер полей для диалога и панели с пересчётом точек в единицы линейки),
+    `TemplateEditor.TwoD.cs` + мост JS `TwoDShapeDoubleClicked` (`data-twod-details="true"`, `?v=twod-edit`).
+    Патч панели уходит и в `RenderPreviewAsync`, и в `CurrentShapes()`/`SaveAsync` (`TwoDProperties` в
+    `TemplateEditorShapeChangeDto`); после «ОК» диалога серверная модель принимается через `AdoptObjectModel`,
+    чтобы несохранённые черновики других объектов и несохранённый перенос X/Y не терялись.
+  - Осознанно не вынесены: режим Aztec Rune (нет в опциях NeoEncoderCore), косметика шрифта/переноса подписи
+    (`bSingleLine`, `CaptionWidth`, `bWrapBarCodeWidth`, шрифт — растр Q их не рисует). Подписи видны в нативной
+    печати и задаются только там, где нативная команда либо влияние на режим реальны.
 - **Не проверено на физическом принтере**: нативные команды сверены с выводом GoLabel SDK, но реальная
   распечатка каждой символики на принтере Godex ещё не проводилась. `TLC39` и `HIBC*` из таблицы выше
   в эти 11 типов не входят и по-прежнему не перенесены.

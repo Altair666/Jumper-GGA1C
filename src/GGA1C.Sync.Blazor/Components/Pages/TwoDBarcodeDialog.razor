@@ -1,0 +1,130 @@
+@using GGA1C.Sync.Printing.GoLabel.Ezpx
+@using GGA1C.Sync.Templates
+@using GGA1C.Sync.Blazor.Components.Templates
+@using TwoDProps = GGA1C.Sync.Printing.GoLabel.Ezpx.TwoDProperties
+
+<MudDialog Class="sync-linear-barcode-dialog">
+    <DialogContent>
+        <div class="linear-barcode-layout">
+            <section aria-label="Настройки 2D штрихкода">
+                <div class="linear-barcode-tabs" role="group" aria-label="Разделы настроек">
+                    @foreach (var (id, title) in Tabs)
+                    {
+                        var tabId = id;
+                        <button type="button" aria-pressed="@(_tab == tabId ? "true" : "false")"
+                                @onclick="() => _tab = tabId">@title</button>
+                    }
+                </div>
+                @if (_tab == "sym")
+                {
+                    <div class="linear-barcode-sample">
+                        <button class="linear-barcode-example" type="button"
+                                title="Подставить подходящий образец в поле данных"
+                                @onclick="UseSample">Sample Data: @_sample</button>
+                    </div>
+                    <TwoDFieldsEditor TypeName="@TypeName" Values="@_props" Changed="OnFieldChangedAsync"
+                                      Panel="false" CaptionOnly="false" UnitsPerDot="@UnitsPerDot" Unit="@Unit" />
+                }
+                else if (_tab == "cap")
+                {
+                    <p style="margin:0 0 8px;opacity:.85;">
+                        Положение подписи учитывается, когда код печатается нативной командой принтера.
+                        В режиме растра Q текст подписи не выводится (на канве и в печати виден только сам код).
+                    </p>
+                    <TwoDFieldsEditor TypeName="@TypeName" Values="@_props" Changed="OnFieldChangedAsync"
+                                      Panel="false" CaptionOnly="true" UnitsPerDot="@UnitsPerDot" Unit="@Unit" />
+                }
+                else
+                {
+                    <fieldset>
+                        <legend>Основные настройки</legend>
+                        <div class="linear-barcode-fields">
+                            <label>Имя объекта
+                                <input type="text" style="width:100%" value="@_label" maxlength="128"
+                                       @oninput="OnLabelInput" />
+                            </label>
+                            <label>Поворот
+                                <select value="@_rotation.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                        @onchange="OnRotationChanged">
+                                    <option value="0">0°</option>
+                                    <option value="90">90°</option>
+                                    <option value="180">180°</option>
+                                    <option value="270">270°</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="linear-barcode-switches">
+                            <MudSwitch T="bool" Label="Заблокировать" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                       Value="@_locked" ValueChanged="v => _locked = v" />
+                            <MudSwitch T="bool" Label="Не печатать" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                       Value="@(!_print)" ValueChanged="v => _print = !v" />
+                        </div>
+                    </fieldset>
+                }
+            </section>
+            <section aria-label="Данные и предпросмотр">
+                <fieldset>
+                    <legend>Данные штрихкода</legend>
+                    <textarea rows="4" maxlength="4096" style="width:100%;font-family:Consolas,monospace;"
+                              value="@_data" @oninput="OnDataInput"></textarea>
+                    @if (TypeName == "GS1Composite")
+                    {
+                        <small style="display:block;opacity:.85;margin-top:3px;">
+                            Два кода разделяются вертикальной чертой «|»: основной код|данные составного кода.
+                        </small>
+                    }
+                    <div class="linear-barcode-buttons" style="margin-top:6px;">
+                        <button type="button" title="Подставить переменную поля базы ^F00 (первое поле записи)" @onclick="InsertFieldToken">Поле ^F00</button>
+                        <button type="button" title="Подставить счётчик принтера ^C00" @onclick="InsertCounterToken">Счётчик ^C00</button>
+                        <button type="button" title="Подставить переменную ^V00" @onclick="InsertVariableToken">Переменная ^V00</button>
+                    </div>
+                </fieldset>
+                @if (TypeName == "QRCode")
+                {
+                    <fieldset>
+                        <legend>Логотип в центре QR</legend>
+                        <InputFile OnChange="OnLogoFileAsync" accept=".png,.jpg,.jpeg,.bmp,.gif,image/png,image/jpeg,image/bmp,image/gif" />
+                        @if (_logo != null)
+                        {
+                            <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;">
+                                <img src="@("data:image/png;base64," + _logo)" alt="Логотип"
+                                     style="max-height:40px;max-width:80px;background:#fff;padding:2px;" />
+                                <button type="button" @onclick="RemoveLogo">Удалить логотип</button>
+                            </div>
+                        }
+                        <small style="display:block;opacity:.85;margin-top:4px;">
+                            PNG, JPG, BMP или GIF до 2 МБ. С логотипом QR печатается растром Q, а не командой W.
+                        </small>
+                    </fieldset>
+                }
+                <fieldset>
+                    <legend>Предпросмотр</legend>
+                    <div class="linear-barcode-preview" aria-busy="@(_checking ? "true" : "false")">
+                        @if (_png != null)
+                        {
+                            <img src="@("data:image/png;base64," + _png)" alt="Предпросмотр 2D штрихкода" />
+                        }
+                        else
+                        {
+                            <span>@(_checking ? "Проверка…" : "Нет растрового предпросмотра")</span>
+                        }
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:12px;">
+                        <span>Размер: @_width × @_height точ.</span>
+                        <span style="background:var(--barcode-active);color:var(--barcode-ink);padding:1px 6px;border-radius:3px;font-weight:600;">
+                            @(_printsNative ? "Команда EZPL" : "Растр Q (картинка)")
+                        </span>
+                    </div>
+                    <div class="linear-barcode-message" role="status"
+                         style="color:@(_isError ? "var(--barcode-error)" : "var(--barcode-ink)");">
+                        @(_message + (_checking ? " Проверка…" : ""))
+                    </div>
+                </fieldset>
+            </section>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <button type="button" disabled="@(!CanApply)" @onclick="Accept">ОК</button>
+        <button type="button" @onclick="() => Dialog.Cancel()">Отмена</button>
+    </DialogActions>
+</MudDialog>

@@ -88,7 +88,7 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
             var edited = changes[index].Any(c => shape.TypeName == "BarCode" || c.Data != null || c.TextProperties is { Count: > 0 }
                 || c.BarcodeSettings != null || c.BarcodeNarrowDots != null
                 || shape.TypeName == "Image" && (c.Width != null || c.Height != null || c.ImageProperties is { Count: > 0 })
-                || TwoDBarcode.IsTwoD(shape.TypeName) && (c.Width != null || c.Height != null));
+                || TwoDBarcode.IsTwoD(shape.TypeName));
             if (!edited)
             {
                 continue;
@@ -111,6 +111,11 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
             {
                 sizes[index] = [Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Width)),
                     Math.Max(1, (int)Math.Ceiling(barcode.BoundRect.Height))];
+            }
+            else if (shape is EzpxRasterShape r2dSize && TwoDBarcode.IsTwoD(r2dSize.TypeName))
+            {
+                sizes[index] = [Math.Max(1, (int)Math.Ceiling(r2dSize.BoundRect.Width)),
+                    Math.Max(1, (int)Math.Ceiling(r2dSize.BoundRect.Height))];
             }
         }
 
@@ -702,6 +707,12 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
                 dto.TableManualColumns = EzpxTable.ManualOffsets(table, false);
             }
             dto.ImageProperties = EzpxImageProperties.Read(s);
+            if (s is EzpxRasterShape r2dProps && TwoDBarcode.IsTwoD(r2dProps.TypeName))
+            {
+                dto.TwoDProperties = TwoDProperties.Read(r2dProps);
+                dto.RasterWidthDots = Math.Max(1, (int)Math.Ceiling(r2dProps.BoundRect.Width));
+                dto.RasterHeightDots = Math.Max(1, (int)Math.Ceiling(r2dProps.BoundRect.Height));
+            }
             if (dto.ImageProperties.Count != 0) dto.ImageFromDevice = EzpxImageProperties.IsDeviceImage(s);
             if (s is EzpxLine line) dto.LineOrientation = line.LineShape.ToString();
             if (s is EzpxRectangle rect)
@@ -826,7 +837,8 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
             c.Index, c.X, c.Y, c.Width, c.Height, c.Data, c.Remove, c.FontScale,
             c.TextAlign, c.Bold, c.Italic, c.Underline, c.FontFamily, c.FontHeightPoints,
             c.ItemLabel, c.Locked, c.IsPrint, c.FigureProperties, c.ImageProperties,
-            c.TextProperties, c.BarcodeNarrowDots, c.BarcodeSettings is { } b ? ToBarcodeSettings(b) : null)).ToArray();
+            c.TextProperties, c.BarcodeNarrowDots, c.BarcodeSettings is { } b ? ToBarcodeSettings(b) : null,
+            c.TwoDProperties)).ToArray();
     }
 
     private static EzpxBarcodeSettings ToBarcodeSettings(TemplateEditorBarcodeSettingsDto b) => new(

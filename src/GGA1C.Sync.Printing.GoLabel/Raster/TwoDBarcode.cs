@@ -114,6 +114,9 @@ public static class TwoDBarcode
         "DMRE24X64", "DMRE26X64",
     ];
 
+    /// <summary>44 значения DataMatrixFormat в порядке enum Neodynamic (0..43).</summary>
+    public static IReadOnlyList<string> DataMatrixFormats => DmFormats;
+
     /// <summary>DataMatrix.GetCmd_EZPL sizeCode (R или S+RRRCCC, иначе пусто).</summary>
     public static string DataMatrixSizeCode(XElement? e)
     {
@@ -159,7 +162,7 @@ public static class TwoDBarcode
         if (int.TryParse(raw, out var n) && n is >= 0 and <= 12) return n;
         return raw switch
         {
-            "GS1Truncated" => 1, "GS1Stacked" => 2, "GS1StackedOmnidir" => 3, "GS1Limited" => 4,
+            "GS1Truncated" => 1, "GS1Stacked" => 2, "GS1StackedOmnidir" or "GS1StackedOmnidirectional" => 3, "GS1Limited" => 4,
             "GS1Expanded" => 5, "GS1ExpandedStacked" => 6, "GS1UpcA" => 7, "GS1UpcE" => 8,
             "GS1Ean13" => 9, "GS1Ean8" => 10, "GS1128CCA" => 11, "GS1128CCC" => 12, _ => 0,
         };
@@ -428,11 +431,40 @@ public static class TwoDBarcode
                 2 => RotateFlipType.Rotate180FlipNone,
                 _ => RotateFlipType.Rotate270FlipNone,
             });
+            DrawLogoIfAny(raw, e);
             return raw;
         }
         catch (Exception ex) when (IsEncodeFailure(ex))
         {
             return null;
+        }
+    }
+
+    /// <summary>Логотип QR рисуется поверх готового (уже повёрнутого) кода в центре, как у GoLabel:
+    /// при печати с логотипом PrintsNative=false, поэтому тот же битмап уходит и на канву, и в растр Q.</summary>
+    [SupportedOSPlatform("windows")]
+    private static void DrawLogoIfAny(Bitmap bmp, XElement? e)
+    {
+        var b64 = e?.Attribute("LogoBase64")?.Value;
+        if (string.IsNullOrWhiteSpace(b64)) return;
+        try
+        {
+            using var ms = new MemoryStream(Convert.FromBase64String(b64));
+            using var logo = Image.FromStream(ms);
+            int box = Math.Max(4, Math.Min(bmp.Width, bmp.Height) / 4);
+            int pad = Math.Max(1, box / 12);
+            int x0 = (bmp.Width - box) / 2, y0 = (bmp.Height - box) / 2;
+            using var g = Graphics.FromImage(bmp);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+            g.FillRectangle(Brushes.White, x0 - pad, y0 - pad, box + 2 * pad, box + 2 * pad);
+            double scale = Math.Min((double)box / logo.Width, (double)box / logo.Height);
+            int lw = Math.Max(1, (int)Math.Round(logo.Width * scale));
+            int lh = Math.Max(1, (int)Math.Round(logo.Height * scale));
+            g.DrawImage(logo, (bmp.Width - lw) / 2, (bmp.Height - lh) / 2, lw, lh);
+        }
+        catch (Exception ex) when (IsEncodeFailure(ex))
+        {
+            // Битый логотип не должен ломать сам код — рисуем матрицу без логотипа.
         }
     }
 
