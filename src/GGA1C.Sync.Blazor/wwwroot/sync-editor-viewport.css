@@ -111,6 +111,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 8px;
 }
+.sync-editor-side .sync-barcode-builtin-size { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; margin-block-end: 4px; }
+.sync-editor-side .sync-barcode-builtin-size .mud-switch { margin-block-end: 0; }
+.linear-barcode-builtin-size { align-items: center; margin-top: 4px; }
 .sync-editor-side .sync-barcode-font-mode .sync-barcode-font-options .mud-input-control-input-container > .mud-radio-group { align-items: center; justify-items: start; white-space: nowrap; }
 .sync-barcode-font-options .mud-radio { margin-inline-end: 0; }
 @container sync-barcode-radio (max-width: 334px) {

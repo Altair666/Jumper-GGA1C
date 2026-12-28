@@ -752,10 +752,11 @@ else
                             <div class="sync-prop-row sync-barcode-pair sync-barcode-alignment">
                                 <MudSelect T="string" Label="Выравнивание" Value="@codeSettings.Alignment"
                                            ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { Alignment = v })"
+                                           ToStringFunc="v => BarcodeAlignmentText(v)"
                                            Disabled="@(codeDisabled || codeType == BarCodeType.FIM)" Variant="Variant.Outlined" Margin="Margin.Dense">
                                     @foreach (var placement in EzpxBarcodeProperties.Captions(codeType))
                                     {
-                                        <MudSelectItem T="string" Value="@placement.ToString()">@EzpxBarcodeProperties.AlignmentCaption(placement)</MudSelectItem>
+                                        <MudSelectItem @key="placement" T="string" Value="@placement.ToString()">@EzpxBarcodeProperties.AlignmentCaption(placement)</MudSelectItem>
                                     }
                                 </MudSelect>
                                 <MudNumericField @key="(code.Index, Unit, nameof(codeSettings.OffsetDots))" T="double"
@@ -777,6 +778,19 @@ else
                                     </MudRadio>
                                 </MudRadioGroup>
                             </div>
+                            @if (EzpxBarcodeProperties.HasBuiltinSize(codeType))
+                            {
+                                var sizeDisabled = codeDisabled || !CanSetBarcodeFontSize(codeSettings);
+                                <div class="sync-prop-row sync-barcode-builtin-size">
+                                    <MudSwitch T="bool" Label="Задать размер" Value="@(codeSettings.BuiltinFontSize == true)"
+                                               Disabled="@sizeDisabled" Color="Color.Primary" Size="Size.Small"
+                                               ValueChanged="v => SetBarcodeSettingsAsync(code, WithBarcodeFontSize(codeSettings, v))" />
+                                    <MudNumericField T="float" Label="Размер, пт" Value="@codeSettings.FontPoints" Min="1f" Max="@EzpxBarcodeProperties.MaximumFontPoints"
+                                                     ValueChanged="v => SetBarcodeSettingsAsync(code, WithBarcodeFontSize(codeSettings with { FontPoints = v }, true))"
+                                                     Disabled="@(sizeDisabled || codeSettings.BuiltinFontSize != true)" HideSpinButtons="true"
+                                                     Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                </div>
+                            }
                             <div class="sync-prop-row sync-prop-output sync-barcode-font-row">
                                 <MudTextField T="string" Label="Шрифт" Value="@codeSettings.FontFamily" title="@codeSettings.FontFamily"
                                               ReadOnly="true" Disabled="@codeSettings.BuiltinFont" Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -784,17 +798,6 @@ else
                                            Disabled="@(codeDisabled || codeSettings.BuiltinFont || !EzpxBarcodeProperties.HasFontMode(codeType))"
                                            OnClick="() => OpenBarcodeFontAsync(code)">Выбрать шрифт</MudButton>
                             </div>
-                            @if (EzpxBarcodeProperties.HasBuiltinSize(codeType))
-                            {
-                                var sizeDisabled = codeDisabled || !CanSetBarcodeFontSize(codeSettings);
-                                <MudSwitch T="bool" Label="Задать размер (Set Size)" Value="@(codeSettings.BuiltinFontSize == true)"
-                                             Disabled="@sizeDisabled" Color="Color.Primary" Size="Size.Small"
-                                             ValueChanged="v => SetBarcodeSettingsAsync(code, WithBarcodeFontSize(codeSettings, v))" />
-                                <MudNumericField T="float" Label="Размер, пт" Value="@codeSettings.FontPoints" Min="1f" Max="@EzpxBarcodeProperties.MaximumFontPoints"
-                                                 ValueChanged="v => SetBarcodeSettingsAsync(code, WithBarcodeFontSize(codeSettings with { FontPoints = v }, true))"
-                                                 Disabled="@(sizeDisabled || codeSettings.BuiltinFontSize != true)" HideSpinButtons="true"
-                                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
-                            }
                             <div class="sync-prop-row sync-barcode-flags">
                                 <MudSwitch T="bool" Label="Центр при печати" Value="@(codeSettings.CenterOnPrint == true)"
                                              Disabled="@codeDisabled" Color="Color.Primary" Size="Size.Small"

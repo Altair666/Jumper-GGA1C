@@ -82,9 +82,11 @@
                             </div>
                             @if (EzpxBarcodeProperties.HasBuiltinSize(Type))
                             {
-                                @Check("Задать размер (Set Size)", _settings.BuiltinFontSize == true, v => ChangeAsync(_settings with { BuiltinFontSize = v, FontPoints = 12 }), !CanSetBuiltinSize)
-                                @Number("Размер", _settings.FontPoints, 1, EzpxBarcodeProperties.MaximumFontPoints,
-                                        v => ChangeAsync(_settings with { FontPoints = v }), !CanSetBuiltinSize || _settings.BuiltinFontSize != true, 1, "пт")
+                                <div class="linear-barcode-fields linear-barcode-builtin-size">
+                                    @Check("Задать размер", _settings.BuiltinFontSize == true, v => ChangeAsync(_settings with { BuiltinFontSize = v, FontPoints = 12 }), !CanSetBuiltinSize)
+                                    @Number("Размер", _settings.FontPoints, 1, EzpxBarcodeProperties.MaximumFontPoints,
+                                            v => ChangeAsync(_settings with { FontPoints = v }), !CanSetBuiltinSize || _settings.BuiltinFontSize != true, 1, " пт")
+                                </div>
                             }
                         </fieldset>
                         @if (!_settings.BuiltinFont)

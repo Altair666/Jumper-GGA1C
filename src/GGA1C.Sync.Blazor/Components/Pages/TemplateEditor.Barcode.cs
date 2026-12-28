@@ -172,6 +172,10 @@ public partial class TemplateEditor
     private static BarCodeType BarcodeType(TemplateEditorBarcodeSettingsDto settings) =>
         EzpxBarcodeSymbologies.TryParse(settings.Symbology, out var type) ? type : BarCodeType.Code39;
 
+    private static string BarcodeAlignmentText(string? value) =>
+        Enum.TryParse<CaptionType>(value, out var placement) && Enum.IsDefined(placement)
+            ? EzpxBarcodeProperties.AlignmentCaption(placement) : value ?? "";
+
     private static bool CanSetBarcodeFontSize(TemplateEditorBarcodeSettingsDto settings) => settings.BuiltinFont
         && settings.Alignment is "BottomAndLeft" or "TopAndLeft";
 
