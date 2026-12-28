@@ -744,6 +744,31 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 }
 .linear-barcode-preview img { max-width: 100%; max-height: 215px; object-fit: contain; image-rendering: pixelated; }
 .linear-barcode-message { color: var(--barcode-error); min-height: 1.3em; padding-top: 4px; }
+.twod-rows { display: flex; flex-direction: column; gap: 5px; }
+.twod-row { display: grid; grid-template-columns: minmax(128px, 175px) minmax(0, 1fr); align-items: center; gap: 8px; }
+.twod-row-label { line-height: 1.25; }
+.twod-row-control select, .twod-row-control input[type=text], .twod-control-inner select, .twod-control-inner input[type=text] { width: 100%; }
+.twod-num { display: flex; align-items: center; gap: 6px; }
+.twod-num input { width: min(120px, 100%); flex: 1 1 auto; }
+.twod-checks { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 2px; }
+.twod-row-wrap { margin: 2px 0; }
+.twod-hint { display: block; margin: 1px 0 2px; font-size: 11.5px; }
+.twod-muted { opacity: .85; font-size: 11.5px; line-height: 1.3; }
+.twod-basic-checks { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; margin-left: 2px; }
+.twod-basic-checks .mud-typography { font: inherit; }
+.twod-top-select { margin-bottom: 6px; }
+.twod-top-select select { width: 100%; display: block; }
+.twod-logo-group { margin-top: 6px; }
+.twod-logo-inner { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: center; }
+.twod-logo-pic { height: 72px; display: grid; place-items: center; background: #fff; border: 1px solid var(--barcode-line); overflow: hidden; }
+.twod-logo-pic img { max-width: 88px; max-height: 68px; object-fit: contain; }
+.twod-logo-buttons { display: grid; gap: 5px; }
+.twod-logo-buttons input[type=file] { width: 100%; font-size: 11px; padding: 1px 3px; }
+.twod-logo-buttons button { height: 26px; text-align: left; }
+.twod-preview-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 5px; font-size: 12px; }
+.twod-full-input { width: 100%; }
+.twod-data-footer { margin-top: 6px; display: flex; justify-content: flex-end; }
+.twod-part-editor label:not(.linear-barcode-check) { display: block; margin-top: 5px; }
 .sync-linear-barcode-dialog .sync-font-grid label { color: inherit; }
 .sync-linear-barcode-dialog .sync-font-grid .mud-typography { font: inherit; }
 @media (max-width: 700px) {

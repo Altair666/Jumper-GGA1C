@@ -52,6 +52,14 @@ public sealed record TwoDFieldSpec
     public bool IsEnabled(IReadOnlyDictionary<string, string> values) => EnabledWhen?.Invoke(values) ?? true;
 }
 
+/// <summary>Строка на странице «Настройки символов» диалога 2D по образцу GrpSymblolgySettings GoLabel2.
+/// Kind: "row" (подпись слева, поле справа), "check" (один флажок), "checks" (два флажка в ряд), "logo" (группа Logo QR).</summary>
+public sealed record TwoDLayoutRow(string Kind, IReadOnlyList<string> Keys, string? Label = null);
+
+public sealed record TwoDSymbologyPage(string GroupCaption, bool SampleAndSymbologyAbove, IReadOnlyList<TwoDLayoutRow> Rows);
+
+public sealed record TwoDDialogTab(string Id, string Title);
+
 public static class TwoDProperties
 {
     private const string GSym = "Символика";
@@ -59,6 +67,8 @@ public static class TwoDProperties
     private const string GEcc = "Коррекция ошибок";
     private const string GCode = "Кодирование данных";
     private const string GCaption = "Подпись";
+    private const string GBase = "Основные настройки";
+    private const string RemovePaddingKey = "bRemovePreZeroAndEmpty";
 
     private static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
 
@@ -125,6 +135,125 @@ public static class TwoDProperties
 
     public static IReadOnlyList<TwoDFieldSpec> FieldsFor(string typeName) =>
         ByType.GetValueOrDefault(typeName) ?? [];
+
+    private static TwoDFieldSpec RemovePaddingField() =>
+        Bool(RemovePaddingKey, "Удалить пустое поле и 0 серийного номера", GBase, false, false) with { AsElement = true };
+
+    /// <summary>Порядок вкладок как в GoLabel2 после BaseForm_Shown (MoveBasicSettingsToLast):
+    /// сначала «Символика»/«Символика штрих-кода» (выбрана при открытии), для DataBar/Composite — «Текст»,
+    /// последней — «Основные настройки». Отдельной вкладки Digital Link нет: флажок GS1 Digital Link стоит
+    /// на странице символики (как Chk_DigitalLink в GrpSymblolgySettings), а URI-конструктор не перенесён.</summary>
+    public static IReadOnlyList<TwoDDialogTab> DialogTabs(string typeName)
+    {
+        string symTitle = typeName is "DataMatrix" or "Pdf417" or "MaxiCode" or "GS1DataBar"
+            ? "Символика штрих-кода" : "Символика";
+        var tabs = new List<TwoDDialogTab> { new("sym", symTitle) };
+        if (typeName is "GS1DataBar" or "GS1Composite") tabs.Add(new("cap", "Текст"));
+        tabs.Add(new("base", "Основные настройки"));
+        return tabs;
+    }
+
+    /// <summary>Состав и порядок строк GrpSymblolgySettings («Настройки символов») по Y-координатам
+    /// из диалогов GoLabel2 (QRCode.cs, DataMatrix.cs и т.д.); дополнительные рабочие поля нашего движка
+    /// стоят после штатных пунктов GoLabel.</summary>
+    public static TwoDSymbologyPage SymbologyPage(string typeName) => typeName switch
+    {
+        "QRCode" => new("Настройки символов", false,
+        [
+            R("Multiple", "Кратность (1~40):"),
+            R("QrcodeVersion", "Версия"),
+            R("ErrorCorrectionLevel", "Исправление ошибки"),
+            R("Mask", "Фактор маски"),
+            R("Type", "Тип"),
+            R("Mode", "Режим"),
+            R("CaptionAlignment", "Выравнивание"),
+            R("TextEncoding", "Кодировка текста"),
+            new TwoDLayoutRow("checks", ["bGS1", "DigitalLink"]),
+            new TwoDLayoutRow("logo", []),
+        ]),
+        "DataMatrix" => new("Настройки символов", false,
+        [
+            R("Multiple", "Кратность (1~40):"),
+            R("DataMatrixFormat", "Размер"),
+            R("CaptionAlignment", "Выравнивание"),
+            R("CodePage", "Кодировка текста"),
+            new TwoDLayoutRow("checks", ["bGS1", "DigitalLink"]),
+            new TwoDLayoutRow("check", ["IsRect"], "Прямоугольный формат DataMatrix"),
+            C("GraphicMode"),
+        ]),
+        "Aztec" => new("Настройки символов", false,
+        [
+            R("Multiple", "Множитель"),
+            R("AztecEccMode", "Режим коррекции ошибок"),
+            R("AztecEccValue", "Значение ECC"),
+            new TwoDLayoutRow("check", ["bECIC"], "Данные содержат ECIC"),
+            new TwoDLayoutRow("check", ["bMenu"], "Установить как символ меню"),
+            R("CodePage", "Кодировка текста"),
+        ]),
+        "Pdf417" => new("Настройки символов", false,
+        [
+            R("Symbology", "Символика"),
+            R("Width", "Ширина бара"),
+            R("Height", "Высота бара"),
+            R("ErrorCorrectionLevel", "Исправление ошибки"),
+            R("Rows", "Ряд"),
+            R("Columns", "Столбец"),
+            R("MacroOffsetX", "Горизонтальное смещение"),
+            R("MacroOffsetY", "Вертикальное смещение"),
+        ]),
+        "MicroPdf417" => new("Настройки символов", false,
+        [
+            R("Width", "Ширина"),
+            R("Height", "Высота"),
+            R("Mode", "Режим"),
+        ]),
+        "CodaBlockF" => new("Настройки символов", false,
+        [
+            R("Narrow", "Узкая ширина штанги"),
+            R("Height", "Высота бара"),
+            R("ColsPerRow", "Количество символов в строке"),
+            R("Rows", "Число строк"),
+        ]),
+        "DotCode" => new("Настройки символов", false,
+        [
+            R("Multiple", "Кратность (1~40):"),
+            R("ModuleShape", "Форма модуля"),
+            C("bBuiltinFont"),
+        ]),
+        "HanXin" => new("Настройки символов", false,
+        [
+            R("Multiple", "Кратность (1~40):"),
+            R("Version", "Версия"),
+            R("ErrorCorrectionLevel", "Исправление ошибки"),
+            R("Encoding", "Режим кодирования"),
+        ]),
+        "MaxiCode" => new("Настройки символов", false,
+        [
+            R("SymbolIndex", "Номер символа"),
+            R("SymbolCount", "Количество символов"),
+            R("Mode", "Режим"),
+            R("PostalCode", "Почтовый индекс"),
+            R("CountryCode", "Код страны (3 цифры)"),
+            R("Class", "Класс сервиса (3 цифры)"),
+        ]),
+        "GS1DataBar" => new("Настройки символов", true,
+        [
+            R("Narrow", "Узкая ширина штанги"),
+            R("SegmentsPerRow", "Сег. На строку"),
+            R("Height", "Высота полос"),
+            C("GraphicMode"),
+        ]),
+        "GS1Composite" => new("Настройки символов", true,
+        [
+            R("Narrow", "Узкая ширина штанги"),
+            R("SegmentsPerRow", "Сег. На строку"),
+            R("Height", "Высота полос"),
+        ]),
+        _ => new("Настройки символов", false, []),
+    };
+
+    private static TwoDLayoutRow R(string key, string label) => new("row", [key], label);
+    private static TwoDLayoutRow C(string key) => new("check", [key]);
 
     public static bool HasPanelFields(string typeName) => FieldsFor(typeName).Any(f => f.InPanel);
 
@@ -258,6 +387,8 @@ public static class TwoDProperties
             SetNode(e, f.Key, xmlValue, f.AsElement);
             if (f.Key == "GraphicMode")
                 raster.GraphicMode = xmlValue == "true";
+            if (f.Key == RemovePaddingKey)
+                raster.RemovePreZeroAndEmpty = xmlValue == "true";
         }
     }
 
@@ -457,18 +588,20 @@ public static class TwoDProperties
         }
         if (bytes.Length == 0 || bytes.Length > 2 * 1024 * 1024)
             throw new InvalidOperationException("Логотип: размер файла должен быть до 2 МБ.");
-        e.SetAttributeValue("LogoBase64", Convert.ToBase64String(bytes));
+        string canonical = Convert.ToBase64String(bytes);
+        if (e.Attribute("LogoBase64")?.Value != canonical)
+            e.SetAttributeValue("LogoBase64", canonical);
     }
 
     private static void SetNode(XElement e, string key, string value, bool asElement)
     {
         if (e.Attribute(key) != null)
         {
-            e.SetAttributeValue(key, value);
+            if (e.Attribute(key)!.Value != value) e.SetAttributeValue(key, value);
         }
         else if (e.Element(key) is { } child)
         {
-            child.Value = value;
+            if (child.Value != value) child.Value = value;
         }
         else if (asElement)
         {
@@ -482,7 +615,9 @@ public static class TwoDProperties
 
     // ── Описания полей по типам ───────────────────────────────────────────────
 
-    private static Dictionary<string, IReadOnlyList<TwoDFieldSpec>> BuildAll() => new(StringComparer.Ordinal)
+    private static Dictionary<string, IReadOnlyList<TwoDFieldSpec>> BuildAll()
+    {
+        var map = new Dictionary<string, IReadOnlyList<TwoDFieldSpec>>(StringComparer.Ordinal)
     {
         ["QRCode"] =
         [
@@ -712,7 +847,16 @@ public static class TwoDProperties
                     Hint = "Передаётся в параметр выравнивания нативной команды B6… принтера (подпись рисует принтер). Для UPC/EAN доступны варианты по ширине.",
                 },
         ],
-    };
+        };
+
+        foreach (var key in map.Keys.ToArray())
+        {
+            var list = map[key].ToList();
+            list.Add(RemovePaddingField());
+            map[key] = list;
+        }
+        return map;
+    }
 
     private static bool IsEanComposite(string? sym) =>
         sym is "GS1Ean8" or "GS1Ean13" or "GS1UpcA" or "GS1UpcE";

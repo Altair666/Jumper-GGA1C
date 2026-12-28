@@ -164,6 +164,15 @@ PDF417, Micro PDF417, CODABLOCK F, DotCode, Han Xin, MaxiCode, GS1 DataBar, GS1 
     `PreviewTwoDEditAsync` (предпросмотр на копии в памяти без сохранения; сообщение о режиме печати и причинах
     отсутствия растра) и `UpdateTwoDAsync` (применение через `EzpxEditor.Apply` + `SaveNewVersionAsync` только
     при фактических изменениях XML). Логотип QR хранится в атрибуте `LogoBase64`, не входит в словарь DTO.
+  - Правка 1.0.35 (по замечанию пользователя «окно настроек не такое как в golabel2… переработай блок
+    справа»): раскладка диалога сверена с живыми формами GoLabel II (`DialogTabs`, `SymbologyPage` в
+    `TwoDProperties` — одна группа «Настройки символов», порядок «Символика» / «Символика штрих-кода» →
+    «Текст» (DataBar/Composite) → «Основные настройки» последней). Правый блок повторяет `Pnl_Right`
+    и разметку 1D: дерево «Содержание данных» + 5 кнопок + панель вставки частей + превью. Части хранятся
+    в `ItemInfoList` (`Ezpx/BarcodeDataParts.cs`), `ItemInfoCount` и `LinkMode` синхронизируются; подстановка
+    идёт через `EzplJob.FillPrintingData` (`PreviewComposedBarcode`/`PreviewPartValues` расширены до
+    `EzpxGraphic`) и в `LabelPreview.RenderShapePng` для 2D. Флажок `bRemovePreZeroAndEmpty` пишется
+    дочерним элементом (как в сериализаторе GoLabel) и обновляет модель.
   - Клиент: `TwoDBarcodeDialog.razor` (повторяет разметку и стили `LinearBarcodeDialog`, `InputFile` до 2 МБ),
     `TwoDFieldsEditor.razor` (общий рендерер полей для диалога и панели с пересчётом точек в единицы линейки),
     `TemplateEditor.TwoD.cs` + мост JS `TwoDShapeDoubleClicked` (`data-twod-details="true"`, `?v=twod-edit`).

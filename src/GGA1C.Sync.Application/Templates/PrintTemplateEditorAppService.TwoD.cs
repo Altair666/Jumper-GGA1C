@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text.RegularExpressions;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Xml;
+using GGA1C.Sync.Printing;
+using GGA1C.Sync.Printing.GoLabel.Ezpl;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
 using GGA1C.Sync.Printing.GoLabel.Preview;
 using GGA1C.Sync.Printing.GoLabel.Raster;
@@ -23,13 +25,12 @@ public partial class PrintTemplateEditorAppService
     public async Task<TemplateTwoDPreviewDto> PreviewTwoDEditAsync(TemplateTwoDPreviewInputDto input)
     {
         var (_, editor, _, shape) = await LoadTwoDAsync(input.Target);
-        var e = shape.Element!;
-        if (shape.TypeName == "QRCode")
-            e.SetAttributeValue("LogoBase64", string.IsNullOrWhiteSpace(input.Draft.LogoBase64) ? null : input.Draft.LogoBase64);
-
+        int w0 = Dots(shape.BoundRect.Width), h0 = Dots(shape.BoundRect.Height);
+        bool native0 = TwoDBarcode.PrintsNative(shape);
+        string?[]? partValues = null;
         try
         {
-            editor.Apply([BuildTwoDEdit(input.Target.Index, shape, input.Draft)], previewData: true);
+            ApplyTwoDDraftCore(editor, input.Target.Index, shape, input.Draft, forSave: false);
         }
         catch (Exception ex) when (ex is InvalidOperationException or XmlException or FormatException or ArgumentException)
         {
@@ -37,7 +38,7 @@ public partial class PrintTemplateEditorAppService
                 0, 0, TwoDBarcode.PrintsNative(shape), false, ex.Message);
         }
 
-        var data = SubstituteRecordFields(shape.Data, input.PreviewRecord);
+        var data = shape.Data;
         var native = TwoDBarcode.PrintsNative(shape);
         var modeText = shape.TypeName == "HanXin"
             ? "Печать растром Q (Han Xin не имеет нативной команды EZPL)."
@@ -45,7 +46,15 @@ public partial class PrintTemplateEditorAppService
                 ? "Печать нативной командой EZPL принтера."
                 : "Печать растром Q через модуль кодирования.";
 
-        if (data != shape.Data) shape.Data = data;
+        partValues = new EzplJob(editor.Template, new PrintValues()).PreviewPartValues(shape, input.PreviewRecord);
+        w0 = Dots(shape.BoundRect.Width);
+        h0 = Dots(shape.BoundRect.Height);
+        if (string.IsNullOrEmpty(data))
+        {
+            return new TemplateTwoDPreviewDto(null, w0, h0, 0, 0, native, false,
+                "Введите данные штрихкода.", partValues);
+        }
+
         if (LabelPreview.RenderShapePng(shape, editor.Template.Setup.Dpi, editor.Template, input.PreviewRecord) is { } png)
         {
             var cap = TwoDBarcode.CaptionAlignmentOf(shape);
@@ -54,35 +63,33 @@ public partial class PrintTemplateEditorAppService
                 : !native && cap != CaptionType.None
                     ? " Внимание: в растровом режиме текст подписи не выводится."
                     : "";
-            if (shape.TypeName == "QRCode" && !string.IsNullOrEmpty(e.Attribute("LogoBase64")?.Value))
+            if (shape.TypeName == "QRCode" && !string.IsNullOrEmpty(shape.Element?.Attribute("LogoBase64")?.Value))
                 note += " Логотип выводится вместе с кодом растром Q.";
             return new TemplateTwoDPreviewDto(Convert.ToBase64String(png.Png), png.WidthDots, png.HeightDots,
-                png.OffsetXDots, png.OffsetYDots, native, true, modeText + note);
+                png.OffsetXDots, png.OffsetYDots, native, true, modeText + note, partValues);
         }
 
         var w = Dots(shape.BoundRect.Width);
         var h = Dots(shape.BoundRect.Height);
-        if (string.IsNullOrEmpty(data))
-            return new TemplateTwoDPreviewDto(null, w, h, 0, 0, native, false, "Введите данные штрихкода.");
         if (shape.TypeName == "CodaBlockF")
             return new TemplateTwoDPreviewDto(null, w, h, 0, 0, native, true,
-                modeText + " Предпросмотр недоступен — код целиком рисует принтер командой B052 (на канве показана рамка размера кода).");
+                modeText + " Предпросмотр недоступен — код целиком рисует принтер командой B052 (на канве показана рамка размера кода).",
+                partValues);
         if (TwoDProperties.HasPrinterVariables(data))
             return new TemplateTwoDPreviewDto(null, w, h, 0, 0, native, true,
-                modeText + " Предпросмотр недоступен из-за переменных принтера: их значения подставятся при печати.");
+                modeText + " Предпросмотр без строки буфера или значений переменных принтера недоступен — они подставятся при печати.",
+                partValues);
 
         return new TemplateTwoDPreviewDto(null, w, h, 0, 0, native, false,
-            "Данные не подходят для выбранного типа и настроек: проверьте длину, символы и режим данных. " + modeText);
+            "Данные не подходят для выбранного типа и настроек: проверьте длину, символы и режим данных. " + modeText, partValues);
     }
 
     public async Task<TemplateEditorDto> UpdateTwoDAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorTwoDDraftDto draft)
     {
         var (template, editor, file, shape) = await LoadTwoDAsync(target);
-        if (shape.TypeName == "QRCode")
-            shape.Element!.SetAttributeValue("LogoBase64", string.IsNullOrWhiteSpace(draft.LogoBase64) ? null : draft.LogoBase64);
         try
         {
-            editor.Apply([BuildTwoDEdit(target.Index, shape, draft)], validatePanelPosition: false);
+            ApplyTwoDDraftCore(editor, target.Index, shape, draft, forSave: true);
         }
         catch (Exception ex) when (ex is InvalidOperationException or XmlException or FormatException or ArgumentException)
         {
@@ -114,21 +121,42 @@ public partial class PrintTemplateEditorAppService
         return (template, editor, file, shape);
     }
 
-    private static TemplateEditorTwoDDraftDto ReadTwoDDraft(EzpxRasterShape shape)
-    {
-        var props = TwoDProperties.Read(shape);
-        var logo = shape.TypeName == "QRCode" ? shape.Element?.Attribute("LogoBase64")?.Value : null;
-        return new TemplateEditorTwoDDraftDto(shape.Data, props, RotationDegreesOf(shape.Direction),
-            shape.ItemLabel, shape.Locked, shape.IsPrint, string.IsNullOrEmpty(logo) ? null : logo);
-    }
-
-    private static EzpxShapeEdit BuildTwoDEdit(int index, EzpxRasterShape shape, TemplateEditorTwoDDraftDto draft)
+    private static void ApplyTwoDDraftCore(EzpxEditor editor, int index, EzpxRasterShape shape, TemplateEditorTwoDDraftDto draft,
+        bool forSave)
     {
         if (draft.Rotation is not (0 or 90 or 180 or 270))
             throw new InvalidOperationException("Поворот должен быть 0, 90, 180 или 270 градусов.");
-        return new EzpxShapeEdit(
+        if (draft.ItemLabel?.Length > 128)
+            throw new InvalidOperationException("Имя объекта не должно превышать 128 знаков.");
+        if (forSave && string.IsNullOrWhiteSpace(draft.ItemLabel) && draft.ItemLabel != shape.ItemLabel)
+            throw new InvalidOperationException("Имя объекта не должно быть пустым.");
+
+        if (shape.TypeName == "QRCode")
+            TwoDProperties.Apply(shape, new Dictionary<string, string>
+            {
+                ["LogoBase64"] = string.IsNullOrWhiteSpace(draft.LogoBase64) ? "" : draft.LogoBase64,
+            });
+
+        IReadOnlyList<BarcodeDataPart> parts;
+        if (draft.Parts != null)
+        {
+            var requested = draft.Parts.Select(p => new BarcodeDataPart(p.Kind, p.Value, p.LinkItemLabel)).ToArray();
+            parts = BarcodeDataParts.Validate(editor.Template.Label, shape, requested);
+        }
+        else
+        {
+            parts = BarcodeDataParts.Split(draft.Data ?? "");
+        }
+
+        string data = BarcodeDataParts.Compose(parts);
+        if (data.Length > 4096)
+            throw new InvalidOperationException("Длина данных не должна превышать 4096 знаков.");
+        if (forSave && string.IsNullOrWhiteSpace(data))
+            throw new InvalidOperationException("Введите данные штрихкода.");
+
+        var edit = new EzpxShapeEdit(
             index,
-            Data: draft.Data,
+            Data: null,
             ItemLabel: draft.ItemLabel,
             Locked: draft.Locked,
             IsPrint: draft.IsPrint,
@@ -137,6 +165,22 @@ public partial class PrintTemplateEditorAppService
                 ["Direction"] = draft.Rotation.ToString(CultureInfo.InvariantCulture),
             },
             TwoDProperties: draft.Properties);
+
+        editor.Apply([edit], previewData: true, validatePanelPosition: false);
+
+        BarcodeDataParts.WriteXml(shape, parts, data, draft.DateFormat, draft.TimeFormat, draft.UseDisplayedObjectValue);
+        TwoDProperties.RefreshBounds(shape, editor.Template.Setup.Dpi);
+    }
+
+    private static TemplateEditorTwoDDraftDto ReadTwoDDraft(EzpxRasterShape shape)
+    {
+        var props = TwoDProperties.Read(shape);
+        var logo = shape.TypeName == "QRCode" ? shape.Element?.Attribute("LogoBase64")?.Value : null;
+        var parts = BarcodeDataParts.Read(shape.Element, shape.Data)
+            .Select(p => new TemplateBarcodeDataPartDto(p.Kind, p.Value, p.LinkItemLabel)).ToList();
+        return new TemplateEditorTwoDDraftDto(shape.Data, props, RotationDegreesOf(shape.Direction),
+            shape.ItemLabel, shape.Locked, shape.IsPrint, string.IsNullOrEmpty(logo) ? null : logo,
+            parts, shape.DateFormat, shape.TimeFormat, shape.LinkMode == "DisplayData");
     }
 
     private static int Dots(float value) => Math.Max(1, (int)Math.Ceiling(value));
@@ -148,12 +192,4 @@ public partial class PrintTemplateEditorAppService
         Orientation.Angle270 or Orientation.Angle270_Vertical => 270,
         _ => 0,
     };
-
-    private static string SubstituteRecordFields(string data, string?[]? record)
-    {
-        if (record is not { Length: > 0 } || string.IsNullOrEmpty(data)) return data;
-        return Regex.Replace(data, @"\^F(\d{2})", m =>
-            int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var field)
-            && field < record.Length && record[field] != null ? record[field]! : m.Value);
-    }
 }

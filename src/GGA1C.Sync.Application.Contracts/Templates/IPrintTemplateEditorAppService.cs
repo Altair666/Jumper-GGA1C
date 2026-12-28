@@ -238,13 +238,15 @@ public sealed record TemplateEditorBarcodePreviewDto(TemplateEditorBarcodeTarget
 public sealed record TemplateBarcodeDataPartDto(int Kind, string Value, string? LinkItemLabel = null);
 
 public sealed record TemplateEditorTwoDDraftDto(string Data, Dictionary<string, string> Properties,
-    int Rotation, string ItemLabel, bool Locked, bool IsPrint, string? LogoBase64 = null);
+    int Rotation, string ItemLabel, bool Locked, bool IsPrint, string? LogoBase64 = null,
+    IReadOnlyList<TemplateBarcodeDataPartDto>? Parts = null, string? DateFormat = null,
+    string? TimeFormat = null, bool UseDisplayedObjectValue = true);
 
 public sealed record TemplateTwoDPreviewInputDto(TemplateEditorBarcodeTargetDto Target,
     TemplateEditorTwoDDraftDto Draft, string?[]? PreviewRecord = null);
 
 public sealed record TemplateTwoDPreviewDto(string? Png, int WidthDots, int HeightDots, double OffsetXDots,
-    double OffsetYDots, bool PrintsNative, bool IsValid, string Message);
+    double OffsetYDots, bool PrintsNative, bool IsValid, string Message, string?[]? PartValues = null);
 
 public class TemplateEditorShapeDto
 {

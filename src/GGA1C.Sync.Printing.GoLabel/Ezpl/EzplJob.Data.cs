@@ -608,7 +608,7 @@ public sealed partial class EzplJob
         }
     }
 
-    internal string? PreviewComposedBarcode(EzpxBarCode barcode, IReadOnlyList<object?>? record)
+    internal string? PreviewComposedBarcode(EzpxGraphic barcode, IReadOnlyList<object?>? record)
     {
         if (MissingField(GetLinkData(barcode), record)) return null;
         _dataRow = record;
@@ -628,7 +628,7 @@ public sealed partial class EzplJob
     }
 
     // Как GetDisplayData в GoLabel: подстановка для каждой части отдельно, до обрезки всего штрихкода.
-    public string?[] PreviewPartValues(EzpxBarCode barcode, IReadOnlyList<object?>? record)
+    public string?[] PreviewPartValues(EzpxGraphic barcode, IReadOnlyList<object?>? record)
     {
         var items = barcode.Element?.Element("ItemInfoList")?.Elements("Item") ?? [];
         _dataRow = record;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using GGA1C.Sync.Printing.GoLabel.Ezpx;
 using GGA1C.Sync.Printing.GoLabel.Raster;
 using GGA1C.Sync.Templates;
 using MudBlazor;
@@ -45,6 +46,10 @@ public partial class TemplateEditor
                 Locked = shape.Locked,
                 IsPrint = shape.IsPrint,
                 Properties = mergedProps,
+                Parts = shape.Data == original.Data
+                    ? original.Parts
+                    : BarcodeDataParts.Split(shape.Data)
+                        .Select(p => new TemplateBarcodeDataPartDto(p.Kind, p.Value, p.LinkItemLabel)).ToList(),
             };
 
             var dialog = await DialogService.ShowAsync<TwoDBarcodeDialog>(
@@ -56,6 +61,9 @@ public partial class TemplateEditor
                     { d => d.InitialDraft, initial },
                     { d => d.TypeName, shape.TypeName },
                     { d => d.PreviewRecord, BarcodePreviewRecord() },
+                    { d => d.Sources, BufferSources },
+                    { d => d.BufferId, SelectedBufferId },
+                    { d => d.RecordIndex, _recordIndex },
                     { d => d.UnitsPerDot, BarcodeUnitsPerDot },
                     { d => d.Unit, UnitShort(Unit) },
                 },

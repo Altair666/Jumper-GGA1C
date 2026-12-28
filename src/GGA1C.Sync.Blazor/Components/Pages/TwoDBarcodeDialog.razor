@@ -1,106 +1,182 @@
+@using System.Globalization
 @using GGA1C.Sync.Printing.GoLabel.Ezpx
 @using GGA1C.Sync.Templates
-@using GGA1C.Sync.Blazor.Components.Templates
 @using TwoDProps = GGA1C.Sync.Printing.GoLabel.Ezpx.TwoDProperties
 
-<MudDialog Class="sync-linear-barcode-dialog">
+<MudDialog Class="sync-linear-barcode-dialog twod-barcode-dialog">
     <DialogContent>
-        <div class="linear-barcode-layout">
+        <div class="linear-barcode-layout" @onclick="CloseSourceMenu">
             <section aria-label="Настройки 2D штрихкода">
-                <div class="linear-barcode-tabs" role="group" aria-label="Разделы настроек">
-                    @foreach (var (id, title) in Tabs)
-                    {
-                        var tabId = id;
-                        <button type="button" aria-pressed="@(_tab == tabId ? "true" : "false")"
-                                @onclick="() => _tab = tabId">@title</button>
-                    }
-                </div>
-                @if (_tab == "sym")
+                @if (SelectedPart is { } part)
                 {
-                    <div class="linear-barcode-sample">
-                        <button class="linear-barcode-example" type="button"
-                                title="Подставить подходящий образец в поле данных"
-                                @onclick="UseSample">Sample Data: @_sample</button>
-                    </div>
-                    <TwoDFieldsEditor TypeName="@TypeName" Values="@_props" Changed="OnFieldChangedAsync"
-                                      Panel="false" CaptionOnly="false" UnitsPerDot="@UnitsPerDot" Unit="@Unit" />
-                }
-                else if (_tab == "cap")
-                {
-                    <p style="margin:0 0 8px;opacity:.85;">
-                        Положение подписи учитывается, когда код печатается нативной командой принтера.
-                        В режиме растра Q текст подписи не выводится (на канве и в печати виден только сам код).
-                    </p>
-                    <TwoDFieldsEditor TypeName="@TypeName" Values="@_props" Changed="OnFieldChangedAsync"
-                                      Panel="false" CaptionOnly="true" UnitsPerDot="@UnitsPerDot" Unit="@Unit" />
+                    @PartEditor(part)
                 }
                 else
                 {
-                    <fieldset>
-                        <legend>Основные настройки</legend>
-                        <div class="linear-barcode-fields">
-                            <label>Имя объекта
-                                <input type="text" style="width:100%" value="@_label" maxlength="128"
-                                       @oninput="OnLabelInput" />
-                            </label>
-                            <label>Поворот
-                                <select value="@_rotation.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                                        @onchange="OnRotationChanged">
-                                    <option value="0">0°</option>
-                                    <option value="90">90°</option>
-                                    <option value="180">180°</option>
-                                    <option value="270">270°</option>
-                                </select>
-                            </label>
-                        </div>
-                        <div class="linear-barcode-switches">
-                            <MudSwitch T="bool" Label="Заблокировать" Color="Color.Primary" Size="MudBlazor.Size.Small"
-                                       Value="@_locked" ValueChanged="v => _locked = v" />
-                            <MudSwitch T="bool" Label="Не печатать" Color="Color.Primary" Size="MudBlazor.Size.Small"
-                                       Value="@(!_print)" ValueChanged="v => _print = !v" />
-                        </div>
-                    </fieldset>
+                    <div class="linear-barcode-tabs" role="group" aria-label="Разделы настроек">
+                        @foreach (var tab in Tabs)
+                        {
+                            var tabId = tab.Id;
+                            <button type="button" aria-pressed="@AriaBool(_tab == tabId)" @onclick="() => SelectTab(tabId)">@tab.Title</button>
+                        }
+                    </div>
+                    @if (_tab == "sym")
+                    {
+                        var symPage = TwoDProps.SymbologyPage(TypeName);
+                        if (symPage.SampleAndSymbologyAbove)
+                        {
+                            <div class="linear-barcode-sample">
+                                <button class="linear-barcode-example" type="button"
+                                        title="Щелчок — скопировать пример, двойной щелчок — подставить в данные"
+                                        @onclick="CopySampleAsync" @ondblclick="UseSample">Sample Data: @_sample</button>
+                                <span class="linear-barcode-copy-status" aria-live="polite">@_clipboardStatus</span>
+                            </div>
+                            <div class="twod-top-select">
+                                @FieldControl(ByKey("Symbology"), "Символика")
+                            </div>
+                        }
+                        <fieldset>
+                            <legend>@symPage.GroupCaption</legend>
+                            <div class="twod-rows">
+                                @foreach (var row in symPage.Rows)
+                                {
+                                    @SymbologyRow(row)
+                                }
+                            </div>
+                        </fieldset>
+                    }
+                    else if (_tab == "cap")
+                    {
+                        <fieldset>
+                            <legend>Выравнивание</legend>
+                            <div class="twod-rows">
+                                @FieldRow(ByKey("CaptionAlignment"), "Выравнивание")
+                            </div>
+                        </fieldset>
+                        @if (TypeName == "GS1DataBar")
+                        {
+                            <fieldset>
+                                <legend>Настройка шрифта</legend>
+                                <div class="linear-barcode-buttons" role="group" aria-label="Тип шрифта подписи">
+                                    <label class="linear-barcode-check"><input type="radio" name="twod-font-mode" checked="@IsBuiltinFont" @onchange="OnBuiltinFontRadio" />Встроенный шрифт</label>
+                                    <label class="linear-barcode-check"><input type="radio" name="twod-font-mode" checked="@(!IsBuiltinFont)" @onchange="OnSystemFontRadio" />Системный шрифт</label>
+                                </div>
+                                <small class="twod-muted">Встроенный шрифт — нативная команда принтера B5… (подпись выводит принтер). Системный шрифт — печать растром Q.</small>
+                            </fieldset>
+                        }
+                    }
+                    else
+                    {
+                        <fieldset class="twod-basic">
+                            <div class="twod-rows">
+                                <div class="twod-row">
+                                    <label class="twod-row-label" for="twod-obj-name">Имя объекта</label>
+                                    <input id="twod-obj-name" type="text" value="@_label" maxlength="128" @oninput="OnLabelInput" />
+                                </div>
+                                <div class="twod-row">
+                                    <label class="twod-row-label" for="twod-rotate">Повернуть</label>
+                                    <select id="twod-rotate" value="@_rotation.ToString(CultureInfo.InvariantCulture)" @onchange="OnRotationChanged">
+                                        <option value="0">0°</option>
+                                        <option value="90">90°</option>
+                                        <option value="180">180°</option>
+                                        <option value="270">270°</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="twod-basic-checks">
+                                <MudSwitch T="bool" Label="Заблокировать объект" Color="Color.Error" Size="MudBlazor.Size.Small"
+                                           Value="@_locked" ValueChanged="OnLockedChanged" />
+                                <MudSwitch T="bool" Label="Не печатать объект" Color="Color.Error" Size="MudBlazor.Size.Small"
+                                           Value="@(!_print)" ValueChanged="OnNoPrintChanged" />
+                                @BoolCheck(ByKey("bRemovePreZeroAndEmpty"), null)
+                            </div>
+                        </fieldset>
+                    }
                 }
             </section>
             <section aria-label="Данные и предпросмотр">
                 <fieldset>
-                    <legend>Данные штрихкода</legend>
-                    <textarea rows="4" maxlength="4096" style="width:100%;font-family:Consolas,monospace;"
-                              value="@_data" @oninput="OnDataInput"></textarea>
-                    @if (TypeName == "GS1Composite")
-                    {
-                        <small style="display:block;opacity:.85;margin-top:3px;">
-                            Два кода разделяются вертикальной чертой «|»: основной код|данные составного кода.
-                        </small>
-                    }
-                    <div class="linear-barcode-buttons" style="margin-top:6px;">
-                        <button type="button" title="Подставить переменную поля базы ^F00 (первое поле записи)" @onclick="InsertFieldToken">Поле ^F00</button>
-                        <button type="button" title="Подставить счётчик принтера ^C00" @onclick="InsertCounterToken">Счётчик ^C00</button>
-                        <button type="button" title="Подставить переменную ^V00" @onclick="InsertVariableToken">Переменная ^V00</button>
+                    <div class="linear-barcode-data">
+                        <div class="linear-barcode-tree" @onclick="LeavePart">
+                            <button type="button" class="linear-barcode-root" title="Показать настройки штрихкода">
+                                <img src="images/golabel-data/node-datasource.png" alt="" />Содержание данных
+                            </button>
+                            <ul aria-label="Части данных">
+                                @for (var index = 0; index < _parts.Count; index++)
+                                {
+                                    var position = index;
+                                    var item = _parts[position];
+                                    var caption = PartCaption(position);
+                                    <li><button type="button" aria-pressed="@AriaBool(_selected == position)"
+                                                title="@($"{PartTitle(item.Kind)}: {caption}")" @onclick="() => OpenPartAsync(position)" @onclick:stopPropagation @ondblclick="EditPart">
+                                        <img src="@($"images/golabel-data/node-{PartIcon(item.Kind)}.png")" alt="" />
+                                        <span>@caption</span>
+                                    </button></li>
+                                }
+                            </ul>
+                        </div>
+                        <div class="linear-barcode-actions" role="group" aria-label="Управление частями данных">
+                            @Tool("up", "Переместить вверх", _selected > 0, () => MoveAsync(-1))
+                            @Tool("down", "Переместить вниз", _selected >= 0 && _selected < _parts.Count - 1, () => MoveAsync(1))
+                            @Tool("pencil", "Изменить", SelectedPart is { Kind: >= 1 and <= 7 }, EditPartAsync)
+                            @Tool("delete", "Удалить", SelectedPart != null, DeleteAsync)
+                            @Tool("icons_qlabel_undo", "Назад", SelectedPart != null, BackToTabsAsync)
+                        </div>
                     </div>
-                </fieldset>
-                @if (TypeName == "QRCode")
-                {
-                    <fieldset>
-                        <legend>Логотип в центре QR</legend>
-                        <InputFile OnChange="OnLogoFileAsync" accept=".png,.jpg,.jpeg,.bmp,.gif,image/png,image/jpeg,image/bmp,image/gif" />
-                        @if (_logo != null)
+                    <div class="linear-barcode-insert" role="group" aria-label="Добавить часть данных">
+                        @foreach (var kind in InsertOrder)
                         {
-                            <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;">
-                                <img src="@("data:image/png;base64," + _logo)" alt="Логотип"
-                                     style="max-height:40px;max-width:80px;background:#fff;padding:2px;" />
-                                <button type="button" @onclick="RemoveLogo">Удалить логотип</button>
+                            <div class="linear-barcode-tool">
+                                @Tool(PartIcon(kind), PartTitle(kind), CanAdd(kind) || kind == 3 && CanAdd(5),
+                                      () => AddAsync(kind == 3 && !CanAdd(3) ? 5 : kind))
+                                @if (kind is 2 or 3)
+                                {
+                                    <button type="button" class="linear-barcode-arrow" aria-label="@($"Меню: {PartTitle(kind)}")"
+                                            aria-expanded="@AriaBool(_sourceMenu == kind)" @onclick:stopPropagation
+                                            @onclick="() => _sourceMenu = _sourceMenu == kind ? 0 : kind"></button>
+                                    @if (_sourceMenu == kind)
+                                    {
+                                        <div class="linear-barcode-menu" role="group" aria-label="@PartTitle(kind)">
+                                            <button type="button" disabled="@(!CanAdd(kind))" @onclick="() => AddAsync(kind)">Вставить</button>
+                                            @if (kind == 3)
+                                            {
+                                                <button type="button" disabled="@(!CanAdd(5))" @onclick="() => AddAsync(5)">Поле буфера…</button>
+                                            }
+                                        </div>
+                                    }
+                                }
                             </div>
                         }
-                        <small style="display:block;opacity:.85;margin-top:4px;">
-                            PNG, JPG, BMP или GIF до 2 МБ. С логотипом QR печатается растром Q, а не командой W.
-                        </small>
-                    </fieldset>
-                }
+                        @Tool("config_28", "Разбить GS1 AI", CanAddGs1, OpenGs1Async)
+                    </div>
+                    @if (_gs1Open)
+                    {
+                        <label>Строка GS1 — исходная или с (01), (10)…
+                            <input class="twod-full-input" value="@_gs1" maxlength="4096" @oninput="OnGs1Input" />
+                        </label>
+                        <div class="linear-barcode-buttons">
+                            <button type="button" disabled="@(Gs1Pieces().Length == 0)" @onclick="ApplyGs1Async">Разбить на части</button>
+                            <button type="button" @onclick="CloseGs1">Закрыть</button>
+                        </div>
+                    }
+                    else if (_wholeOpen)
+                    {
+                        <label style="display:block;margin-top:6px;">Все данные одной строкой
+                            <textarea rows="3" maxlength="4096" class="twod-full-input" value="@WholeData" @onchange="OnWholeDataChange"></textarea>
+                        </label>
+                        <small class="twod-muted">При правке строки части дерева пересобираются по знакам ^F, ^C, ^V, ^D, ^T.</small>
+                    }
+                    else
+                    {
+                        <div class="twod-data-footer">
+                            <button type="button" title="Редактировать всю строку данных сразу (части пересоберутся автоматически)" @onclick="OpenWholeData">Строка целиком…</button>
+                        </div>
+                    }
+                </fieldset>
                 <fieldset>
                     <legend>Предпросмотр</legend>
-                    <div class="linear-barcode-preview" aria-busy="@(_checking ? "true" : "false")">
-                        @if (_png != null)
+                    <div class="linear-barcode-preview" aria-busy="@AriaBool(_checking)">
+                        @if (_png is not null)
                         {
                             <img src="@("data:image/png;base64," + _png)" alt="Предпросмотр 2D штрихкода" />
                         }
@@ -109,14 +185,12 @@
                             <span>@(_checking ? "Проверка…" : "Нет растрового предпросмотра")</span>
                         }
                     </div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:12px;">
+                    <div class="twod-preview-meta">
                         <span>Размер: @_width × @_height точ.</span>
-                        <span style="background:var(--barcode-active);color:var(--barcode-ink);padding:1px 6px;border-radius:3px;font-weight:600;">
-                            @(_printsNative ? "Команда EZPL" : "Растр Q (картинка)")
-                        </span>
+                        <span>@(_printsNative ? "Команда EZPL" : "Растр Q (картинка)")</span>
                     </div>
                     <div class="linear-barcode-message" role="status"
-                         style="color:@(_isError ? "var(--barcode-error)" : "var(--barcode-ink)");">
+                         style="color:@(_isError ? ErrorColor : InfoColor);">
                         @(_message + (_checking ? " Проверка…" : ""))
                     </div>
                 </fieldset>
@@ -125,6 +199,275 @@
     </DialogContent>
     <DialogActions>
         <button type="button" disabled="@(!CanApply)" @onclick="Accept">ОК</button>
-        <button type="button" @onclick="() => Dialog.Cancel()">Отмена</button>
+        <button type="button" @onclick="CancelDialog">Отмена</button>
     </DialogActions>
 </MudDialog>
+
+@code {
+    private const string ErrorColor = "var(--barcode-error)";
+    private const string InfoColor = "var(--barcode-ink)";
+    private bool IsBuiltinFont => _props.GetValueOrDefault("bBuiltinFont") == "true";
+    private string ClockPattern(int kind) => (kind == 6 ? _dateFormat : _timeFormat) ?? "";
+    private string LogoSrc => "data:image/png;base64," + _logo;
+
+    private Task EditPartAsync() { EditPart(); return Task.CompletedTask; }
+    private Task BackToTabsAsync() { LeavePart(); return Task.CompletedTask; }
+    private Task OpenGs1Async() { OpenGs1(); return Task.CompletedTask; }
+    private void CloseGs1() => _gs1Open = false;
+    private void OnGs1Input(ChangeEventArgs e) => _gs1 = Text(e);
+    private void OpenWholeData() { _wholeOpen = true; LeavePart(); }
+    private void CancelDialog() => Dialog.Cancel();
+
+    private RenderFragment Tool(string image, string caption, bool enabled, Func<Task> action) =>
+        @<button type="button" class="linear-barcode-icon" title="@caption" aria-label="@caption" disabled="@(!enabled)" @onclick="action">
+            <img src="@($"images/golabel-data/{image}.png")" alt="" />
+        </button>;
+
+    private RenderFragment FieldRow(TwoDFieldSpec f, string? label) => @<div class="twod-row" @key="f.Key">
+        <span class="twod-row-label">@(label ?? f.Label)</span>
+        <div class="twod-row-control">@FieldControl(f, label)</div>
+    </div>;
+
+    private RenderFragment BoolCheck(TwoDFieldSpec f, string? label) => @<div @key="f.Key">
+        <label class="linear-barcode-check">
+            <input type="checkbox" checked="@IsTrue(f)" disabled="@IsDisabled(f)" @onchange="e => OnFieldBool(f, e)" />
+            <span>@(label ?? f.Label)</span>
+        </label>
+        @if (f.Hint is { Length: > 0 } bh)
+        {
+            <small class="twod-muted twod-hint">@bh</small>
+        }
+    </div>;
+
+    private RenderFragment SymbologyRow(TwoDLayoutRow row) => @<div>
+        @switch (row.Kind)
+        {
+            case "row":
+                {
+                    var rf = ByKey(row.Keys[0]);
+                    if (rf.IsVisible(_props))
+                    {
+                        <div class="twod-row-wrap" @key="rf.Key">
+                            @FieldRow(rf, row.Label)
+                            @if (rf.Hint is { Length: > 0 } rh)
+                            {
+                                <small class="twod-muted twod-hint">@rh</small>
+                            }
+                        </div>
+                    }
+                    break;
+                }
+            case "check":
+                {
+                    var cf = ByKey(row.Keys[0]);
+                    if (cf.IsVisible(_props))
+                    {
+                        <div class="twod-row-wrap">@BoolCheck(cf, row.Label)</div>
+                    }
+                    break;
+                }
+            case "checks":
+                <div class="twod-checks">
+                    @foreach (var key in row.Keys)
+                    {
+                        var cf = ByKey(key);
+                        if (cf.IsVisible(_props))
+                        {
+                            @BoolCheck(cf, null)
+                        }
+                    }
+                </div>
+                break;
+            case "logo":
+                <fieldset class="twod-logo-group">
+                    <legend>Logo</legend>
+                    <div class="twod-logo-inner">
+                        <div class="twod-logo-pic">
+                            @if (_logo != null)
+                            {
+                                <img src="@LogoSrc" alt="Логотип QR" />
+                            }
+                        </div>
+                        <div class="twod-logo-buttons">
+                            <InputFile OnChange="OnLogoFileAsync" accept=".png,.jpg,.jpeg,.bmp,.gif,image/png,image/jpeg,image/bmp,image/gif" aria-label="Выбрать файл логотипа" />
+                            <button type="button" disabled="@(_logo == null)" @onclick="RemoveLogo">Clear Logo</button>
+                        </div>
+                    </div>
+                    <small class="twod-muted">Выберите файл логотипа или нажмите Clear Logo. PNG, JPG, BMP, GIF до 2 МБ. С логотипом QR печатается растром Q.</small>
+                </fieldset>
+                break;
+        }
+    </div>;
+
+    private RenderFragment FieldControl(TwoDFieldSpec f, string? label) => @<div class="twod-control-inner">
+        @switch (f.Kind)
+        {
+            case TwoDFieldKind.Bool:
+                <input type="checkbox" checked="@IsTrue(f)" disabled="@IsDisabled(f)" aria-label="@(label ?? f.Label)" @onchange="e => OnFieldBool(f, e)" />
+                break;
+            case TwoDFieldKind.Select:
+                <select value="@Raw(f)" disabled="@IsDisabled(f)" aria-label="@(label ?? f.Label)" @onchange="e => OnFieldSelect(f, e)">
+                    @foreach (var option in SelectOptions(f))
+                    {
+                        <option value="@option.Value">@option.Caption</option>
+                    }
+                </select>
+                break;
+            case TwoDFieldKind.Text:
+                <input type="text" value="@Raw(f)" maxlength="12" disabled="@IsDisabled(f)" aria-label="@(label ?? f.Label)" @oninput="e => OnFieldText(f, e)" />
+                break;
+            default:
+                <span class="twod-num">
+                    <input type="number" value="@NumText(NumericValue(f))"
+                           min="@NumText(f.Min * Scale(f))" max="@NumText(f.Max * Scale(f))"
+                           step="@StepText(f)" disabled="@IsDisabled(f)" aria-label="@(label ?? f.Label)"
+                           @onchange="e => OnFieldNumber(f, e)" />
+                    @if (f.InDots)
+                    {
+                        <small>@Unit</small>
+                    }
+                </span>
+                break;
+        }
+    </div>;
+
+    private RenderFragment PartEditor(TemplateBarcodeDataPartDto part) => @<fieldset class="twod-part-editor">
+        <legend>@PartTitle(part.Kind)</legend>
+        @switch (part.Kind)
+        {
+            case 1:
+                <label for="twod-part-text">Текст</label>
+                <textarea @ref="_partInput" id="twod-part-text" rows="6" maxlength="4096" class="twod-full-input"
+                          value="@part.Value" @oninput="e => OnPartTextInput(part, e)"></textarea>
+                @if (TypeName == "GS1Composite")
+                {
+                    <small class="twod-muted">Два кода разделяются вертикальной чертой «|»: основной код|данные составного кода.</small>
+                }
+                break;
+            case 2:
+            case 3:
+                <label>@PartTitle(part.Kind)
+                    <select @ref="_partInput" class="twod-full-input" value="@part.Value" @onchange="e => OnPartSelectChange(part, e)">
+                        @foreach (var option in SourceSelectOptions(part))
+                        {
+                            <option value="@option.Value">@option.Name</option>
+                        }
+                    </select>
+                </label>
+                break;
+            case 4:
+                <label class="linear-barcode-check">
+                    <input type="checkbox" checked="@_useDisplayedValue" @onchange="OnUseDisplayedChange" />
+                    <span>Использовать отображаемое значение</span>
+                </label>
+                <label>Объект
+                    <select @ref="_partInput" class="twod-full-input" value="@part.LinkItemLabel" @onchange="e => SetObjectAsync(Text(e))">
+                        @foreach (var item in ObjectOptions(part))
+                        {
+                            <option value="@item.Value">@item.Name</option>
+                        }
+                    </select>
+                </label>
+                break;
+            case 5:
+                @if (CurrentBuffer is { } current && _record != null)
+                {
+                    <div class="linear-barcode-fields linear-barcode-record">
+                        <label>Буфер
+                            <select @ref="_partInput" value="@_bufferId" @onchange="ChangeBuffer">
+                                @foreach (var buffer in Sources)
+                                {
+                                    <option value="@buffer.ClientId">@buffer.Name</option>
+                                }
+                            </select>
+                        </label>
+                        <label>Запись
+                            <select value="@_recordIndex" @onchange="ChangeRecord">
+                                @for (var i = 0; i < current.Rows.Count; i++)
+                                {
+                                    var row = current.Rows[i];
+                                    <option value="@i">@(i + 1) · @row.Article @row.Name</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                    <div class="linear-barcode-columns">
+                        <table aria-label="Поля выбранной записи">
+                            <thead><tr><th>Поле</th><th>Столбец</th><th>Значение</th></tr></thead>
+                            <tbody>
+                                @for (var i = 0; i < TestPrintRowDto.Columns.Count; i++)
+                                {
+                                    var field = $"^F{i:D2}";
+                                    var value = _record![i];
+                                    <tr>
+                                        <td colspan="3">
+                                            <button type="button" aria-pressed="@AriaBool(field == part.Value)"
+                                                    @onclick="() => SelectFieldPart(part, field)">
+                                                <span>[@field[1..]]</span><span>@TestPrintRowDto.Columns[i]</span><span title="@value">@value</span>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                @if (_record == null || Template.HasRecordSource && FieldIndex(part.Value) >= TestPrintRowDto.Columns.Count)
+                {
+                    @if (_record == null)
+                    {
+                        <p>Нет доступной записи буфера. В шаблоне сохранится только номер поля.</p>
+                    }
+                    <label>Номер поля базы (с 0)
+                        <input @ref="_partInput" type="number" min="0" max="@MaxField" value="@(part.Value.Length > 2 ? part.Value[2..] : "")"
+                               @onchange="e => SetFieldNumberAsync(part, e)" />
+                    </label>
+                }
+                break;
+            case 6:
+            case 7:
+                <label>Формат
+                    <select @ref="_partInput" value="@ClockPattern(part.Kind)" @onchange="e => SetClockPatternAsync(part.Kind, Text(e))">
+                        <option value="">По настройкам этикетки</option>
+                        @if (part.Kind == 6)
+                        {
+                            <option value="y4-mn-dd">ГГГГ-ММ-ДД</option>
+                            <option value="y2/mn/dd">ГГ/ММ/ДД</option>
+                            <option value="y2.mn.dd">ГГ.ММ.ДД</option>
+                            <option value="y4-m1-dd">ГГГГ-Мес-ДД</option>
+                        }
+                        else
+                        {
+                            <option value="h:m:s">24 часа, чч:мм:сс</option>
+                            <option value="h.m.s">24 часа, чч.мм.сс</option>
+                            <option value="h:m:s+">12 часов, чч:мм:сс AM/PM</option>
+                        }
+                    </select>
+                </label>
+                <label>Представление
+                    <select value="@ClockFormat(part)" @onchange="e => SetClockAsync(part, Text(e), ClockOffset(part))">
+                        <option value="">По настройкам этикетки</option>
+                        @foreach (var option in ClockOptions(part.Kind))
+                        {
+                            <option value="@option.Value">@option.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>@(part.Kind == 6 ? "Смещение, дней" : "Смещение, минут")
+                    <input type="number" min="@(part.Kind == 6 ? -9999 : -59999)" max="@(part.Kind == 6 ? 9999 : 59999)"
+                           value="@ClockOffset(part)" @onchange="e => SetClockAsync(part, ClockFormat(part), Integer(e) ?? 0)" />
+                </label>
+                break;
+        }
+        <div class="linear-barcode-buttons" style="margin-top:8px;">
+            <button type="button" @onclick="BackToTabsAsync">Назад к настройкам</button>
+        </div>
+    </fieldset>;
+
+    private void SelectFieldPart(TemplateBarcodeDataPartDto part, string field) => _ = UpdateSelectedAsync(part with { Value = field });
+    private void OnUseDisplayedChange(ChangeEventArgs e)
+    {
+        _useDisplayedValue = e.Value is true;
+        _ = PreviewAsync();
+    }
+}

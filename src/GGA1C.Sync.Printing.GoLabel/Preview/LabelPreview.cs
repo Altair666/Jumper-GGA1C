@@ -91,7 +91,10 @@ public static class LabelPreview
     public static (byte[] Png, int WidthDots, int HeightDots, double OffsetXDots, double OffsetYDots, Size SourceSize)? RenderShapePng(EzpxShape shape, float dpi, EzpxTemplate? template = null, IReadOnlyList<object?>? record = null)
     {
         string data = PreviewData(shape);
-        if (template != null && shape is EzpxBarCode { ItemInfoCount: > 0 } composed)
+        bool compose = shape is EzpxBarCode { ItemInfoCount: > 0 }
+            || shape is EzpxRasterShape r2d && TwoDBarcode.IsTwoD(r2d.TypeName)
+                && (r2d.ItemInfoCount > 0 || r2d.Data.Contains('^'));
+        if (template != null && compose && shape is EzpxGraphic composed)
         {
             try
             {
