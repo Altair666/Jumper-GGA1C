@@ -129,5 +129,13 @@ public partial class TemplateEditor
         {
             shape.TextFrameWidthDots = frame;
         }
+        if (preview.TextMetrics.TryGetValue(index, out var tm) && tm.Length >= 5)
+        {
+            shape.TextEmDots = tm[0];
+            shape.TextBaselineDots = tm[1];
+            shape.TextLineStepDots = tm[2];
+            shape.TextScaleX = tm[3];
+            shape.TextScaleY = tm[4];
+        }
     }
 }

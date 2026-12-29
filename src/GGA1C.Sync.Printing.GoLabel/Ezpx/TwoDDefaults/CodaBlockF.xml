@@ -1,4 +1,4 @@
-<GraphicShape xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" Style="Cross" IsPrint="true" PageAlignment="None" Locked="false" bStroke="true" bFill="true" Direction="Angle0" X="40" Y="40" Alignment="Center" AlignPointX="4" AlignPointY="4" FontScript="Default" Height="24" ColsPerRow="4" Rows="2" Narrow="2" xsi:type="CodaBlockF">
+<GraphicShape xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" Style="Cross" IsPrint="true" PageAlignment="None" Locked="false" bStroke="true" bFill="true" Direction="Angle0" X="40" Y="40" Alignment="Center" AlignPointX="40" AlignPointY="40" FontScript="Default" Height="24" ColsPerRow="4" Rows="2" Narrow="2" xsi:type="CodaBlockF">
   <qHitOnCircumferance>false</qHitOnCircumferance>
   <Selected>false</Selected>
   <iBackground_color>4294967295</iBackground_color>

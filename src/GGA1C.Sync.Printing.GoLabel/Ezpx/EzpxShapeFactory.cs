@@ -157,7 +157,7 @@ public static class EzpxShapeFactory
     /// Новый 2D объект собирается из XML, который выдал сам XmlSerializer класса QLabelSDK на чистом
     /// конструкторе (все конструкторные атрибуты, MultiLineCaption, CharTruncateRule — эталонные).
     /// Отличия от пустого конструктора — осознанные, под пользователя «печать командами где можно»:
-    /// DotCode ставим bBuiltinFont=true (у GoLabel false -> растр, а баг с true в нашем порте исправлен);
+    /// DotCode оставляем bBuiltinFont=false (при true сам GoLabel2 рисует на канве красный ❌ вместо кода);
     /// GS1Composite даём Data с «|» (основной|составной), чтобы CCA-код сразу рисовался и на канве.
     /// </summary>
     private static XElement TwoD(EzpxShapeKind kind, float xDots, float yDots, int id, float dotsPerMm)
@@ -178,7 +178,7 @@ public static class EzpxShapeFactory
         if (string.IsNullOrEmpty(prefix)) prefix = xmlName;
         shape.SetElementValue("ItemLabel", prefix + id);
 
-        if (kind == EzpxShapeKind.DotCode) shape.SetAttributeValue("bBuiltinFont", "true");
+        if (kind == EzpxShapeKind.DotCode) shape.SetAttributeValue("bBuiltinFont", "false");
         var data = kind switch
         {
             EzpxShapeKind.Gs1Composite => "0061414199999|12",
@@ -190,8 +190,8 @@ public static class EzpxShapeFactory
         var dpi = Math.Clamp(dotsPerMm * 25.4f, 72f, 1200f);
         var (w, h) = Raster.TwoDBarcode.NaturalDotSize(xmlName, data, shape, dpi)
             ?? Raster.TwoDBarcode.CodaBlockFrameDots(shape);
-        // Рамка-заглушка CODABLOCK F всегда ненулевая — RemoveEmptyShapes его не выбрасывает.
-        if (kind == EzpxShapeKind.CodaBlockF) (w, h) = Raster.TwoDBarcode.CodaBlockFrameDots(shape);
+        // Рамка CODABLOCK F теперь строится энкодером; на случай некодируемых данных — ненулевая заглушка.
+        if (kind == EzpxShapeKind.CodaBlockF && w <= 0) (w, h) = Raster.TwoDBarcode.CodaBlockFrameDots(shape);
         w = Math.Max(8, w);
         h = Math.Max(8, h);
         shape.SetElementValue("BoundRectWidth", EzpxXml.Num(w));

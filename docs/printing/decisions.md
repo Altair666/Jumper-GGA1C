@@ -237,3 +237,45 @@ PDF417, Micro PDF417, CODABLOCK F, DotCode, Han Xin, MaxiCode, GS1 DataBar, GS1 
 - Дерево «Содержание данных»: вместо `border-left` у `ul` вертикальная пунктирная черта рисуется `li::after`
   (`top:0; bottom:0`), а у `li:last-child::after` `bottom:50%` — последний сегмент имеет вид `└`, без «хвоста» вниз.
 - Не проверено на физическом принтере.
+
+
+## 1.0.39 (2026-12-29) — модель текста GoLabel на холсте, AlignPoint в EZPX и энкодер Codablock F
+
+- Расположение текста на канве (`TextCanvasLayout`, ветка `Text` с `TextEmDots` в `ShapesSvg`): GoLabel
+  (`QLabelSDK/Text.cs`, `TTF_Draw_Normal` и `DrawInternalBMPFontEZPL`) рисует не из верхнего левого угла `BoundRect`,
+  а из точки привязки `X`/`Y`: `TranslateTransform(X, Y) → RotateTransform(angle) → ScaleTransform(sx, sy) →
+  DrawString(DispData, font, brush, 0, 0, sFormat)` (`GenericTypographic`, `Alignment` = Near/Center/Far по `TextAlign`,
+  шаг строк `Font.Height`). Для TrueType `em = round(dpi/72*FontHeight)`, `sx = FontWidth/FontHeight`, `sy = 1`;
+  для встроенного шрифта кегль берётся из `BuiltInScreenFonts.ScreenFont`, `sx = FontWidth`, `sy = FontHeight`.
+  На канве эмитится `<g transform="translate(x, y) rotate(deg) scale(sx, sy)">` с `<text y="Baseline0"
+  text-anchor="start|middle|end">` и `<tspan dy="LineStep">`, где `Baseline0 = GetCellAscent*Size/EmHeight` и
+  `LineStep = font.Height` сняты через GDI (`MeasureString` на 1×1 bitmap). Метрики едут и в `ToDto` (для правки
+  свойств), и в `TemplatePreviewDto.TextMetrics` (для живого предпросмотра данных без перерисовки снимка).
+- `SetRectangle()` GoLabel (`FrameRect`) вычисляет `BoundRect` из якоря `X`/`Y`, `size` и `TextAlign`/`Direction`
+  отдельно для 0/90/180/270°. `SyncBoundRect` вызывается из `EzpxEditor.Apply` после правок `X`/`Y`/`Data`/
+  `FontWidth`/`FontHeight`/`FontHeightPoints`/`TextAlign`/`Direction`, а `RotationSnapshot.ApplyTextRotation`
+  (в `RotationCenter.cs`) держит центр визуальной рамки при смене угла: `probe = FrameRect(0, 0, w, h, align, dir)`,
+  новый якорь `(cx - probe.W/2) - probe.X`, `(cy - probe.H/2) - probe.Y`. Контракт `EzpxEditor.Apply` (смена угла
+  сама по себе не двигает `X`/`Y`) сохранён; центрирование остаётся в слое сервиса/диалогов.
+- Почему коды съезжали в GoLabel II в «кучу»: в `GraphicShape` сеттер `X`/`Y` заполняет и `alignPoint`, но при чтении
+  XML `AlignPointX`/`AlignPointY` и `<Location>` идут позже атрибутов `X`/`Y` и затирают `alignPoint` старым значением.
+  Классы, рисующие от `alignPoint` (`DataMatrix`, `CodaBlockF`, `HanXin`, `GS1DataBar` и др.), уезжали в `(0,0)` или на
+  прежнее место. `ShapePositionXml` синхронизирует `AlignPointX/Y` с `X/Y` и `<Location>`/`<Size>`/`BoundRectWidth/Height`
+  с `BoundRect` на всех путях правки геометрии (`EzpxEditor.Apply`, `TwoDProperties.RefreshBounds`, `RotationCenter`,
+  `EzpxShapeFactory`); дефолт `CodaBlockF.xml` приведён от `AlignPoint=4/4` к `X/Y=40/40`.
+- DotCode с `bBuiltinFont=true` на холсте GoLabel II даёт красный крест (`Render2Bmp` для встроенного шрифта
+  возвращает 0 → `DrawError`). Фабрика создаёт DotCode с `bBuiltinFont=false`; нативный `B053` включается явно
+  и проверяется в тестах с `bBuiltinFont=true`. Для фикстур подписи `CaptionAlignment=None` (у DotCode подпись
+  встроенного шрифта иначе рисуется огромным боковым текстом), у HanXin `CaptionAlignment` не входит в `TwoDProperties`
+  и ставится атрибутом XML. Валидные данные фикстур: GS1DataBar `0061414199999` (`GS1Omnidir`), GS1Composite
+  `0061414199999|12` (`GS1Omnidirectional` — символ `|` между GTIN и AI обязателен).
+- Codablock F: `CodablockFEncoder` — перенос `QLabelSDK.GenCodablockF` (`bGS1=false`, сборка строки
+  `[103, subset 98/100/99, индикатор строки, слова, сумма mod 103, 106]`). Сверено с дампом `blockmatrix` через
+  рефлексию (19/19 строк совпали по кодовым словам, число использованных строк/столбцов и натуральный размер —
+  с размером битмапа GoLabel) и попиксельно по 8 наборам данных (0 различающихся пикселей). Печать остаётся
+  нативной `B052`; нечитаемые данные показывают прежнюю рамку-заглушку.
+- Тестовые фикстуры 2D и Text раскладываются по объединению реального растра GoLabel (`ProbeSavePngs` через
+  QLabelSDK `Draw`) и нашего `RenderShapePng` и проверяются повторным прогоном в GoLabel: 0 пересечений растров,
+  все объекты внутри листа, все 11 кодов дают реальный штрихкод. Загрузка на сервер — новыми версиями существующих
+  шаблонов 9 и 10 через UI (без создания дублей).
+- Не проверено на физическом принтере.

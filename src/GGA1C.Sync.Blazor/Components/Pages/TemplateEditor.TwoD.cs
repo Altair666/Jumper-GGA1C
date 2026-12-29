@@ -130,8 +130,6 @@ public partial class TemplateEditor
 
     private static string TwoDPreviewNote(TemplateEditorShapeDto shape)
     {
-        if (shape.TypeName == "CodaBlockF")
-            return "CODABLOCK F рисует сам принтер командой B052; на канве показана рамка кода.";
         if (TwoDProps.HasPrinterVariables(shape.Data ?? ""))
             return "В данных переменные принтера (^F/^V/^C): значения подставятся при печати.";
         return "Предпросмотр не построен — проверьте данные и настройки символики в окне по двойному клику.";

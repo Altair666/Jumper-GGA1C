@@ -88,8 +88,22 @@ public class TwoDBarcodeTests
     {
         var kind = AllKindByXml(xmlType);
         var editor = OpenWithKind(kind, 4f, 4f);
+        if (xmlType == "DotCode")
+        {
+            // Новый DotCode по умолчанию идёт с bBuiltinFont=false (иначе GoLabel2 рисует на экране ❌);
+            // нативная команда B053 включается при bBuiltinFont=true — её здесь и проверяем.
+            editor.Template.Label.Shapes[0].Element!.SetAttributeValue("bBuiltinFont", "true");
+        }
         var text = BuildEzpl(editor);
         text.ShouldContain(expected);
+    }
+
+    [Fact]
+    public void NewDotCodeDefaultsToRasterSoGoLabelCanvasDoesNotDrawErrorCross()
+    {
+        var el = EzpxShapeFactory.Create(EzpxShapeKind.DotCode, 4f, 4f, 1, 12f);
+        el.Attribute("bBuiltinFont")!.Value.ShouldBe("false");
+        el.Attribute("AlignPointX")!.Value.ShouldBe("4");
     }
 
     private static EzpxShapeKind AllKindByXml(string xmlType) => xmlType switch
@@ -211,13 +225,16 @@ public class TwoDBarcodeTests
     }
 
     [Fact]
-    public void CodaBlockFHasNoPreviewButPrintsB052AndKeepsBounds()
+    public void CodaBlockFHasPreviewAndPrintsB052()
     {
+        if (!OperatingSystem.IsWindows()) return;
         var editor = OpenWithKind(EzpxShapeKind.CodaBlockF, 12f, 34f);
         var r = (EzpxRasterShape)editor.Template.Label.Shapes[0];
-        LabelPreview.RenderShapePng(r, 203).ShouldBeNull();
-        r.BoundRect.Width.ShouldBeGreaterThan(0f);
-        r.BoundRect.Height.ShouldBeGreaterThan(0f);
+        var png = LabelPreview.RenderShapePng(r, 300, editor.Template);
+        png.ShouldNotBeNull();
+        AssertHasBlackPixels(png.Value.Png);
+        png.Value.WidthDots.ShouldBe(TwoDBarcode.NaturalDotSize("CodaBlockF", r.Data, r.Element, 300)!.Value.Width);
+        TwoDBarcode.HasPreview("CodaBlockF").ShouldBeTrue();
         TwoDBarcode.PrintsNative(r).ShouldBeTrue();
         BuildEzpl(editor).ShouldContain("B052,12,34,2,2,24,0,0,4,2,F,0061414199999\r\n");
     }
@@ -311,7 +328,12 @@ public class TwoDBarcodeTests
             EzpxShapeKind.DotCode, EzpxShapeKind.HanXin, EzpxShapeKind.MaxiCode,
             EzpxShapeKind.Gs1DataBar, EzpxShapeKind.Gs1Composite,
         };
-        var shapes = kinds.Select((k, i) => EzpxShapeFactory.Create(k, 10 + (i % 4) * 170, 10 + (i / 4) * 180, i + 1, 8f));
+        var shapes = kinds.Select((k, i) =>
+        {
+            var el = EzpxShapeFactory.Create(k, 10 + (i % 4) * 170, 10 + (i / 4) * 180, i + 1, 8f);
+            if (k == EzpxShapeKind.DotCode) el.SetAttributeValue("bBuiltinFont", "true"); // B053 в этом тесте нативной сборки
+            return el;
+        });
         var root = new XElement("qlabel", shapes.Cast<XElement>().Select(e => new XElement(e)));
         var doc = new XDocument(new XElement("PrintJob",
             new XAttribute(XNamespace.Xmlns + "xsi", EzpxXml.Xsi.NamespaceName!),

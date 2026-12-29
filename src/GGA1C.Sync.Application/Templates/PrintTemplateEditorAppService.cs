@@ -84,6 +84,7 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
         var sizes = new Dictionary<int, int[]>();
         var offsets = new Dictionary<int, double[]>();
         var positions = new Dictionary<int, float[]>();
+        var textMetrics = new Dictionary<int, float[]>();
 
         var frames = new Dictionary<int, float>();
         foreach (var (shape, index) in editor.Template.Label.Shapes.Select((s, i) => (s, i)))
@@ -104,6 +105,11 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
             {
                 frames[index] = dots;
             }
+            if (shape is EzpxText tmText && OperatingSystem.IsWindows()
+                && Printing.GoLabel.Fonts.TextCanvasLayout.Measure(tmText, editor.Template.Setup.Dpi) is { } tm)
+            {
+                textMetrics[index] = Printing.GoLabel.Fonts.TextCanvasLayout.ToPreviewArray(tm);
+            }
 
             if (LabelPreview.RenderShapePng(shape, editor.Template.Setup.Dpi, editor.Template, input.PreviewRecord) is { } raster)
             {
@@ -123,7 +129,7 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
             }
         }
 
-        return new TemplatePreviewDto { Rasters = rasters, RasterSizes = sizes, RasterOffsets = offsets, TextFrames = frames, Positions = positions };
+        return new TemplatePreviewDto { Rasters = rasters, RasterSizes = sizes, RasterOffsets = offsets, TextFrames = frames, Positions = positions, TextMetrics = textMetrics };
     }
 
     private static Dictionary<int, RotationSnapshot> CaptureRotationSnapshots(EzpxEditor editor,
@@ -736,6 +742,15 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
                 // П17.6: межстрочный шаг блока на единицу кегля — тем же замером, что печать
                 // (LineAdvance); канва рисует шаг строк и ступени масштаба по нему.
                 dto.LineAdvancePerFontUnitDots = PrinterTextMetrics.LineAdvancePerFontUnitDots(measureText, dpi);
+                if (OperatingSystem.IsWindows()
+                    && Printing.GoLabel.Fonts.TextCanvasLayout.Measure(measureText, dpi) is { } cm)
+                {
+                    dto.TextEmDots = cm.Em;
+                    dto.TextBaselineDots = cm.Baseline0;
+                    dto.TextLineStepDots = cm.LineStep;
+                    dto.TextScaleX = cm.ScaleX;
+                    dto.TextScaleY = cm.ScaleY;
+                }
             }
 
             dto.FigureProperties = EzpxFigureProperties.Read(s);

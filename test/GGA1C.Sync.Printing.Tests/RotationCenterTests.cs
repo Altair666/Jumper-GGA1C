@@ -72,11 +72,32 @@ public sealed class RotationCenterTests
         }
     }
 
-    [Fact]
-    public void RotationSnapshot_VectorText_NotShiftedOnServer()
+    [Theory]
+    [InlineData("Left", 0, 90)]
+    [InlineData("Center", 90, 180)]
+    [InlineData("Right", 180, 270)]
+    [InlineData("Center", 270, 0)]
+    public void RotationSnapshot_PrinterText_KeepsVisualFrameCenter(string align, int fromAngle, int toAngle)
     {
-        var editor = Open(EzpxShapeKind.Text);
-        RotationSnapshot.Capture(editor.Template.Label.Shapes.Single(), editor.Template).ShouldBeNull();
+        if (!OperatingSystem.IsWindows()) return;
+        var editor = Open(EzpxShapeKind.Text, 300f, 300f, 300f, "Первая строка\nВторая строка");
+        var shape = editor.Template.Label.Shapes.Single();
+        shape.Element!.SetAttributeValue("TextAlign", align);
+        shape.Element.SetAttributeValue("Direction", "Angle" + fromAngle);
+        var text = (EzpxText)shape;
+        text.TextAlign = Enum.Parse<TextAlignment>(align);
+        text.Direction = Enum.Parse<Orientation>("Angle" + fromAngle);
+        GGA1C.Sync.Printing.GoLabel.Fonts.TextCanvasLayout.SyncBoundRect(text, editor.Template.Setup.Dpi);
+        var snap = RotationSnapshot.Capture(shape, editor.Template).ShouldNotBeNull();
+
+        editor.Apply([new EzpxShapeEdit(0, TextProperties: new Dictionary<string, string> { ["Direction"] = toAngle.ToString(System.Globalization.CultureInfo.InvariantCulture) })]);
+        snap.ApplyIfRotated(shape, editor.Template).ShouldBeTrue();
+
+        var after = text.BoundRect;
+        (after.X + after.Width / 2f).ShouldBe(snap.Left + snap.Width / 2f, 0.05f);
+        (after.Y + after.Height / 2f).ShouldBe(snap.Top + snap.Height / 2f, 0.05f);
+        shape.Element.Attribute("AlignPointX")!.Value.ShouldBe(shape.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+        shape.Element.Attribute("AlignPointY")!.Value.ShouldBe(shape.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]

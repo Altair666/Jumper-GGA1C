@@ -25,8 +25,8 @@ public static class TwoDBarcode
 
     public static bool IsTwoD(string? typeName) => typeName != null && TypeNames.Contains(typeName);
 
-    /// <summary>CODABLOCK F нет в Neodynamic: рисуем только рамку по BoundRect, печать — B052.</summary>
-    public static bool HasPreview(string typeName) => IsTwoD(typeName) && typeName != "CodaBlockF";
+    /// <summary>Все 2D-коды панели рисуются превью (CODABLOCK F — своим энкодером CodablockFEncoder, печать — B052).</summary>
+    public static bool HasPreview(string typeName) => IsTwoD(typeName);
 
     public static string Val(XElement? e, string name, string fallback)
     {
@@ -393,6 +393,12 @@ public static class TwoDBarcode
     public static (int Width, int Height)? NaturalDotSize(string typeName, string data, XElement? e, float dpi = 203f)
     {
         if (!HasPreview(typeName) || string.IsNullOrEmpty(data) || EzpxBarcodeData.HasPrinterVariable(data)) return null;
+        if (typeName == "CodaBlockF")
+        {
+            var (nw, rh) = CodaBarSizes(e);
+            var size = CodablockFEncoder.NaturalSize(data, nw, rh, IntVal(e, "ColsPerRow", 4), IntVal(e, "Rows", 2));
+            return size is { } sz && sz.Width > 0 && sz.Height > 0 ? (sz.Width, sz.Height) : null;
+        }
         try
         {
             var spec = BuildSpec(typeName, data, e);
@@ -420,9 +426,18 @@ public static class TwoDBarcode
         if (!HasPreview(typeName) || string.IsNullOrWhiteSpace(data) || EzpxBarcodeData.HasPrinterVariable(data)) return null;
         try
         {
-            var spec = BuildSpec(typeName, data, e);
-            var r = NeoEncoder.Encode(spec.Symbology, spec.Code, spec.Options);
-            var raw = typeName == "MaxiCode" ? DrawMaxiCode(r, dpi) : DrawRects(typeName, e, r);
+            Bitmap? raw;
+            if (typeName == "CodaBlockF")
+            {
+                var (nw, rh) = CodaBarSizes(e);
+                raw = CodablockFEncoder.Render(data, nw, rh, IntVal(e, "ColsPerRow", 4), IntVal(e, "Rows", 2));
+            }
+            else
+            {
+                var spec = BuildSpec(typeName, data, e);
+                var r = NeoEncoder.Encode(spec.Symbology, spec.Code, spec.Options);
+                raw = typeName == "MaxiCode" ? DrawMaxiCode(r, dpi) : DrawRects(typeName, e, r);
+            }
             if (raw == null) return null;
             var angle = (int)direction % 4;
             if (angle != 0) raw.RotateFlip(angle switch
@@ -555,6 +570,13 @@ public static class TwoDBarcode
         return bmp;
     }
 
+    private static (int Narrow, int RowHeight) CodaBarSizes(XElement? e)
+    {
+        var narrow = Math.Clamp((int)Math.Round(FloatVal(e, "Narrow", 2)), 1, 64);
+        var rh = Math.Clamp((int)Math.Round(FloatVal(e, "Height", 24)), narrow, 1024);
+        return (narrow, rh);
+    }
+
     /// <summary>Размер рамки-заглушки CODABLOCK F в точках (из его атрибутов Narrow/Height/Cols/Rows).</summary>
     public static (int Width, int Height) CodaBlockFrameDots(XElement? e)
     {
@@ -574,19 +596,21 @@ public static class TwoDBarcode
     {
         if (shape.TypeName == "CodaBlockF")
         {
-            var (fw, _) = CodaBlockFrameDots(shape.Element);
-            if (widthDots is { } w && fw > 0)
+            var curCoda = NaturalDotSize("CodaBlockF", data, shape.Element, dpi);
+            var narrow = CodaBarSizes(shape.Element).Narrow;
+            if (widthDots is { } w && w >= 1)
             {
-                var narrow = Math.Clamp((int)Math.Round(FloatVal(shape.Element, "Narrow", 2)), 1, 32);
-                narrow = Math.Clamp((int)Math.Round(narrow * (w / fw)), 1, 32);
-                SetAttr(shape.Element, "Narrow", narrow.ToString(CultureInfo.InvariantCulture));
+                var fw = curCoda?.Width ?? CodaBlockFrameDots(shape.Element).Width;
+                if (fw > 0) narrow = Math.Clamp((int)Math.Round(narrow * (w / fw)), 1, 64);
             }
-            if (heightDots is { } h && h > 1)
+            SetAttr(shape.Element, "Narrow", narrow.ToString(CultureInfo.InvariantCulture));
+            if (heightDots is { } h && h >= 1)
             {
-                var rows = Math.Max(1, IntVal(shape.Element, "Rows", 2));
-                SetAttr(shape.Element, "Height", Math.Max(1, (int)Math.Round(h / rows)).ToString(CultureInfo.InvariantCulture));
+                var (_, rh) = CodaBarSizes(shape.Element);
+                var fh = curCoda?.Height ?? Math.Max(1, h);
+                SetAttr(shape.Element, "Height", Math.Clamp((int)Math.Round(rh * (h / (double)fh)), narrow, 1024).ToString(CultureInfo.InvariantCulture));
             }
-            return CodaBlockFrameDots(shape.Element);
+            return NaturalDotSize("CodaBlockF", data, shape.Element, dpi) ?? CodaBlockFrameDots(shape.Element);
         }
         if (!HasPreview(shape.TypeName)) return null;
 

@@ -1734,7 +1734,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=text-rot-center-1");
+            "import", "./js/sync-editor-viewport-left-band.js?v=text-golabel-layout-1");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
@@ -2933,6 +2933,51 @@ else
             if (shape.TypeName == "BarCode" && shape.BarcodeDimensionsEditable) svg.Append("data-barcode-details=\"true\" ");
             if (IsTwoDShape(shape)) svg.Append("data-twod-details=\"true\" ");
             svg.Append($"data-resize=\"{shape.ResizeMode}\" class=\"sync-shape{selection}\">");
+            if (shape.TypeName == "Text" && shape.TextEmDots is { } emDots && shape.TextBaselineDots is { } baseDots
+                && shape.TextLineStepDots is { } stepDots)
+            {
+                // Модель рендера GoLabel (Text.cs TTF_Draw_Normal / DrawInternalBMPFontEZPL):
+                // translate(якорь) rotate(угол) scale(sx, sy), дальше строки font-size=Em с text-anchor
+                // по TextAlign и шагом LineStep. Якорь (x, y) — именно точка привязки GoLabel: при открытии
+                // блок встаёт туда же, где его рисует GoLabel2, а центр при смене угла держит сервер (RotationCenter).
+                double sxt = shape.TextScaleX is > 0 ? shape.TextScaleX.Value : 1.0;
+                double syt = shape.TextScaleY is > 0 ? shape.TextScaleY.Value : 1.0;
+                var textLinesExact = GGA1C.Sync.Printing.GoLabel.Fonts.TextCanvasLayout.LinesOf(DisplayData(shape));
+                double emMm = emDots / dpm;
+                double baseMm = baseDots / dpm;
+                double stepMm = stepDots / dpm;
+                double localW = w / sxt;
+                double localH = Math.Max(stepMm, textLinesExact.Length * stepMm);
+                double localX = shape.TextAlign switch { "Center" => -localW / 2, "Right" => -localW, _ => 0 };
+                string textAnchorExact = shape.TextAlign switch { "Center" => "middle", "Right" => "end", _ => "start" };
+                var fontMultAttrExact = shape.FontIsBuiltIn ? $" data-font-mult=\"{Fmt(shape.FontHeightPoints)}\"" : "";
+                var textFillExact = shape.IsInverse ? " fill=\"white\"" : "";
+                svg.Append($"<g transform=\"translate({GeometryNumber(x)}, {GeometryNumber(y)}) rotate({shape.RotationDegrees}) scale({GeometryNumber(sxt)}, {GeometryNumber(syt)})\">");
+                if (shape.IsInverse)
+                {
+                    svg.Append($"<rect x=\"{GeometryNumber(localX)}\" y=\"0\" width=\"{GeometryNumber(localW)}\" height=\"{GeometryNumber(localH)}\" fill=\"black\" opacity=\"{opacity:0.##}\" class=\"sync-inverse-plate\"/>");
+                }
+                svg.Append($"<text x=\"0\" y=\"{GeometryNumber(baseMm)}\" font-family=\"{CanvasFamilyOf(shape)}\" " +
+                           $"font-size=\"{GeometryNumber(emMm)}\" text-anchor=\"{textAnchorExact}\"{CanvasFontExtras(shape)}{fontMultAttrExact}{textFillExact} opacity=\"{opacity:0.##}\">");
+                for (int li = 0; li < textLinesExact.Length; li++)
+                {
+                    string dy = li == 0 ? "0" : GeometryNumber(stepMm);
+                    svg.Append($"<tspan x=\"0\" dy=\"{dy}\">{Esc(textLinesExact[li])}</tspan>");
+                }
+                svg.Append("</text>");
+                svg.Append($"<rect x=\"{GeometryNumber(localX)}\" y=\"0\" width=\"{GeometryNumber(localW)}\" height=\"{GeometryNumber(localH)}\" class=\"sync-shape-hit\" />");
+                svg.Append("</g>");
+                // Бейджи состояния — снаружи повёрнутой группы, чтобы не масштабировались вместе с текстом.
+                if (shape.Locked || !shape.IsPrint || shape.IsCheckDigit || shape.RemoveEmpty)
+                {
+                    string badge = shape.Locked && !shape.IsPrint ? "🔒 ×" : shape.Locked ? "🔒"
+                        : shape.IsCheckDigit && shape.RemoveEmpty ? "123 ␣" : shape.IsCheckDigit ? "123" : "␣";
+                    string badgeColor = shape.Locked || !shape.IsPrint ? "#8a3500" : "#1976d2";
+                    svg.Append($"<text data-shape-state=\"true\" x=\"{GeometryNumber(frameX + 0.9)}\" y=\"{GeometryNumber(frameY + 1.8)}\" pointer-events=\"none\" font-size=\"1.8\" fill=\"{badgeColor}\">{badge}</text>");
+                }
+                svg.Append("</g>");
+                continue;
+            }
             string hit = $"<rect x=\"{Fmt((float)frameX)}\" y=\"{Fmt((float)frameY)}\" width=\"{Fmt((float)w)}\" " +
                          $"height=\"{Fmt((float)h)}\" class=\"sync-shape-hit\" />";
 

@@ -434,13 +434,7 @@ public static class TwoDProperties
         raster.BoundRect = rect;
 
         var e = raster.Element!;
-        e.SetElementValue("BoundRectWidth", ((float)w).ToString("R", Ci));
-        e.SetElementValue("BoundRectHeight", ((float)h).ToString("R", Ci));
-        if (e.Element("BoundRect") is { } b)
-        {
-            b.SetElementValue("Width", ((float)w).ToString("R", Ci));
-            b.SetElementValue("Height", ((float)h).ToString("R", Ci));
-        }
+        ShapePositionXml.SetBoundRectSize(e, w, h);
     }
 
     public static string SampleData(string typeName, IReadOnlyDictionary<string, string>? values = null)

@@ -69,6 +69,8 @@ public class EzpxCommonPropertiesTests
         editor.Apply([new EzpxShapeEdit(0, X: 0, Data: "не записывать")]);
         var original = Open(Template).Template.Label.Shapes[0].Element!;
         original.SetAttributeValue("X", "0");
+        // Позиция синхронизируется и в AlignPointX, иначе GoLabel2 при чтении затирает X старым AlignPointX.
+        original.SetAttributeValue("AlignPointX", "0");
         var result = Open(Save(editor)).Template.Label.Shapes[0];
         XNode.DeepEquals(original, result.Element).ShouldBeTrue();
     }

@@ -389,6 +389,15 @@ public class TemplateEditorShapeDto
     /// </summary>
     public float? LineAdvancePerFontUnitDots { get; set; }
 
+    /// <summary>Метрики точного экранного блока «Текста» для канвы (TextCanvasLayout.Measure в точках):
+    /// em (font-size до scale), базовая линия первой строки, межстрочный шаг и множители scale(sx, sy).
+    /// Null — канва рисует запасной вариант прежней разметки.</summary>
+    public float? TextEmDots { get; set; }
+    public float? TextBaselineDots { get; set; }
+    public float? TextLineStepDots { get; set; }
+    public float? TextScaleX { get; set; }
+    public float? TextScaleY { get; set; }
+
     /// <summary>
     /// Поворот объекта из Direction: 0/90/180/270 (вертикальные варианты Direction сводятся
     /// к тому же углу — на канве приближение). У растровых объектов поворот уже запечён в PNG,
@@ -643,4 +652,7 @@ public class TemplatePreviewDto
 
     /// <summary>Актуальный якорь объекта [X, Y] в точках после правок (пересчёт центра при повороте растров).</summary>
     public Dictionary<int, float[]> Positions { get; set; } = new();
+
+    /// <summary>Метрики блока «Текста» после правок: [em, baseline0, lineStep, scaleX, scaleY].</summary>
+    public Dictionary<int, float[]> TextMetrics { get; set; } = new();
 }

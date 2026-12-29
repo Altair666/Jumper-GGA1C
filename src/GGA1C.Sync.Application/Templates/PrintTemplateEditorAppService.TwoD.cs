@@ -71,10 +71,6 @@ public partial class PrintTemplateEditorAppService
 
         var w = Dots(shape.BoundRect.Width);
         var h = Dots(shape.BoundRect.Height);
-        if (shape.TypeName == "CodaBlockF")
-            return new TemplateTwoDPreviewDto(null, w, h, 0, 0, native, true,
-                modeText + " Предпросмотр недоступен — код целиком рисует принтер командой B052 (на канве показана рамка размера кода).",
-                partValues);
         if (TwoDProperties.HasPrinterVariables(data))
             return new TemplateTwoDPreviewDto(null, w, h, 0, 0, native, true,
                 modeText + " Предпросмотр без строки буфера или значений переменных принтера недоступен — они подставятся при печати.",

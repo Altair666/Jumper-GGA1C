@@ -195,12 +195,21 @@ public sealed partial class EzpxEditor
             if (edit.X is { } x)
             {
                 shape.X = x;
-                SetAttr(e, "X", x);
+                ShapePositionXml.SetAnchorX(e, x);
             }
             if (edit.Y is { } y)
             {
                 shape.Y = y;
-                SetAttr(e, "Y", y);
+                ShapePositionXml.SetAnchorY(e, y);
+            }
+            if (shape is EzpxText anchorText && OperatingSystem.IsWindows()
+                && (edit.X != null || edit.Y != null || edit.TextAlign != null || edit.FontHeightPoints != null
+                    || edit.Data != null || edit.TextProperties?.ContainsKey("FontWidth") == true
+                    || edit.TextProperties?.ContainsKey("FontHeight") == true || edit.TextProperties?.ContainsKey("Direction") == true))
+            {
+                // BoundRect у «Текста» — рамка SetRectangle от якоря (у Center/Right X — середина/правый край),
+                // иначе после перемещения рамка выделения и снимок поворота расходились с рисунком.
+                Fonts.TextCanvasLayout.SyncBoundRect(anchorText, Template.Setup.Dpi);
             }
 
             if (EzpxFigureProperties.Fields(shape.TypeName).Count != 0)
@@ -514,10 +523,8 @@ public sealed partial class EzpxEditor
 
     private static void SetBoundRectField(XElement e, string field, float value)
     {
-        if (e.Element("BoundRect") is { } b)
-        {
-            SetChild(b, field, value);
-        }
+        // Плоские X/Y/Width/Height и вложенные Location/Size держим одинаковыми: GoLabel читает и те, и другие.
+        ShapePositionXml.SetBoundRectField(e, field, value);
     }
 
     /// <summary>

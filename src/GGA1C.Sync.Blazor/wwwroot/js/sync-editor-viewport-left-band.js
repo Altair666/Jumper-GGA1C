@@ -234,6 +234,7 @@ export function initEditor(root, dotnetRef) {
     function beginTextGeometry(font, size) {
         if (!font || !(size > 0)) return null;
         const lines = [...font.querySelectorAll('tspan')].map(line => [line, line.getAttribute('dy')]);
+        const baseY = font.getAttribute('y');
         let scale = 1, rect;
         return {
             update(k) {
@@ -243,6 +244,7 @@ export function initEditor(root, dotnetRef) {
                 if (k !== scale || !rect) {
                     font.setAttribute('font-size', (size * k).toFixed(6));
                     for (const [line, dy] of lines) line.setAttribute('dy', (Number(dy) * k).toFixed(6));
+                    if (baseY !== null) font.setAttribute('y', (Number(baseY) * k).toFixed(6));
                     const box = font.getBBox();
                     rect = { x: box.x, y: box.y, w: box.width, h: box.height };
                     scale = k;
@@ -252,6 +254,7 @@ export function initEditor(root, dotnetRef) {
             restore() {
                 font.setAttribute('font-size', size);
                 for (const [line, dy] of lines) line.setAttribute('dy', dy);
+                if (baseY !== null) font.setAttribute('y', baseY);
             },
         };
     }
@@ -467,6 +470,13 @@ export function initEditor(root, dotnetRef) {
             hit.setAttribute('y', (b.y - pad).toFixed(3));
             hit.setAttribute('width', (b.width + pad * 2).toFixed(3));
             hit.setAttribute('height', (b.height + pad * 2).toFixed(3));
+            const plate = hit.parentElement?.querySelector('rect.sync-inverse-plate');
+            if (plate) {
+                plate.setAttribute('x', (b.x - pad).toFixed(3));
+                plate.setAttribute('y', (b.y - pad).toFixed(3));
+                plate.setAttribute('width', (b.width + pad * 2).toFixed(3));
+                plate.setAttribute('height', (b.height + pad * 2).toFixed(3));
+            }
         }
     }
 
