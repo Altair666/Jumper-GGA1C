@@ -279,3 +279,59 @@ PDF417, Micro PDF417, CODABLOCK F, DotCode, Han Xin, MaxiCode, GS1 DataBar, GS1 
   все объекты внутри листа, все 11 кодов дают реальный штрихкод. Загрузка на сервер — новыми версиями существующих
   шаблонов 9 и 10 через UI (без создания дублей).
 - Не проверено на физическом принтере.
+
+## 1.0.40 (2026-12-29) — векторный холст штрихкодов и штриховки, жёсткий fixed для нерастягиваемого текста
+
+- Граница «вектор vs растр» на холсте (по уточнению пользователя 29.12): вектор — `Text` принтера (`<text>` по
+  `TextCanvasLayout`), `QRectangle`, `Line`, `TableForm`, контуры `Ellipse`/`RoundRect`/`VarShape` с векторной
+  штриховкой, а также 1D `BarCode` и все 2D коды — одним `<path data-barcode-vector>` в точках принтера
+  (`VectorPathTrace` сканирует отрисованный штатным рендерером растр с порогом яркости 128 и сливает вертикальные
+  участки в прямоугольники; поворот и смещение уже в координатах пути, `shape-rendering="crispEdges"`). Растр
+  `<image>` — только `Image` и тексты Windows (`WindowText`, `WindowTextBox`, `GdiWindowTextBox`). Путь печати
+  (`RenderShapePng`, EZPL) не менялся: вектор на холсте берётся из тех же точек, что идут на принтер.
+- Почему штриховка была «слишком плотной»: GDI+ `HatchBrush` рисует узор 8×8 **экранных** пикселей и игнорирует
+  `Graphics.ScaleTransform` (проверено пробой на GDI+: при scale 3,78 в 40 единицах укладывается 19 полос вместо 5
+  при scale 1). Раньше холст вставлял PNG-плитку 8×8 **точек принтера** (≈1 мм при 203 dpi против ≈2,1 мм на экране
+  96 dpi). Теперь `<pattern>` содержит точную векторную маску 53 стилей (`HatchPatterns`, сгенерирована с GDI+ и
+  проверена на периодичность 8×8), без `<image>`; `sync-editor-viewport-left-band.js` в `paint()` держит размер
+  плитки `8 * mmPerCssPx` мм и `scale(mmPerCssPx)` внутри, поэтому на экране всегда 8 CSS px, фаза от (0,0) листа.
+  Цвета как в GoLabel: передний план чёрный, фон `iBackground_color == 0` → чёрный, иначе белый. Настройки плотности
+  в UI нет — в оригинальном GoLabel она не работает.
+- Почему ресайз откатывался или оставлял тот же размер:
+  1) `BuildDataPreviewChange` не отправлял `X/Y` для не-Windows объектов, а `ApplyDataPreview` перезаписывал их из
+     `Positions` сохранённого файла — рамка прыгала на старое место. Теперь `X/Y` отправляются всегда при отличии
+     от сохранённого.
+  2) 2D не менял `Multiple` в клиентском `TwoDProperties`, а `ScaleToDots` округлял маленький кегль до того же
+     целого модуля. Теперь `ScaleTwoDPropertiesForResize` считает целые `Multiple`/`Narrow`/`Width`/`Height` по
+     спецификациям `TwoDProperties.FieldsFor` (min/max без исключений валидации), шлёт их патчем без `Width/Height`
+     габарита — сервер обновляет `BoundRect` через `RefreshBounds` и возвращает новый векторный путь и размеры.
+     При живой проверке на хабе найдена ещё одна причина, почему 2D откатывался на клиенте: `ShapeSnapshot.From`
+     хранил в снимке сохранённого шаблона ту же ссылку на словарь `TwoDProperties`, что и `Model.Shapes`.
+     Изменение `shape.TwoDProperties["Multiple"]` меняло и `before.TwoDProperties`, `ChangedTwoDProperties`
+     возвращал пустой словарь, сервер получал `TwoDProperties = null`. Теперь `ShapeSnapshot.From` копирует
+     словари `TwoDProperties`, `FigureProperties` и `ImageProperties` — снимок сохранённого файла не меняется
+     при правке модели в памяти.
+     `MaxiCode` (`ScaleToDots` не масштабирует) — режим `fixed`.
+  3) 1D `Narrow` округляется сервером до целого пикселя (`NarrowInPixel`): клиент сразу округляет `Narrow` до целого
+     и масштабирует высоту по `ky`, широкую полосу — пропорционально новому `Narrow`.
+  4) Масштабируемый `Text` (`ResizeMode == "text"`) раньше не запрашивал `RenderPreviewAsync`: локальный
+     `TextEmDots` не менялся, а JS восстанавливал `font-size` в `finally` — текст визуально прыгал назад. Теперь
+     `OnShapeResized` обновляет `FontHeightPoints` и `FontWidth` (пропорционально `kx`, иначе `sx = FontWidth/FontHeight`
+     гасит ширину) и вызывает `RefreshDataPreviewAsync`, который возвращает свежие `TextMetrics`/`TextFrames`.
+     В `EzpxEditor` `FontScale` больше не умножает `FontWidth` повторно, если `FontWidth` передан в `TextProperties`.
+- Треугольники и ромб `VarShape` получили `data-contour="polygon"` и `polygonContour` в `sync-editor-contour.js`
+  (те же целочисленные точки, что `EzpxPolygon.Vertices`), поэтому при жесте пересчитываются вершины, а перо и
+  заливка не растягиваются матрицей.
+- Нерастягиваемые текстовые блоки (`bUseBlock` или `^V` в `Data` — у GoLabel `ToolPointer.ResizeObjectProcedure`
+  сам пропускает такие тексты) и `MaxiCode` имеют `ResizeMode = "fixed"`. `resizeHandles`/`pickResizeHandle`/`resizeCursor`
+  для `fixed` дают те же 4 угловых квадратика с активным курсором (не скрыты и не отключены), но `resizeTo` при
+  `kind === 'fixed'` ничего не меняет в DOM и не выставляет `result`, а `onUp` вызывает только `ShapeClicked`
+  (выделение без `ShapeResized`). Серверный `OnShapeResized` дополнительно игнорирует `fixed`.
+- Горизонтальная панель: буфер записей (выбор буфера, переход к записи с попапом, первая/предыдущая/следующая/
+  последняя, счётчик `1/N`) перенесён в строку «Сохранить / Настройки страницы» на примерно прежний X (класс
+  `sync-buffer-group`). В строке групп подряд текст → страница → между объектами → один блок из 6 иконок слоёв и
+  группировки (`sync-layer-actions`); между каждыми соседними группами явный вертикальный разделитель
+  `.sync-ctrlbar-vsep` (1px, цвет `var(--mud-palette-lines-default)`) и одинаковые отступы. Центрирование `<img>` и
+  `<svg>` внутри `MudIconButton` обеспечено `display:inline-flex` на `.mud-typography` с `line-height: 0` и
+  `display:block` на иконке. Версия в `<link>`/`import` сброшена новыми `?v=`.
+- Не проверено на физическом принтере.

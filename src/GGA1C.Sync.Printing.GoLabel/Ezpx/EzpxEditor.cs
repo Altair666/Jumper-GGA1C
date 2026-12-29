@@ -269,7 +269,8 @@ public sealed partial class EzpxEditor
                     // кегль, применяем накопленный масштаб только к ширине знака.
                     if (edit.FontHeightPoints is null)
                         text.FontHeight = Math.Clamp(text.FontHeight * scale, 0.5f, 500f);
-                    text.FontWidth = Math.Clamp(text.FontWidth * scale, 0.5f, 500f);
+                    if (edit.TextProperties?.ContainsKey("FontWidth") != true)
+                        text.FontWidth = Math.Clamp(text.FontWidth * scale, 0.5f, 500f);
                     SetAttr(e, "FontHeight", text.FontHeight);
                     SetAttr(e, "FontWidth", text.FontWidth);
                     break;

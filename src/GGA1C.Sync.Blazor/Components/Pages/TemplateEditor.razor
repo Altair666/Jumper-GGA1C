@@ -305,140 +305,146 @@ else
     <MudPaper Class="pa-1 mb-2" Elevation="1">
         <div class="sync-ctrlbar sync-editor-actions" role="toolbar" aria-label="Действия с шаблоном">
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Disabled="@Busy"
-                       StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Сохранить</MudButton>
-            <div class="sync-editor-actions-end">
-                <div class="sync-layer-actions" role="group" aria-label="Слои и группы">
-                    <MudIconButton Size="Size.Small" Title="На передний план"
-                                   aria-label="На передний план" Disabled="@(!CanMoveLayers(true))" OnClick="@(() => MoveLayersAsync(LayerMove.Front))">
-                        <img class="sync-native-tool-icon" src="images/golabel-tools/layer-front.png" width="20" height="20" alt="" />
-                    </MudIconButton>
-                    <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowUp" Size="Size.Small" Title="На слой выше"
-                                   aria-label="На слой выше" Disabled="@(!CanMoveLayers(true))" OnClick="@(() => MoveLayersAsync(LayerMove.Up))" />
-                    <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" Title="На слой ниже"
-                                   aria-label="На слой ниже" Disabled="@(!CanMoveLayers(false))" OnClick="@(() => MoveLayersAsync(LayerMove.Down))" />
-                    <MudIconButton Size="Size.Small" Title="На задний план"
-                                   aria-label="На задний план" Disabled="@(!CanMoveLayers(false))" OnClick="@(() => MoveLayersAsync(LayerMove.Back))">
-                        <img class="sync-native-tool-icon" src="images/golabel-tools/layer-back.png" width="20" height="20" alt="" />
-                    </MudIconButton>
-                    <MudIconButton Size="Size.Small" Title="Сгруппировать" aria-label="Сгруппировать"
-                                   Disabled="@(!CanGroup)" OnClick="@(() => GroupSelectionAsync(false))">
-                        <img class="sync-native-tool-icon" src="images/golabel-tools/group.png" width="20" height="20" alt="" />
-                    </MudIconButton>
-                    <MudIconButton Size="Size.Small" Title="Разгруппировать" aria-label="Разгруппировать"
-                                   Disabled="@(!CanUngroup)" OnClick="@(() => GroupSelectionAsync(true))">
-                        <img class="sync-native-tool-icon" src="images/golabel-tools/ungroup.png" width="20" height="20" alt="" />
-                    </MudIconButton>
+                                   StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Сохранить</MudButton>
+            <div class="sync-tool-group sync-buffer-group" role="group" aria-label="Буфер и записи">
+                <select class="sync-ctrl-select sync-ctrl-buffer" value="@BufferValue" @onchange="OnBufferSelectChanged" aria-label="Список буферов">
+                    <option value="">— не выбран —</option>
+                    @foreach (var source in BufferSources)
+                    {
+                        <option value="@source.ClientId">@source.Name (@source.Rows.Count)</option>
+                    }
+                </select>
+                <div class="sync-goto-wrap">
+                    <span @onclick:stopPropagation="true">
+                        <MudIconButton Icon="@Icons.Material.Filled.FormatListNumbered" Size="Size.Small"
+                                       Title="Перейти к записи…" aria-label="Перейти к записи"
+                                       Disabled="@(!RecordNavEnabled)" OnClick="@(() => _gotoOpen = !_gotoOpen)" />
+                    </span>
+                    @if (_gotoOpen)
+                    {
+                        <div class="sync-goto-pop" @onclick:stopPropagation="true">
+                            <input type="number" class="sync-ctrl-number" style="width:120px" min="1" max="@Math.Max(1, RecordCount)"
+                                   value="@(_gotoNumber)" @onchange="@(e => _gotoNumber = int.TryParse(e.Value?.ToString(), out var n) && n > 0 ? n : 1)" aria-label="Номер записи" />
+                            <button type="button" class="sync-goto-apply" disabled="@Busy" @onclick="GoToRecordAsync">Перейти</button>
+                        </div>
+                    }
                 </div>
+                <MudIconButton Icon="@Icons.Material.Filled.FirstPage" Size="Size.Small" Title="К первой записи"
+                               Disabled="@(_recordIndex <= 0)" OnClick="@(() => SelectRecordAsync(0))" />
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Size="Size.Small" Title="Предыдущая запись"
+                               Disabled="@(_recordIndex <= 0)" OnClick="@(() => SelectRecordAsync(_recordIndex - 1))" />
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Title="Следующая запись"
+                               Disabled="@(_recordIndex >= RecordCount - 1)" OnClick="@(() => SelectRecordAsync(_recordIndex + 1))" />
+                <MudIconButton Icon="@Icons.Material.Filled.LastPage" Size="Size.Small" Title="К последней записи"
+                               Disabled="@(_recordIndex >= RecordCount - 1)" OnClick="@(() => SelectRecordAsync(RecordCount - 1))" />
+                <MudText Typo="Typo.caption" Class="sync-record-readout">@RecordReadout</MudText>
+            </div>
+            <div class="sync-editor-actions-end">
                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Disabled="@Busy"
-                           StartIcon="@Icons.Material.Filled.Settings" OnClick="OpenSettings">Настройки страницы</MudButton>
+                                           StartIcon="@Icons.Material.Filled.Settings" OnClick="OpenSettings">Настройки страницы</MudButton>
             </div>
         </div>
     </MudPaper>
 
-    @* П17.4 (1.12): блок управления над редактором. Порядок: свойства ТЕКСТА (выравнивание,
-       стиль, шрифт и кегль — где доступны, нажатое подсвечивается), затем «лист» (буфер и
-       записи: перейти, в начало, назад, вперёд, в конец — за границами недоступны), затем
-       выравнивание объектов (относительно страницы; между выделенными по Ctrl+клику;
-       распределение для трёх и больше). Заголовков групп нет — по решению пользователя. *@
+    @* 1.0.40: порядок групп в одну строку: текст (с высотой шрифта), выравнивание по листу,
+       выравнивание/распределение между объектами, слои и группировка. Между группами вертикальные
+       разделители и одинаковые промежутки; буфер записей перенесён в строку «Сохранить». *@
     <MudPaper Class="pa-1 mb-2" Elevation="1">
-        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="sync-ctrlbar" Wrap="Wrap.Wrap">
-            <MudIconButton Size="Size.Small" Title="Выровнять текст по левому краю"
-                           Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Left")'
-                           OnClick="@(() => SetTextAlign("Left"))"><svg width="20" height="20" viewBox="0 0 26 24" aria-hidden="true"><path d="M0 0h26v3H0zM0 5h12v2H0zM0 9h26v2H0zM0 13h12v2H0zM0 17h26v2H0zM0 21h12v2H0zM0 23h11v1H0z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Выровнять текст по центру"
-                           Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Center")'
-                           OnClick="@(() => SetTextAlign("Center"))"><svg width="20" height="20" viewBox="0 0 26 24" aria-hidden="true"><path d="M0 0h26v3H0zM7 5h12v2H7zM0 9h26v2H0zM7 13h12v2H7zM0 17h26v2H0zM7 21h12v2H7zM8 23h10v1H8z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Выровнять текст по правому краю"
-                           Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Right")'
-                           OnClick="@(() => SetTextAlign("Right"))"><svg width="20" height="20" viewBox="0 0 26 24" aria-hidden="true"><path d="M0 0h26v3H0zM14 5h12v2H14zM0 9h26v2H0zM14 13h12v2H14zM0 17h26v2H0zM14 21h12v2H14zM15 23h11v1H15z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Полужирный"
-                           Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Bold)"
-                           OnClick="@(() => ToggleTextStyle("Bold"))"><svg width="20" height="20" viewBox="0 0 18 22" aria-hidden="true"><path d="M0 0h14v4H0zM14 1h1v20H14zM15 2h1v7H15zM16 3h1v5H16zM0 4h6v18H0zM9 4h5v1H9zM11 5h3v9H11zM10 7h1v6H10zM6 8h4v5H6zM15 11h2v9H15zM17 12h1v6H17zM12 14h2v8H12zM11 16h1v6H11zM10 17h1v5H10zM6 18h4v4H6zM15 20h1v1H15z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Курсив"
-                           Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Italic)"
-                           OnClick="@(() => ToggleTextStyle("Italic"))"><svg width="20" height="20" viewBox="0 0 14 22" aria-hidden="true"><path d="M5 0h9v2H5zM5 2h8v1H5zM7 3h4v1H7zM7 4h3v4H7zM6 6h1v16H6zM7 8h2v4H7zM5 10h1v12H5zM7 12h1v4H7zM4 14h1v8H4zM3 18h1v4H3zM1 19h2v3H1zM7 19h2v3H7zM0 20h1v2H0z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Подчёркнутый"
-                           Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Underline)"
-                           OnClick="@(() => ToggleTextStyle("Underline"))"><svg width="20" height="20" viewBox="0 0 24 22" aria-hidden="true"><path d="M4 0h3v14H4zM17 0h3v14H17zM7 13h1v5H7zM16 13h1v5H16zM5 14h2v2H5zM8 14h1v4H8zM17 14h2v2H17zM9 15h7v3H9zM6 16h1v1H6zM17 16h1v1H17zM10 18h3v4H10zM1 19h9v3H1zM13 19h10v3H13zM0 20h1v2H0zM23 20h1v2H23z" fill="currentColor"/></svg></MudIconButton>
-            <select class="sync-ctrl-select sync-ctrl-font" value="@SelectedFontFamily" @onchange="OnFontSelectChanged"
-                    disabled="@(!FontFieldsAvailable)" aria-label="Шрифт">
-                @if (!string.IsNullOrWhiteSpace(SelectedFontFamily) && !(Model?.Fonts ?? []).Any(f => f.Family == SelectedFontFamily))
-                {
-                    <option value="@SelectedFontFamily">@SelectedFontFamily</option>
-                }
-                @foreach (var font in Model?.Fonts ?? [])
-                {
-                    <option value="@font.Family">@font.Family</option>
-                }
-            </select>
-            <input type="number" class="sync-ctrl-number" min="1" max="500" step="0.25"
-                   value="@HeightText" @onchange="OnHeightChanged" disabled="@(!FontFieldsAvailable)"
-                   aria-label="Высота, pt" title="Высота шрифта, pt" />
-            <MudDivider Vertical="true" Class="mx-1 sync-ctrlbar-divider" />
-            <select class="sync-ctrl-select sync-ctrl-buffer" value="@BufferValue" @onchange="OnBufferSelectChanged" aria-label="Список буферов">
-                <option value="">— не выбран —</option>
-                @foreach (var source in BufferSources)
-                {
-                    <option value="@source.ClientId">@source.Name (@source.Rows.Count)</option>
-                }
-            </select>
-            <div class="sync-goto-wrap">
-                <span @onclick:stopPropagation="true">
-                    <MudIconButton Icon="@Icons.Material.Filled.FormatListNumbered" Size="Size.Small"
-                                   Title="Перейти к записи…" aria-label="Перейти к записи"
-                                   Disabled="@(!RecordNavEnabled)" OnClick="@(() => _gotoOpen = !_gotoOpen)" />
-                </span>
-                @if (_gotoOpen)
-                {
-                    <div class="sync-goto-pop" @onclick:stopPropagation="true">
-                        <input type="number" class="sync-ctrl-number" style="width:120px" min="1" max="@Math.Max(1, RecordCount)"
-                               value="@(_gotoNumber)" @onchange="@(e => _gotoNumber = int.TryParse(e.Value?.ToString(), out var n) && n > 0 ? n : 1)" aria-label="Номер записи" />
-                        <button type="button" class="sync-goto-apply" disabled="@Busy" @onclick="GoToRecordAsync">Перейти</button>
-                    </div>
-                }
+        <div class="sync-ctrlbar sync-ctrlbar-groups" role="toolbar" aria-label="Форматирование и выравнивание">
+            <div class="sync-tool-group" role="group" aria-label="Текст">
+                <MudIconButton Size="Size.Small" Title="Выровнять текст по левому краю"
+                               Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Left")'
+                               OnClick="@(() => SetTextAlign("Left"))"><svg width="20" height="20" viewBox="0 0 26 24" aria-hidden="true"><path d="M0 0h26v3H0zM0 5h12v2H0zM0 9h26v2H0zM0 13h12v2H0zM0 17h26v2H0zM0 21h12v2H0zM0 23h11v1H0z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Выровнять текст по центру"
+                               Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Center")'
+                               OnClick="@(() => SetTextAlign("Center"))"><svg width="20" height="20" viewBox="0 0 26 24" aria-hidden="true"><path d="M0 0h26v3H0zM7 5h12v2H7zM0 9h26v2H0zM7 13h12v2H7zM0 17h26v2H0zM7 21h12v2H7zM8 23h10v1H8z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Выровнять текст по правому краю"
+                               Disabled="@(!IsTextSelected)" Class='@ToggleClass(SelectedAlign == "Right")'
+                               OnClick="@(() => SetTextAlign("Right"))"><svg width="20" height="20" viewBox="0 0 26 24" aria-hidden="true"><path d="M0 0h26v3H0zM14 5h12v2H14zM0 9h26v2H0zM14 13h12v2H14zM0 17h26v2H0zM14 21h12v2H14zM15 23h11v1H15z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Полужирный"
+                               Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Bold)"
+                               OnClick="@(() => ToggleTextStyle("Bold"))"><svg width="20" height="20" viewBox="0 0 18 22" aria-hidden="true"><path d="M0 0h14v4H0zM14 1h1v20H14zM15 2h1v7H15zM16 3h1v5H16zM0 4h6v18H0zM9 4h5v1H9zM11 5h3v9H11zM10 7h1v6H10zM6 8h4v5H6zM15 11h2v9H15zM17 12h1v6H17zM12 14h2v8H12zM11 16h1v6H11zM10 17h1v5H10zM6 18h4v4H6zM15 20h1v1H15z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Курсив"
+                               Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Italic)"
+                               OnClick="@(() => ToggleTextStyle("Italic"))"><svg width="20" height="20" viewBox="0 0 14 22" aria-hidden="true"><path d="M5 0h9v2H5zM5 2h8v1H5zM7 3h4v1H7zM7 4h3v4H7zM6 6h1v16H6zM7 8h2v4H7zM5 10h1v12H5zM7 12h1v4H7zM4 14h1v8H4zM3 18h1v4H3zM1 19h2v3H1zM7 19h2v3H7zM0 20h1v2H0z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Подчёркнутый"
+                               Disabled="@(!IsTextSelected)" Class="@ToggleClass(Selected?.Underline)"
+                               OnClick="@(() => ToggleTextStyle("Underline"))"><svg width="20" height="20" viewBox="0 0 24 22" aria-hidden="true"><path d="M4 0h3v14H4zM17 0h3v14H17zM7 13h1v5H7zM16 13h1v5H16zM5 14h2v2H5zM8 14h1v4H8zM17 14h2v2H17zM9 15h7v3H9zM6 16h1v1H6zM17 16h1v1H17zM10 18h3v4H10zM1 19h9v3H1zM13 19h10v3H13zM0 20h1v2H0zM23 20h1v2H23z" fill="currentColor"/></svg></MudIconButton>
+                <select class="sync-ctrl-select sync-ctrl-font" value="@SelectedFontFamily" @onchange="OnFontSelectChanged"
+                        disabled="@(!FontFieldsAvailable)" aria-label="Шрифт">
+                    @if (!string.IsNullOrWhiteSpace(SelectedFontFamily) && !(Model?.Fonts ?? []).Any(f => f.Family == SelectedFontFamily))
+                    {
+                        <option value="@SelectedFontFamily">@SelectedFontFamily</option>
+                    }
+                    @foreach (var font in Model?.Fonts ?? [])
+                    {
+                        <option value="@font.Family">@font.Family</option>
+                    }
+                </select>
+                <input type="number" class="sync-ctrl-number" min="1" max="500" step="0.25"
+                       value="@HeightText" @onchange="OnHeightChanged" disabled="@(!FontFieldsAvailable)"
+                       aria-label="Высота, pt" title="Высота шрифта, pt" />
             </div>
-            <MudIconButton Icon="@Icons.Material.Filled.FirstPage" Size="Size.Small" Title="К первой записи"
-                           Disabled="@(_recordIndex <= 0)" OnClick="@(() => SelectRecordAsync(0))" />
-            <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Size="Size.Small" Title="Предыдущая запись"
-                           Disabled="@(_recordIndex <= 0)" OnClick="@(() => SelectRecordAsync(_recordIndex - 1))" />
-            <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Title="Следующая запись"
-                           Disabled="@(_recordIndex >= RecordCount - 1)" OnClick="@(() => SelectRecordAsync(_recordIndex + 1))" />
-            <MudIconButton Icon="@Icons.Material.Filled.LastPage" Size="Size.Small" Title="К последней записи"
-                           Disabled="@(_recordIndex >= RecordCount - 1)" OnClick="@(() => SelectRecordAsync(RecordCount - 1))" />
-            <MudText Typo="Typo.caption" Class="sync-record-readout">@RecordReadout</MudText>
-            <MudDivider Vertical="true" Class="mx-1 sync-ctrlbar-divider" />
-            @* Выравнивание относительно страницы — каждый выделенный объект. *@
-            <MudIconButton Size="Size.Small" Title="По левому краю страницы"
-                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("left"))"><svg width="20" height="20" viewBox="0 0 26 22" aria-hidden="true"><path d="M0 0h3v22H0zM3 2h23v1H3zM24 3h2v17H24zM3 6h10v10H3zM3 19h21v1H3z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="По горизонтальному центру страницы"
-                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("hcenter"))"><svg width="20" height="20" viewBox="0 0 26 22" aria-hidden="true"><path d="M12 0h2v22H12zM0 2h12v1H0zM14 2h12v1H14zM0 3h2v17H0zM24 3h2v17H24zM8 6h4v10H8zM14 6h4v10H14zM2 19h10v1H2zM14 19h10v1H14z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="По правому краю страницы"
-                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("right"))"><svg width="20" height="20" viewBox="0 0 26 23" aria-hidden="true"><path d="M24 0h2v23H24zM1 2h23v2H1zM0 3h1v17H0zM1 4h1v17H1zM14 7h10v10H14zM2 19h22v2H2z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="По верхнему краю страницы"
-                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("top"))"><svg width="20" height="20" viewBox="0 0 30 19" aria-hidden="true"><path d="M0 0h30v2H0zM3 2h2v1H3zM10 2h10v10H10zM25 2h2v1H25zM3 3h1v16H3zM26 3h1v16H26zM4 16h1v3H4zM25 16h1v3H25zM5 17h20v2H5z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="По середине страницы"
-                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("vcenter"))"><svg width="20" height="20" viewBox="0 0 30 20" aria-hidden="true"><path d="M3 0h24v2H3zM2 1h1v18H2zM27 1h1v18H27zM3 2h1v18H3zM26 2h1v18H26zM10 5h10v10H10zM0 9h2v2H0zM4 9h6v2H4zM20 9h6v2H20zM28 9h2v2H28zM4 18h22v2H4z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="По нижнему краю страницы"
-                           Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("bottom"))"><svg width="20" height="20" viewBox="0 0 30 19" aria-hidden="true"><path d="M3 0h24v2H3zM3 2h2v1H3zM25 2h2v1H25zM3 3h1v16H3zM26 3h1v16H26zM10 7h10v12H10zM4 16h1v3H4zM25 16h1v3H25zM0 17h3v2H0zM5 17h5v2H5zM20 17h5v2H20zM27 17h3v2H27z" fill="currentColor"/></svg></MudIconButton>
-            <MudDivider Vertical="true" Class="mx-1 sync-ctrlbar-divider" />
-            @* Выравнивание между выделенными (второй объект — Ctrl+клик) и распределение (3+). *@
-            <MudIconButton Size="Size.Small" Title="Выделенные: по левому краю (Ctrl+клик — добавить второй)"
-                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("left"))"><svg width="20" height="20" viewBox="0 0 24 26" aria-hidden="true"><path d="M1 0h2v26H1zM0 1h1v24H0zM3 4h15v1H3zM16 5h2v7H16zM3 11h13v2H3zM16 12h1v1H16zM3 14h21v7H3zM3 21h20v1H3z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Выделенные: по горизонтальному центру"
-                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("hcenter"))"><svg width="20" height="20" viewBox="0 0 22 26" aria-hidden="true"><path d="M10 0h2v5H10zM9 1h1v4H9zM2 4h7v1H2zM12 4h8v1H12zM2 5h2v7H2zM17 5h3v1H17zM18 6h2v6H18zM4 11h14v2H4zM3 12h1v1H3zM18 12h1v1H18zM9 13h3v12H9zM0 14h9v8H0zM12 14h10v8H12zM10 25h2v1H10z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Выделенные: по правому краю"
-                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("right"))"><svg width="20" height="20" viewBox="0 0 24 26" aria-hidden="true"><path d="M21 0h2v26H21zM23 1h1v24H23zM6 4h15v1H6zM6 5h2v7H6zM8 11h13v11H8zM7 12h1v10H7zM1 13h6v9H1zM0 14h1v7H0z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Выделенные: по верхнему краю"
-                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("top"))"><svg width="20" height="20" viewBox="0 0 26 24" aria-hidden="true"><path d="M1 0h24v3H1zM0 1h1v2H0zM25 1h1v2H25zM4 3h1v15H4zM11 3h2v15H11zM14 3h8v21H14zM5 16h1v2H5zM10 16h1v2H10zM6 17h4v1H6z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Выделенные: по вертикальному центру"
-                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("vcenter"))"><svg width="20" height="20" viewBox="0 0 26 22" aria-hidden="true"><path d="M4 0h8v22H4zM14 2h8v2H14zM13 3h1v16H13zM14 4h1v16H14zM21 4h1v16H21zM0 10h4v2H0zM12 10h1v2H12zM22 10h4v2H22zM15 18h6v2H15z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Выделенные: по нижнему краю"
-                           Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("bottom"))"><svg width="20" height="20" viewBox="0 0 26 23" aria-hidden="true"><path d="M4 0h8v23H4zM14 5h7v2H14zM13 6h1v17H13zM21 6h1v17H21zM14 7h1v16H14zM20 7h1v16H20zM0 21h4v2H0zM12 21h1v2H12zM15 21h5v2H15zM22 21h4v2H22z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Распределить по горизонтали (три объекта и больше)"
-                           Disabled="@(!MultiSelected)" OnClick="DistributeHorizontally"><svg width="20" height="20" viewBox="0 0 19 30" aria-hidden="true"><path d="M4 0h1v6H4zM15 0h1v30H15zM3 1h1v5H3zM14 1h1v29H14zM16 1h1v29H16zM0 5h3v1H0zM5 5h3v1H5zM0 6h2v20H0zM6 6h2v1H6zM7 7h1v19H7zM11 7h3v16H11zM17 7h2v16H17zM2 24h5v2H2zM3 26h2v4H3z" fill="currentColor"/></svg></MudIconButton>
-            <MudIconButton Size="Size.Small" Title="Распределить по вертикали (три объекта и больше)"
-                           Disabled="@(!MultiSelected)" OnClick="DistributeVertically"><svg width="20" height="20" viewBox="0 0 30 19" aria-hidden="true"><path d="M7 0h16v8H7zM1 2h6v3H1zM23 2h6v3H23zM0 3h1v2H0zM29 3h1v2H29zM5 10h20v2H5zM4 11h1v7H4zM25 11h1v7H25zM5 12h1v7H5zM24 12h1v7H24zM1 13h3v3H1zM26 13h3v3H26zM0 14h1v2H0zM29 14h1v2H29zM6 17h18v2H6z" fill="currentColor"/></svg></MudIconButton>
-        </MudStack>
+            <div class="sync-ctrlbar-vsep" aria-hidden="true"></div>
+            <div class="sync-tool-group" role="group" aria-label="Выравнивание по странице">
+                @* Выравнивание относительно страницы — каждый выделенный объект. *@
+                <MudIconButton Size="Size.Small" Title="По левому краю страницы"
+                               Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("left"))"><svg width="20" height="20" viewBox="0 0 26 22" aria-hidden="true"><path d="M0 0h3v22H0zM3 2h23v1H3zM24 3h2v17H24zM3 6h10v10H3zM3 19h21v1H3z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="По горизонтальному центру страницы"
+                               Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("hcenter"))"><svg width="20" height="20" viewBox="0 0 26 22" aria-hidden="true"><path d="M12 0h2v22H12zM0 2h12v1H0zM14 2h12v1H14zM0 3h2v17H0zM24 3h2v17H24zM8 6h4v10H8zM14 6h4v10H14zM2 19h10v1H2zM14 19h10v1H14z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="По правому краю страницы"
+                               Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("right"))"><svg width="20" height="20" viewBox="0 0 26 23" aria-hidden="true"><path d="M24 0h2v23H24zM1 2h23v2H1zM0 3h1v17H0zM1 4h1v17H1zM14 7h10v10H14zM2 19h22v2H2z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="По верхнему краю страницы"
+                               Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("top"))"><svg width="20" height="20" viewBox="0 0 30 19" aria-hidden="true"><path d="M0 0h30v2H0zM3 2h2v1H3zM10 2h10v10H10zM25 2h2v1H25zM3 3h1v16H3zM26 3h1v16H26zM4 16h1v3H4zM25 16h1v3H25zM5 17h20v2H5z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="По середине страницы"
+                               Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("vcenter"))"><svg width="20" height="20" viewBox="0 0 30 20" aria-hidden="true"><path d="M3 0h24v2H3zM2 1h1v18H2zM27 1h1v18H27zM3 2h1v18H3zM26 2h1v18H26zM10 5h10v10H10zM0 9h2v2H0zM4 9h6v2H4zM20 9h6v2H20zM28 9h2v2H28zM4 18h22v2H4z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="По нижнему краю страницы"
+                               Disabled="@(!AnySelected)" OnClick="@(() => AlignToPage("bottom"))"><svg width="20" height="20" viewBox="0 0 30 19" aria-hidden="true"><path d="M3 0h24v2H3zM3 2h2v1H3zM25 2h2v1H25zM3 3h1v16H3zM26 3h1v16H26zM10 7h10v12H10zM4 16h1v3H4zM25 16h1v3H25zM0 17h3v2H0zM5 17h5v2H5zM20 17h5v2H20zM27 17h3v2H27z" fill="currentColor"/></svg></MudIconButton>
+            </div>
+            <div class="sync-ctrlbar-vsep" aria-hidden="true"></div>
+            <div class="sync-tool-group" role="group" aria-label="Выравнивание и распределение между объектами">
+                @* Выравнивание между выделенными (второй объект — Ctrl+клик) и распределение (3+). *@
+                <MudIconButton Size="Size.Small" Title="Выделенные: по левому краю (Ctrl+клик — добавить второй)"
+                               Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("left"))"><svg width="20" height="20" viewBox="0 0 24 26" aria-hidden="true"><path d="M1 0h2v26H1zM0 1h1v24H0zM3 4h15v1H3zM16 5h2v7H16zM3 11h13v2H3zM16 12h1v1H16zM3 14h21v7H3zM3 21h20v1H3z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Выделенные: по горизонтальному центру"
+                               Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("hcenter"))"><svg width="20" height="20" viewBox="0 0 22 26" aria-hidden="true"><path d="M10 0h2v5H10zM9 1h1v4H9zM2 4h7v1H2zM12 4h8v1H12zM2 5h2v7H2zM17 5h3v1H17zM18 6h2v6H18zM4 11h14v2H4zM3 12h1v1H3zM18 12h1v1H18zM9 13h3v12H9zM0 14h9v8H0zM12 14h10v8H12zM10 25h2v1H10z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Выделенные: по правому краю"
+                               Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("right"))"><svg width="20" height="20" viewBox="0 0 24 26" aria-hidden="true"><path d="M21 0h2v26H21zM23 1h1v24H23zM6 4h15v1H6zM6 5h2v7H6zM8 11h13v11H8zM7 12h1v10H7zM1 13h6v9H1zM0 14h1v7H0z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Выделенные: по верхнему краю"
+                               Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("top"))"><svg width="20" height="20" viewBox="0 0 26 24" aria-hidden="true"><path d="M1 0h24v3H1zM0 1h1v2H0zM25 1h1v2H25zM4 3h1v15H4zM11 3h2v15H11zM14 3h8v21H14zM5 16h1v2H5zM10 16h1v2H10zM6 17h4v1H6z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Выделенные: по вертикальному центру"
+                               Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("vcenter"))"><svg width="20" height="20" viewBox="0 0 26 22" aria-hidden="true"><path d="M4 0h8v22H4zM14 2h8v2H14zM13 3h1v16H13zM14 4h1v16H14zM21 4h1v16H21zM0 10h4v2H0zM12 10h1v2H12zM22 10h4v2H22zM15 18h6v2H15z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Выделенные: по нижнему краю"
+                               Disabled="@(!PairSelected)" OnClick="@(() => AlignTogether("bottom"))"><svg width="20" height="20" viewBox="0 0 26 23" aria-hidden="true"><path d="M4 0h8v23H4zM14 5h7v2H14zM13 6h1v17H13zM21 6h1v17H21zM14 7h1v16H14zM20 7h1v16H20zM0 21h4v2H0zM12 21h1v2H12zM15 21h5v2H15zM22 21h4v2H22z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Распределить по горизонтали (три объекта и больше)"
+                               Disabled="@(!MultiSelected)" OnClick="DistributeHorizontally"><svg width="20" height="20" viewBox="0 0 19 30" aria-hidden="true"><path d="M4 0h1v6H4zM15 0h1v30H15zM3 1h1v5H3zM14 1h1v29H14zM16 1h1v29H16zM0 5h3v1H0zM5 5h3v1H5zM0 6h2v20H0zM6 6h2v1H6zM7 7h1v19H7zM11 7h3v16H11zM17 7h2v16H17zM2 24h5v2H2zM3 26h2v4H3z" fill="currentColor"/></svg></MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Распределить по вертикали (три объекта и больше)"
+                               Disabled="@(!MultiSelected)" OnClick="DistributeVertically"><svg width="20" height="20" viewBox="0 0 30 19" aria-hidden="true"><path d="M7 0h16v8H7zM1 2h6v3H1zM23 2h6v3H23zM0 3h1v2H0zM29 3h1v2H29zM5 10h20v2H5zM4 11h1v7H4zM25 11h1v7H25zM5 12h1v7H5zM24 12h1v7H24zM1 13h3v3H1zM26 13h3v3H26zM0 14h1v2H0zM29 14h1v2H29zM6 17h18v2H6z" fill="currentColor"/></svg></MudIconButton>
+            </div>
+            <div class="sync-ctrlbar-vsep" aria-hidden="true"></div>
+            <div class="sync-layer-actions sync-tool-group" role="group" aria-label="Слои и группы">
+                <MudIconButton Size="Size.Small" Title="На передний план"
+                               aria-label="На передний план" Disabled="@(!CanMoveLayers(true))" OnClick="@(() => MoveLayersAsync(LayerMove.Front))">
+                    <img class="sync-native-tool-icon" src="images/golabel-tools/layer-front.png" width="20" height="20" alt="" />
+                </MudIconButton>
+                <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowUp" Size="Size.Small" Title="На слой выше"
+                               aria-label="На слой выше" Disabled="@(!CanMoveLayers(true))" OnClick="@(() => MoveLayersAsync(LayerMove.Up))" />
+                <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" Title="На слой ниже"
+                               aria-label="На слой ниже" Disabled="@(!CanMoveLayers(false))" OnClick="@(() => MoveLayersAsync(LayerMove.Down))" />
+                <MudIconButton Size="Size.Small" Title="На задний план"
+                               aria-label="На задний план" Disabled="@(!CanMoveLayers(false))" OnClick="@(() => MoveLayersAsync(LayerMove.Back))">
+                    <img class="sync-native-tool-icon" src="images/golabel-tools/layer-back.png" width="20" height="20" alt="" />
+                </MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Сгруппировать" aria-label="Сгруппировать"
+                               Disabled="@(!CanGroup)" OnClick="@(() => GroupSelectionAsync(false))">
+                    <img class="sync-native-tool-icon" src="images/golabel-tools/group.png" width="20" height="20" alt="" />
+                </MudIconButton>
+                <MudIconButton Size="Size.Small" Title="Разгруппировать" aria-label="Разгруппировать"
+                               Disabled="@(!CanUngroup)" OnClick="@(() => GroupSelectionAsync(true))">
+                    <img class="sync-native-tool-icon" src="images/golabel-tools/ungroup.png" width="20" height="20" alt="" />
+                </MudIconButton>
+            </div>
+        </div>
     </MudPaper>
 
     <div class="sync-editor-body">
@@ -799,7 +805,7 @@ else
                                            OnClick="() => OpenBarcodeFontAsync(code)">Выбрать шрифт</MudButton>
                             </div>
                         }
-                        @if (Selected is { TypeName: "BarCode", RasterPngBase64: null } noBars && !string.IsNullOrWhiteSpace(noBars.Data))
+                        @if (Selected is { TypeName: "BarCode", RasterPngBase64: null, VectorPath: null } noBars && !string.IsNullOrWhiteSpace(noBars.Data))
                         {
                             <MudText Typo="Typo.body2" Class="mt-1 mb-1">Полосы не построены. Проверьте данные для выбранной символики или подставьте значение из буфера.</MudText>
                         }
@@ -813,7 +819,7 @@ else
                                            Disabled="@Busy" OnClick="() => OnTwoDShapeDoubleClickedAsync(twod.Index)"
                                            title="Двойной клик по штрихкоду на этикетке открывает то же окно">Настройки 2D (двойной клик)…</MudButton>
                             </div>
-                            @if (twod.RasterPngBase64 == null)
+                            @if (twod.RasterPngBase64 == null && twod.VectorPath == null)
                             {
                                 <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-1">@TwoDPreviewNote(twod)</MudText>
                             }
@@ -1150,10 +1156,12 @@ else
     {
         public static ShapeSnapshot From(TemplateEditorShapeDto s) => new(s.X, s.Y, s.Width, s.Height, s.BarcodeNarrowDots, s.BarcodeSettings, s.Data,
             s.ItemLabel, s.Locked, s.IsPrint, s.TextAlign, s.Bold, s.Italic, s.Underline, s.FontFamily, s.FontHeightPoints,
-            s.FigureProperties, s.ImageProperties, s.FontWidth, s.FontWidthRatio, s.RotationDegrees,
+            new Dictionary<string, string>(s.FigureProperties), new Dictionary<string, string>(s.ImageProperties),
+            s.FontWidth, s.FontWidthRatio, s.RotationDegrees,
             s.DirectionEditable, s.BoundingAlignment, s.AutoFontResize,
             s.WindowsDirection, s.WindowsAngle, s.BoxAlignment, s.WindowsSpaceCropping, s.WindowsFormat,
-            s.IsCheckDigit, s.IsInverse, s.IsUTF8, s.UsePrinterClock, s.RemoveEmpty, s.TwoDProperties);
+            s.IsCheckDigit, s.IsInverse, s.IsUTF8, s.UsePrinterClock, s.RemoveEmpty,
+            new Dictionary<string, string>(s.TwoDProperties));
     }
 
     private void AdoptObjectModel(TemplateEditorDto loaded)
@@ -1734,7 +1742,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=text-golabel-layout-1");
+            "import", "./js/sync-editor-viewport-left-band.js?v=vector-canvas-1");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
@@ -1889,7 +1897,7 @@ else
     private async Task OnShapeResized(int index, double xMm, double yMm, double kx, double ky)
     {
         var shape = Model?.Shapes.FirstOrDefault(s => s.Index == index);
-        if (shape == null || shape.Locked || shape.RootGroupId > 0 || Busy || Model == null || shape.ResizeMode == "none"
+        if (shape == null || shape.Locked || shape.RootGroupId > 0 || Busy || Model == null || shape.ResizeMode is "none" or "fixed"
             || !double.IsFinite(xMm) || !double.IsFinite(yMm)
             || !double.IsFinite(kx) || !double.IsFinite(ky) || kx <= 0 || ky <= 0)
         {
@@ -1910,14 +1918,37 @@ else
         {
             var original = shape.FontHeightPoints;
             shape.FontHeightPoints = Math.Clamp(original * (float)kx, 0.5f, 500f);
+            // Ширина знака идёт следом за высотой, иначе sx = FontWidth/FontHeight сжимает строку назад.
+            shape.FontWidth = Math.Clamp(shape.FontWidth * (float)kx, 0.5f, 500f);
             if (original > 0)
                 _fontScales[index] = _fontScales.GetValueOrDefault(index, 1f) * shape.FontHeightPoints / original;
         }
+        else if (IsTwoDShape(shape))
+        {
+            // Модуль 2D меняется целыми ступенями в своих атрибутах; Width/Height габарита не трогаем,
+            // чтобы сервер пересчитал BoundRect и отрисовал новый векторный путь по тому же Multiple.
+            ScaleTwoDPropertiesForResize(shape, (float)kx, (float)ky);
+        }
         else if (shape.BarcodeDimensionsEditable)
         {
-            if (kx != 1)
-                foreach (var dimension in Enum.GetValues<BarcodeDimension>())
-                    SetBarcodeDots(shape, dimension, (float)(BarcodeDots(shape, dimension) * kx));
+            // Узкая полоса 1D — целые точки принтера (как Narrow++ в GoLabel), высота следует ky.
+            if (kx != 1 && BarcodeDots(shape, BarcodeDimension.Narrow) is > 0 and var narrow)
+            {
+                var prevNarrow = narrow;
+                SetBarcodeDots(shape, BarcodeDimension.Narrow,
+                    (float)Math.Round(narrow * kx, MidpointRounding.AwayFromZero));
+                if (shape.BarcodeSettings is { } bSettings
+                    && EzpxBarcodeDimensions.Enabled(BarcodeDimension.Wide, BarcodeType(bSettings)))
+                {
+                    var wide = BarcodeDots(shape, BarcodeDimension.Wide);
+                    var nowNarrow = shape.BarcodeNarrowDots ?? prevNarrow;
+                    SetBarcodeDots(shape, BarcodeDimension.Wide,
+                        (float)Math.Round(wide * nowNarrow / prevNarrow, MidpointRounding.AwayFromZero));
+                }
+            }
+            if (ky != 1)
+                SetBarcodeDots(shape, BarcodeDimension.Height,
+                    (float)Math.Round(BarcodeDots(shape, BarcodeDimension.Height) * ky));
         }
         else if (shape.Width is { } width && shape.Height is { } height)
         {
@@ -1936,7 +1967,7 @@ else
 
         SelectedIndex = index;
         if (isImage) await RefreshImageAsync(shape);
-        else if (CanRefreshDataPreview(shape)) await RefreshDataPreviewAsync(shape);
+        else if (CanRefreshDataPreview(shape) || shape.TypeName == "Text") await RefreshDataPreviewAsync(shape);
         await InvokeAsync(StateHasChanged);
     }
 
@@ -2802,7 +2833,7 @@ else
 
     private (double Width, double Height) BboxMm(TemplateEditorShapeDto shape)
     {
-        if (shape.TypeName == "BarCode" || shape.IsRaster && shape.TypeName is not ("Image" or "Ellipse" or "Text"))
+        if (shape.VectorPath != null || shape.TypeName == "BarCode" || shape.IsRaster && shape.TypeName is not ("Image" or "Ellipse" or "Text"))
         {
             return (shape.RasterWidthDots / Model!.DotsPerMm, shape.RasterHeightDots / Model!.DotsPerMm);
         }
@@ -3007,6 +3038,16 @@ else
                 continue;
             }
 
+            if (shape.VectorPath != null)
+            {
+                // Штрихкод — векторный путь в точках принтера (поворот уже в координатах пути).
+                svg.Append($"<path data-barcode-vector=\"true\" d=\"{shape.VectorPath}\" " +
+                           $"transform=\"translate({GeometryNumber(frameX)} {GeometryNumber(frameY)}) scale({GeometryNumber(1 / dpm)})\" " +
+                           $"fill=\"black\" shape-rendering=\"crispEdges\" opacity=\"{opacity:0.##}\"/>");
+                svg.Append(hit).Append("</g>");
+                continue;
+            }
+
             if (shape.TypeName != "Text" && shape.IsRaster && shape.RasterPngBase64 != null)
             {
                 svg.Append($"<image href=\"data:image/png;base64,{shape.RasterPngBase64}\" x=\"{Fmt((float)frameX)}\" " +
@@ -3159,14 +3200,20 @@ else
             ? $"M{GeometryNumber(cx + rx)} {GeometryNumber(cy)}{arc} {GeometryNumber(cx - rx)} {GeometryNumber(cy)}{arc} {GeometryNumber(cx + rx)} {GeometryNumber(cy)}Z"
             : $"M{GeometryNumber(cx - rx)} {GeometryNumber(cy - ry)}L{GeometryNumber(cx + rx)} {GeometryNumber(cy + ry)}";
         var fill = "none";
-        if (properties["bFill"] == "true" && EzpxFigureProperties.Hatches.Contains(properties["Style"]))
+        if (properties["bFill"] == "true" && EzpxFigureProperties.Hatches.Contains(properties["Style"])
+            && HatchPatterns.ForegroundPaths.TryGetValue(properties["Style"], out var hatchFg))
         {
-            var hatch = LabelPreview.HatchTile(properties["Style"], properties["iBackground_color"] == "0");
+            // Векторная плитка GDI+ HatchBrush 8×8: JS держит шаг на экране 8 CSS-пикселей при любом
+            // зуме (как GDI+ HatchBrush на канве GoLabel2), фаза закреплена за началом листа.
             var id = $"sync-figure-hatch-{shape.Index}";
+            var bg = properties["iBackground_color"] == "0" ? "#000000" : "#ffffff";
+            var unit = GeometryNumber(1 / dpm);
             var tile = GeometryNumber(8 / dpm);
             svg.Append($"<defs><pattern id=\"{id}\" data-contour-hatch=\"true\" patternUnits=\"userSpaceOnUse\" " +
-                       $"x=\"{GeometryNumber(x)}\" y=\"{GeometryNumber(y)}\" width=\"{tile}\" height=\"{tile}\">" +
-                       $"<image href=\"data:image/png;base64,{hatch}\" width=\"{tile}\" height=\"{tile}\"/></pattern></defs>");
+                       $"x=\"0\" y=\"0\" width=\"{tile}\" height=\"{tile}\">" +
+                       $"<g data-hatch-content=\"true\" transform=\"scale({unit})\">" +
+                       $"<rect x=\"0\" y=\"0\" width=\"8\" height=\"8\" fill=\"{bg}\"/>" +
+                       $"<path d=\"{hatchFg}\" fill=\"#000000\" shape-rendering=\"crispEdges\"/></g></pattern></defs>");
             fill = $"url(#{id})";
         }
         var pattern = Enum.TryParse<DashStyle>(properties["DashStyle"], out var dashStyle)
@@ -3188,8 +3235,10 @@ else
             var points = EzpxPolygon.Vertices(properties["ShapeType"], (int)(inset * dpm / 2), (int)(inset * dpm / 2),
                 Math.Max(0, (int)((w - inset) * dpm - 1)), Math.Max(0, (int)((h - inset) * dpm - 1)));
             path = "M" + string.Join("L", points.Select(p => $"{GeometryNumber(x + p.X / dpm)} {GeometryNumber(y + p.Y / dpm)}")) + "Z";
-            svg.Append($"<path d=\"{path}\" fill=\"{fill}\" stroke=\"{(pen > 0 ? "black" : "none")}\" " +
-                $"stroke-width=\"{GeometryNumber(pen)}\"{dash} opacity=\"{GeometryNumber(opacity)}\"/>");
+            var shapeType = properties["ShapeType"];
+            svg.Append($"<path data-contour=\"polygon\" data-shape-type=\"{Esc(shapeType)}\" " +
+                $"data-inset=\"{GeometryNumber(inset)}\" data-dpm=\"{GeometryNumber(dpm)}\" d=\"{path}\" fill=\"{fill}\" " +
+                $"stroke=\"{(pen > 0 ? "black" : "none")}\" stroke-width=\"{GeometryNumber(pen)}\"{dash} opacity=\"{GeometryNumber(opacity)}\"/>");
             return;
         }
         var cap = rx > 0 && ry > 0 ? "butt" : "round";

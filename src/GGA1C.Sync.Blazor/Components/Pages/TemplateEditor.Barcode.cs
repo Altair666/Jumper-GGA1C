@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using GGA1C.Sync.Printing;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
+using GGA1C.Sync.Printing.GoLabel.Raster;
 using GGA1C.Sync.Templates;
 using MudBlazor;
 
@@ -130,6 +132,60 @@ public partial class TemplateEditor
             upper = Math.Min(upper, Math.Max(1, max / (double)dots));
         }
         return (lower, upper);
+    }
+
+    /// <summary>
+    /// 2D при ресайзе масштабируется родным параметром размера модуля (Multiple / Width+Narrow и т.п.),
+    /// целыми ступенями в пределах спецификации TwoDProperties — тогда EZPL-команда, BoundRect и
+    /// векторный рисунок канвы показывают один и тот же новый размер. MaxiCode модуль не меняет («fixed»).
+    /// </summary>
+    private static bool ScaleTwoDPropertiesForResize(TemplateEditorShapeDto shape, float kx, float ky)
+    {
+        if (!TwoDBarcode.IsTwoD(shape.TypeName) || shape.TypeName == "MaxiCode") return false;
+        var specs = TwoDProperties.FieldsFor(shape.TypeName)
+            .GroupBy(s => s.Key).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        int? ScaledInt(string key, double factor)
+        {
+            if (!specs.TryGetValue(key, out var spec)) return null;
+            double min = Math.Max(1, spec.Min), max = Math.Max(min, spec.Max);
+            double current = double.TryParse(shape.TwoDProperties.GetValueOrDefault(key),
+                NumberStyles.Float, CultureInfo.InvariantCulture, out var c) && c > 0
+                ? c : double.TryParse(spec.DefaultValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : min;
+            return (int)Math.Clamp(Math.Round(current * factor, MidpointRounding.AwayFromZero), min, max);
+        }
+
+        void Put(string key, int? value)
+        {
+            if (value.HasValue) shape.TwoDProperties[key] = value.Value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (shape.TypeName is "Pdf417" or "MicroPdf417")
+        {
+            Put("Width", ScaledInt("Width", kx));
+            Put("Height", ScaledInt("Height", ky));
+        }
+        else if (shape.TypeName is "GS1DataBar" or "GS1Composite")
+        {
+            Put("Narrow", ScaledInt("Narrow", kx));
+            if (shape.TwoDProperties.TryGetValue("Height", out var hRaw)
+                && double.TryParse(hRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out var h) && h > 0)
+                Put("Height", ScaledInt("Height", ky));
+        }
+        else if (shape.TypeName == "CodaBlockF")
+        {
+            var narrow = ScaledInt("Narrow", kx);
+            var rowH = ScaledInt("Height", ky);
+            Put("Narrow", narrow);
+            if (rowH.HasValue && narrow.HasValue)
+                rowH = Math.Max(rowH.Value, narrow.Value);
+            Put("Height", rowH);
+        }
+        else
+        {
+            Put("Multiple", ScaledInt("Multiple", kx));
+        }
+        return true;
     }
 
     private static readonly Dictionary<string, string> BarcodeSymbologyNames = EzpxBarcodeSymbologies.Options

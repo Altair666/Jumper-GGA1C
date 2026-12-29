@@ -363,6 +363,28 @@ button.sync-addmenu-item {
 
 /* П17.4 (1.12): блок управления над редактором — «Лист» и «Текст». */
 .sync-ctrlbar { row-gap: 6px; }
+/* 1.0.40: горизонтальные группы с вертикальными разделителями (как .sync-addbar-sep, но полоса вертикальная). */
+.sync-ctrlbar-groups { display: flex; flex-wrap: wrap; align-items: center; gap: 0; }
+.sync-tool-group { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
+.sync-ctrlbar-vsep {
+    flex: 0 0 1px;
+    width: 1px;
+    height: 28px;
+    align-self: center;
+    margin: 0 8px;
+    background: var(--mud-palette-lines-default);
+}
+/* Буфер в строке «Сохранить»: примерно над прежним X из третьей строки (было 549px от левого края). */
+.sync-buffer-group { margin-inline-start: 420px; }
+@media (max-width: 1450px) { .sync-buffer-group { margin-inline-start: 24px; } }
+/* Иконки и <img>, и <svg> — ровно по центру 28×28 без смещения на базовую линию. */
+.sync-ctrlbar .mud-icon-button .mud-typography {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
+}
+.sync-ctrlbar .mud-icon-button :is(svg, img, .sync-native-tool-icon) { display: block; }
 .sync-ctrlbar-divider { align-self: center; }
 /* Поля верхней панели — НАТИВНЫЕ, одной высоты с кнопками (28px). */
 .sync-ctrl-select, .sync-ctrl-number {

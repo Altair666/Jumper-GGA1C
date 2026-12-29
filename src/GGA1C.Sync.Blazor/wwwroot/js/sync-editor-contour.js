@@ -18,6 +18,24 @@ export function rectangleContour({ x, y, w, h }, horizontal, vertical) {
         + band(x, y, vertical, h) + band(x + w - vertical, y, vertical, h);
 }
 
+// Integer-dot geometry identical to EzpxPolygon.Vertices in C#.
+export function polygonContour(shapeType, { x, y, w, h }, inset, dpm) {
+    const xi = Math.trunc(inset * dpm / 2);
+    const ww = Math.max(0, Math.trunc((w - inset) * dpm - 1));
+    const hh = Math.max(0, Math.trunc((h - inset) * dpm - 1));
+    const hw = Math.trunc(ww / 2), halfH = Math.trunc(hh / 2);
+    let pts;
+    switch (shapeType) {
+        case 'TriangleUp': pts = [[xi + hw, xi], [xi, xi + hh], [xi + ww, xi + hh]]; break;
+        case 'TriangleDown': pts = [[xi, xi], [xi + ww, xi], [xi + hw, xi + hh]]; break;
+        case 'TriangleLeft': pts = [[xi + ww, xi], [xi, xi + halfH], [xi + ww, xi + hh]]; break;
+        case 'TriangleRight': pts = [[xi, xi], [xi + ww, xi + halfH], [xi, xi + hh]]; break;
+        default: pts = [[xi, xi + halfH], [xi + hw, xi], [xi + ww, xi + halfH], [xi + hw, xi + hh]]; break;
+    }
+    const num = v => Number(v.toFixed(6));
+    return 'M' + pts.map(p => `${num(x + p[0] / dpm)} ${num(y + p[1] / dpm)}`).join('L') + 'Z';
+}
+
 export function ellipseContour({ x, y, w, h }, inset) {
     const cx = x + w / 2, cy = y + h / 2;
     const rx = Math.max(0, (w - inset) / 2), ry = Math.max(0, (h - inset) / 2);

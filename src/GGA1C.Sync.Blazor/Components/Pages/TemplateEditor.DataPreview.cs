@@ -49,8 +49,8 @@ public partial class TemplateEditor
         return new TemplateEditorShapeChangeDto
         {
             Index = shape.Index, Data = shape.HasLinkedData ? null : DisplayData(shape),
-            X = EzpxTextProperties.IsWindowsText(shape.TypeName) && !forRotation && shape.X != before.X ? shape.X : null,
-            Y = EzpxTextProperties.IsWindowsText(shape.TypeName) && !forRotation && shape.Y != before.Y ? shape.Y : null,
+            X = !forRotation && shape.X != before.X ? shape.X : null,
+            Y = !forRotation && shape.Y != before.Y ? shape.Y : null,
             Width = shape.Width != before.Width ? shape.Width : null,
             Height = shape.Height != before.Height ? shape.Height : null,
             BarcodeNarrowDots = shape.BarcodeNarrowDots != before.BarcodeNarrowDots ? shape.BarcodeNarrowDots : null,
@@ -112,7 +112,8 @@ public partial class TemplateEditor
     private static void ApplyDataPreview(TemplateEditorShapeDto shape, int index, TemplatePreviewDto preview)
     {
         shape.RasterPngBase64 = preview.Rasters.GetValueOrDefault(index);
-        shape.IsRaster = shape.RasterPngBase64 != null;
+        shape.VectorPath = preview.VectorPaths.GetValueOrDefault(index);
+        shape.IsRaster = shape.VectorPath == null && shape.RasterPngBase64 != null;
         if (preview.RasterSizes.TryGetValue(index, out var size))
         {
             shape.RasterWidthDots = size[0];

@@ -81,6 +81,7 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
         // Для картинки размер и нативные настройки влияют на пиксели даже без изменений Data.
         var changes = input.Changes.ToLookup(c => c.Index);
         var rasters = new Dictionary<int, string>();
+        var vectorPaths = new Dictionary<int, string>();
         var sizes = new Dictionary<int, int[]>();
         var offsets = new Dictionary<int, double[]>();
         var positions = new Dictionary<int, float[]>();
@@ -90,9 +91,9 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
         foreach (var (shape, index) in editor.Template.Label.Shapes.Select((s, i) => (s, i)))
         {
             var edited = changes[index].Any(c => shape.TypeName == "BarCode" || c.Data != null || c.TextProperties is { Count: > 0 }
-                || c.BarcodeSettings != null || c.BarcodeNarrowDots != null
-                || shape.TypeName == "Image" && (c.Width != null || c.Height != null || c.ImageProperties is { Count: > 0 })
-                || TwoDBarcode.IsTwoD(shape.TypeName));
+                || c.BarcodeSettings != null || c.BarcodeNarrowDots != null || c.FontScale != null || c.FontHeightPoints != null
+                || c.Width != null || c.Height != null || c.TwoDProperties is { Count: > 0 }
+                || shape.TypeName == "Image" && c.ImageProperties is { Count: > 0 });
             if (!edited)
             {
                 continue;
@@ -113,7 +114,9 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
 
             if (LabelPreview.RenderShapePng(shape, editor.Template.Setup.Dpi, editor.Template, input.PreviewRecord) is { } raster)
             {
-                rasters[index] = Convert.ToBase64String(raster.Png);
+                var vectorPath = IsVectorBarcode(shape) ? VectorPathTrace.FromPng(raster.Png) : null;
+                if (vectorPath != null) vectorPaths[index] = vectorPath;
+                else rasters[index] = Convert.ToBase64String(raster.Png);
                 sizes[index] = [raster.WidthDots, raster.HeightDots];
                 offsets[index] = [raster.OffsetXDots, raster.OffsetYDots];
             }
@@ -129,7 +132,7 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
             }
         }
 
-        return new TemplatePreviewDto { Rasters = rasters, RasterSizes = sizes, RasterOffsets = offsets, TextFrames = frames, Positions = positions, TextMetrics = textMetrics };
+        return new TemplatePreviewDto { Rasters = rasters, VectorPaths = vectorPaths, RasterSizes = sizes, RasterOffsets = offsets, TextFrames = frames, Positions = positions, TextMetrics = textMetrics };
     }
 
     private static Dictionary<int, RotationSnapshot> CaptureRotationSnapshots(EzpxEditor editor,
@@ -794,8 +797,10 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
             }
             if (LabelPreview.RenderShapePng(s, dpi, parsed) is { } raster)
             {
-                dto.IsRaster = true;
-                dto.RasterPngBase64 = Convert.ToBase64String(raster.Png);
+                var vectorPath = IsVectorBarcode(s) ? VectorPathTrace.FromPng(raster.Png) : null;
+                dto.VectorPath = vectorPath;
+                dto.IsRaster = vectorPath == null;
+                dto.RasterPngBase64 = vectorPath == null ? Convert.ToBase64String(raster.Png) : null;
                 dto.RasterWidthDots = raster.WidthDots;
                 dto.RasterHeightDots = raster.HeightDots;
                 dto.RasterOffsetXDots = raster.OffsetXDots;
@@ -899,9 +904,18 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
         b.Subset, b.CheckDigit, b.BearerStyle, b.BearerWidth, b.QuietZone, b.CustomGuardBar, b.GuardHeight,
         b.BuiltinFontSize, b.IsbtAutoChecksum, b.BoxThickness, b.CenterOnPrint, b.RemoveSerialPadding);
 
+    private static bool IsVectorBarcode(EzpxShape shape) =>
+        shape is EzpxBarCode || shape is EzpxRasterShape r && TwoDBarcode.IsTwoD(r.TypeName);
+
+    /// <summary>Блок текста с фиксированной высотой строки: GoLabel сам не растягивает ^V-блок
+    /// (ToolPointer.ResizeObjectProcedure пропускает GetVariableBlockInfo_From_Data). Квадратики
+    /// на канве остаются, но жест не тянет объект («fixed»).</summary>
+    private static bool IsFixedText(EzpxText text) =>
+        text.UseBlock || (text.Data?.Contains("^V", StringComparison.Ordinal) ?? false);
+
     private static string ResizeModeOf(EzpxShape shape) => shape switch
     {
-        EzpxText => "text",
+        EzpxText text => IsFixedText(text) ? "fixed" : "text",
         EzpxBarCode barcode => EzpxBarcodeDimensions.CanEdit(barcode) && !EzpxBarcodeDimensions.IsPostal(barcode.Symbology) ? "uniform" : "none",
         EzpxRectangle => "free",
         EzpxLine { LineShape: LineShape.HLine } => "line-x",
@@ -911,7 +925,7 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
         EzpxRasterShape { TypeName: "Image" } image => EzpxImageProperties.IsDeviceImage(image) ? "none"
             : EzpxImageProperties.KeepsRatio(image.Element) ? "uniform" : "free",
         EzpxRasterShape { TypeName: "WindowText" or "WindowTextBox" or "GdiWindowTextBox" } => "uniform",
-        EzpxRasterShape r2d when TwoDBarcode.IsTwoD(r2d.TypeName) => "uniform",
+        EzpxRasterShape r2d when TwoDBarcode.IsTwoD(r2d.TypeName) => r2d.TypeName == "MaxiCode" ? "fixed" : "uniform",
         _ => "none",
     };
 

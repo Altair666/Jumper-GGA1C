@@ -322,6 +322,10 @@ public class TemplateEditorShapeDto
     /// <summary>Растр объекта в PNG (base64); размеры в точках — <see cref="RasterWidthDots"/> и высота.</summary>
     public string? RasterPngBase64 { get; set; }
 
+    /// <summary>Векторный контур штрихкода (1D/2D) в локальных точках принтера (0..<see cref="RasterWidthDots"/>).
+    /// Заполнен — канва рисует SVG path и не вставляет PNG. Растр остаётся у картинки и текстов Windows.</summary>
+    public string? VectorPath { get; set; }
+
     public string? BarcodeSymbology { get; set; }
 
     public bool BarcodeDimensionsEditable { get; set; }
@@ -640,6 +644,9 @@ public class TemplatePreviewDto
 {
     /// <summary>Свежие растры тех объектов, чьи данные правили: индекс → PNG base64.</summary>
     public Dictionary<int, string> Rasters { get; set; } = new();
+
+    /// <summary>Свежие векторные контуры штрихкодов после правок: индекс → path d (в точках).</summary>
+    public Dictionary<int, string> VectorPaths { get; set; } = new();
 
     /// <summary>Размер растра в точках принтера [ширина, высота] по индексу — для рамки на канве.</summary>
     public Dictionary<int, int[]> RasterSizes { get; set; } = new();

@@ -148,3 +148,11 @@ test('rotated frame bounds follow the new scale during a resize', () => {
     pointNear(constrainFrameOrigin(origin, { x: bounds.left - origin.x, y: bounds.top - origin.y },
         { x: 0, y: 0 }, { x: 104, y: 60 }), { x: 30, y: 15 });
 });
+
+test("fixed resize mode keeps active corner handles and never behaves like none", () => {
+    const geometry = frameGeometry({ x: 0, y: 0, w: 40, h: 30 }, p => ({ x: p.x * 10, y: p.y * 10 }));
+    assert.deepEqual(resizeHandles(geometry, 'fixed'), ['nw', 'ne', 'se', 'sw']);
+    assert.deepEqual(resizeHandles(geometry, 'none'), []);
+    assert.equal(pickResizeHandle(geometry, 'fixed', geometry.points.se), 'se');
+    assert.ok(resizeCursor(geometry, 'se').endsWith('-resize'));
+});

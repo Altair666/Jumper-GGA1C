@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { frameGeometry, resizeFrame } from '../../src/GGA1C.Sync.Blazor/wwwroot/js/sync-editor-geometry.js';
-import { ellipseContour, rectangleContour, resizedContourBox } from '../../src/GGA1C.Sync.Blazor/wwwroot/js/sync-editor-contour.js';
+import { ellipseContour, polygonContour, rectangleContour, resizedContourBox } from '../../src/GGA1C.Sync.Blazor/wwwroot/js/sync-editor-contour.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
 const parseBands = d => [...d.matchAll(/M([^ ]+) ([^h]+)h([^v]+)v([^h]+)h([^z]+)z/g)]
@@ -48,4 +48,27 @@ test('ellipse centerline uses a physical inset, not a scaled stroke; tiny boxes 
     assert.deepEqual(ellipseContour({ x: 1, y: 2, w: 1, h: 1 }, 2), {
         d: 'M1.5 2.5L1.5 2.5', cap: 'round',
     });
+});
+
+test('polygonContour matches integer-dot EzpxPolygon.Vertices for all five shapes', () => {
+    // box 20x30 mm at (2, 3), inset 2.54 mm (=2 dots at 203 dpi → xi=1 dot, half inset in dots).
+    const dpm = 203, inset = 2.54, box = { x: 2, y: 3, w: 20, h: 30 };
+    const xi = Math.trunc(inset * dpm / 2);
+    const ww = Math.trunc((box.w - inset) * dpm - 1), hh = Math.trunc((box.h - inset) * dpm - 1);
+    const hw = Math.trunc(ww / 2), halfH = Math.trunc(hh / 2);
+    const expected = {
+        Diamond: [[xi, xi + halfH], [xi + hw, xi], [xi + ww, xi + halfH], [xi + hw, xi + hh]],
+        TriangleUp: [[xi + hw, xi], [xi, xi + hh], [xi + ww, xi + hh]],
+        TriangleDown: [[xi, xi], [xi + ww, xi], [xi + hw, xi + hh]],
+        TriangleLeft: [[xi + ww, xi], [xi, xi + halfH], [xi + ww, xi + hh]],
+        TriangleRight: [[xi, xi], [xi + ww, xi + halfH], [xi, xi + hh]],
+    };
+    for (const [shapeType, pts] of Object.entries(expected)) {
+        const d = polygonContour(shapeType, box, inset, dpm);
+        const want = 'M' + pts.map(([px, py]) => `${Number((box.x + px / dpm).toFixed(6))} ${Number((box.y + py / dpm).toFixed(6))}`).join('L') + 'Z';
+        assert.equal(d, want);
+    }
+    // Resized box recomputes vertices instead of stretching them by a matrix.
+    const grown = polygonContour('TriangleUp', { x: 2, y: 3, w: 40, h: 60 }, inset, dpm);
+    assert.notEqual(grown, polygonContour('TriangleUp', box, inset, dpm));
 });

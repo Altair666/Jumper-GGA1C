@@ -2,7 +2,7 @@ import './page-setup.js';
 import { rulerTicks } from './sync-editor-ruler.js';
 import { constrainFrameOrigin, frameGeometry, HANDLE_PX, pickResizeHandle, placementFrame, resizeCursor, resizeFrame, resizeHandles, scaleAt } from './sync-editor-geometry.js?v=frame-bounds';
 
-import { ellipseContour, rectangleContour, resizedContourBox } from './sync-editor-contour.js';
+import { ellipseContour, polygonContour, rectangleContour, resizedContourBox } from './sync-editor-contour.js?v=polygon-hatch-1';
 
 const editors = new WeakMap();
 const ns = 'http://www.w3.org/2000/svg';
@@ -190,10 +190,8 @@ export function initEditor(root, dotnetRef) {
         const path = group.querySelector('[data-contour]');
         if (!path) return null;
         const hit = group.querySelector('.sync-shape-hit');
-        const hatch = group.querySelector('[data-contour-hatch]');
         const boxAttrs = ['x', 'y', 'width', 'height'];
         const nodes = [[path, path.dataset.contour === 'roundrect' ? [...boxAttrs, 'rx', 'ry'] : ['d', 'stroke-linecap']], [hit, boxAttrs]];
-        if (hatch) nodes.push([hatch, ['x', 'y']]);
         const original = nodes.map(([node, attrs]) => [node, attrs.map(name => [name, node.getAttribute(name)])]);
         return {
             update(box) {
@@ -206,18 +204,13 @@ export function initEditor(root, dotnetRef) {
                     const r = Math.min(Number(path.dataset.radius), width / 2, height / 2);
                     for (const [name, value] of Object.entries({ x: box.x + (box.w - width) / 2,
                         y: box.y + (box.h - height) / 2, width, height, rx: r, ry: r })) path.setAttribute(name, value);
-                    if (hatch) {
-                        hatch.setAttribute('x', box.x);
-                        hatch.setAttribute('y', box.y);
-                    }
                 } else if (path.dataset.contour === 'ellipse') {
                     const { d, cap } = ellipseContour(box, Number(path.dataset.inset));
                     path.setAttribute('d', d);
                     path.setAttribute('stroke-linecap', cap);
-                    if (hatch) {
-                        hatch.setAttribute('x', box.x);
-                        hatch.setAttribute('y', box.y);
-                    }
+                } else if (path.dataset.contour === 'polygon') {
+                    path.setAttribute('d', polygonContour(path.dataset.shapeType, box,
+                        Number(path.dataset.inset), Number(path.dataset.dpm)));
                 } else {
                     path.setAttribute('d', rectangleContour(box, Number(path.dataset.horizontal), Number(path.dataset.vertical)));
                 }
@@ -308,6 +301,9 @@ export function initEditor(root, dotnetRef) {
     }
 
     function resizeTo(point, { shiftKey: shift, altKey: alt }) {
+        // «fixed»: текст с фиксированной высотой строки / нерастягиваемый модуль не тянется вовсе —
+        // объект, его рамка и квадратики остаются на месте и при перетаскивании, и после отпускания.
+        if (gesture.kind === 'fixed') { gesture.result = null; return; }
         const { group, frame0, start, screenToLocal, toArtwork, anchors, kind, step, minimum, limits } = gesture;
         const local = transformPoint(screenToLocal, point);
         const delta = { x: local.x - start.x, y: local.y - start.y };
@@ -433,6 +429,7 @@ export function initEditor(root, dotnetRef) {
             dirty = false;
         }
         drawPointer(matrix, view, width, height);
+        fitHatchPatterns();
         fitTextRotation();
         fitFrames();
         refreshSelection(matrix);
@@ -444,6 +441,25 @@ export function initEditor(root, dotnetRef) {
     // Поворот векторного «Текста» — вокруг фактического центра строки (getBBox): оценка ширины
     // в C# (BboxMm) расходится с реальным шрифтом, а рамка выделения (visualFrame) и fitFrames
     // считаются от getBBox() — иначе центр блока уплывает при смене угла.
+    // Заливка HatchStyle как GDI+ HatchBrush на канве GoLabel2: плитка всегда 8×8 экранных
+    // пикселей независимо от зума (GDI+ игнорирует ScaleTransform для штриха). Фаза — от (0,0) листа.
+    function fitHatchPatterns() {
+        const m = svg.getScreenCTM();
+        if (!invertible(m) || !(m.a > 0)) return;
+        const unitMm = 1 / m.a;
+        const unitKey = unitMm.toFixed(7);
+        const tileMm = (8 * unitMm).toFixed(6);
+        for (const pattern of artwork.querySelectorAll('pattern[data-contour-hatch]')) {
+            if (pattern.dataset.unitMm === unitKey && pattern.getAttribute('width') === tileMm) continue;
+            pattern.setAttribute('x', '0');
+            pattern.setAttribute('y', '0');
+            pattern.setAttribute('width', tileMm);
+            pattern.setAttribute('height', tileMm);
+            pattern.querySelector('[data-hatch-content]')?.setAttribute('transform', `scale(${unitMm})`);
+            pattern.dataset.unitMm = unitKey;
+        }
+    }
+
     function fitTextRotation() {
         for (const g of artwork.querySelectorAll('g.sync-shape[data-resize="text"]')) {
             const frame = g.querySelector(':scope > g[data-text-rotate]');
@@ -767,6 +783,11 @@ export function initEditor(root, dotnetRef) {
         if (gesture.resize) {
             const { group, result, contour, text } = gesture;
             const index = Number(group.dataset.shapeIndex);
+            if (gesture.kind === 'fixed') {
+                clearGesture(false);
+                void invoke('ShapeClicked', index, false);
+                return;
+            }
             clearGesture(!!result);
             if (!result) { void invoke('ShapeClicked', index, false); return; }
             committing = true;
