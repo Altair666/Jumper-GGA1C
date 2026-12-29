@@ -3,7 +3,7 @@
 @using GGA1C.Sync.Templates
 @using MudBlazor
 
-<MudDialog Class="sync-linear-barcode-dialog twod-barcode-dialog text-object-dialog">
+<MudDialog Class="@DialogClass">
     <DialogContent>
         <div class="linear-barcode-layout" @onclick="CloseSourceMenu">
             <section aria-label='@TextDialogProperties.FormTitle(TypeName)'>
@@ -34,126 +34,126 @@
                         {
                             <fieldset class="text-list-fieldset">
                                 <select class="text-listbox" size="10" aria-label="Внутренний шрифт"
-                                        value='@V("FontId")' @onchange='e => OnValChange("FontId", e)'>
+                                        value='@V("FontId")' @onchange="OnInternalFontSelect">
                                     @foreach (var (fontId, caption) in TextDialogProperties.BuiltInFontOptions(Dpi))
                                     {
                                         <option value="@fontId">@caption</option>
                                     }
                                 </select>
+                                <div class="text-list-actions"></div>
                             </fieldset>
                         }
                         else if (FontTab == "asian")
                         {
                             <fieldset class="text-list-fieldset">
                                 <select class="text-listbox" size="8" aria-label="Азиатский шрифт"
-                                        value='@V("FontType")' @onchange='e => OnValChange("FontType", e)'>
-                                    @foreach (var (fontType, caption) in AsianFonts)
+                                        value='@AsianSelectedFontType' @onchange="OnAsianFontSelect">
+                                    @foreach (var (fontType, caption) in AsianFontOptions)
                                     {
                                         <option value="@fontType">@caption</option>
                                     }
                                 </select>
+                                <div class="text-list-actions">
+                                    <button type="button" data-download-font="asian" @onclick='() => _ = OpenFontDownloadDialogAsync("asian")'>Загрузить в принтер</button>
+                                </div>
                             </fieldset>
                         }
                         else if (FontTab == "soft")
                         {
                             <fieldset class="text-list-fieldset">
                                 <select class="text-listbox" size="8" aria-label="Мягкий шрифт"
-                                        value='@V("FontId")' @onchange='e => OnValChange("FontId", e)'>
-                                    @foreach (var (value, caption) in SoftFonts)
+                                        value='@SoftSelectedFontId' @onchange="OnSoftFontSelect">
+                                    @foreach (var (value, caption) in SoftFontOptions)
                                     {
                                         <option value="@value">@caption</option>
                                     }
                                 </select>
+                                <div class="text-list-actions">
+                                    <button type="button" data-download-font="soft" @onclick='() => _ = OpenFontDownloadDialogAsync("soft")'>Загрузить в принтер</button>
+                                </div>
                             </fieldset>
                         }
                         else if (FontTab == "ttot")
                         {
                             <fieldset class="text-list-fieldset">
-                                <select class="text-listbox" size="7" aria-label="True Type шрифт"
-                                        value='@V("FontId")' @onchange='e => OnValChange("FontId", e)'>
-                                    @foreach (var (value, caption) in TtotFonts)
-                                    {
-                                        <option value="@value">@caption</option>
-                                    }
-                                </select>
-                                <div class="twod-rows text-ttot-extra">
-                                    <div class="twod-row">
-                                        <span class="twod-row-label">Шрифт</span>
-                                        <select value='@V("FontFamily")' aria-label="Семейство TrueType" @onchange='e => OnValChange("FontFamily", e)'>
-                                            @foreach (var family in FamilyOptions)
+                                <div class="text-ttot-lists">
+                                    <div class="text-ttot-col">
+                                        <span class="text-ttot-caption">True Type</span>
+                                        <select class="text-listbox" size="8" aria-label="True Type"
+                                                value='@TtotSelectedFontId' @onchange="OnTtotFontSelect">
+                                            @foreach (var (value, caption) in TtotFontOptions)
                                             {
-                                                <option value="@family">@family</option>
+                                                <option value="@value">@caption</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="text-ttot-col">
+                                        <span class="text-ttot-caption">Character Set</span>
+                                        <select class="text-listbox" size="8" aria-label="Character Set"
+                                                value='@CharsetSelectedEncoding' @onchange="OnTtotCharsetSelect">
+                                            @foreach (var (value, caption) in CharsetOptions)
+                                            {
+                                                <option value="@value">@caption</option>
                                             }
                                         </select>
                                     </div>
                                 </div>
-                                <div class="text-ttot-row">
-                                    <span class="twod-row-label">Character Set</span>
-                                    <select value='@V("Encoding")' aria-label="Character Set" @onchange='e => OnValChange("Encoding", e)'>
-                                        @foreach (var (value, caption) in EncodingOptions)
-                                        {
-                                            <option value="@value">@caption</option>
-                                        }
-                                    </select>
-                                </div>
-                                <div class="text-style-checks">
-                                    <label title="Bold"><input type="checkbox" checked='@B("Bold")' aria-label="Bold" @onchange='e => OnBoolCheck("Bold", e)' /> <b>B</b></label>
-                                    <label title="Italic"><input type="checkbox" checked='@B("Italic")' aria-label="Italic" @onchange='e => OnBoolCheck("Italic", e)' /> <i>I</i></label>
-                                    <label title="Underline"><input type="checkbox" checked='@B("Underline")' aria-label="Underline" @onchange='e => OnBoolCheck("Underline", e)' /> <u>U</u></label>
-                                    <label title="Strikeout"><input type="checkbox" checked='@B("Strikeout")' aria-label="Strikeout" @onchange='e => OnBoolCheck("Strikeout", e)' /> <s>S</s></label>
+                                <div class="text-list-actions">
+                                    <button type="button" data-download-font="ttot" @onclick='() => _ = OpenFontDownloadDialogAsync("ttot")'>Загрузить шрифт</button>
+                                    <button type="button" data-download-font="charset" @onclick='() => _ = OpenFontDownloadDialogAsync("charset")'>Загрузить Character Set</button>
                                 </div>
                             </fieldset>
                         }
 
-                        <fieldset>
-                            <legend>Размер шрифта</legend>
-                            @if (IsTtf)
+                        <div class="text-style-switches-slot">
+                            @if (FontTab == "ttot")
                             {
-                                <label class="linear-barcode-check">
-                                    <input type="radio" name="text-ttf-ratio" checked="@NormalRatio" @onchange='() => _ = SetNormalRatioAsync(true)' />
-                                    <span>Шрифт с нормальным соотношением сторон</span>
-                                </label>
-                                <label class="linear-barcode-check">
-                                    <input type="radio" name="text-ttf-ratio" checked='@(!NormalRatio)' @onchange='() => _ = SetNormalRatioAsync(false)' />
-                                    <span>Шрифт с настраиваемым соотношением сторон</span>
-                                </label>
-                                <div class="twod-rows text-size-rows">
-                                    <div class="twod-row">
+                                <div class="text-style-checks text-style-switches">
+                                    <MudSwitch T="bool" Label="Жирный" Size="Size.Small" Color="Color.Primary" Value='@B("Bold")' ValueChanged='v => OnBoolValChanged("Bold", v)' />
+                                    <MudSwitch T="bool" Label="Курсив" Size="Size.Small" Color="Color.Primary" Value='@B("Italic")' ValueChanged='v => OnBoolValChanged("Italic", v)' />
+                                    <MudSwitch T="bool" Label="Подчёркнутый" Size="Size.Small" Color="Color.Primary" Value='@B("Underline")' ValueChanged='v => OnBoolValChanged("Underline", v)' />
+                                    <MudSwitch T="bool" Label="Зачёркнутый" Size="Size.Small" Color="Color.Primary" Value='@B("Strikeout")' ValueChanged='v => OnBoolValChanged("Strikeout", v)' />
+                                </div>
+                            }
+                        </div>
+
+                        <fieldset class="text-size-fieldset">
+                            <legend>Размер шрифта</legend>
+                            <div class="text-ratio-grid">
+                                <div class="text-ratio-col">
+                                    <div data-ratio-mode="normal" style='@(IsTtf ? "" : "display:none")'>
+                                        <MudSwitch T="bool" Label="Шрифт с нормальным соотношением сторон" Size="Size.Small" Color="Color.Primary"
+                                                   Value="@NormalRatio" ValueChanged='v => { if (v) _ = SetNormalRatioAsync(true); }' />
+                                    </div>
+                                    <div class="twod-row text-point-size-row" style='@(IsTtf ? "" : "display:none")' data-point-size-row="true">
                                         <span class="twod-row-label">Размер точки</span>
                                         <input type="number" min="1" max="500" step="1" value='@V("FontHeight")'
                                                disabled='@(!NormalRatio)' aria-label="Размер точки" @onchange="OnPointSizeChange" />
                                     </div>
-                                    <div class="twod-row">
-                                        <span class="twod-row-label">Горизонтальный зум</span>
-                                        <input type="number" min="1" max="500" step="1" value='@V("FontWidth")'
-                                               disabled='@NormalRatio' aria-label="Горизонтальный зум TTF" @onchange='e => OnIntChange("FontWidth", e, 1, 500)' />
+                                </div>
+                                <div class="text-ratio-col">
+                                    <div data-ratio-mode="custom" style='@(IsTtf ? "" : "display:none")'>
+                                        <MudSwitch T="bool" Label="Шрифт с настраиваемым соотношением сторон" Size="Size.Small" Color="Color.Primary"
+                                                   Value='@(!NormalRatio)' ValueChanged='v => { if (v) _ = SetNormalRatioAsync(false); }' />
                                     </div>
-                                    <div class="twod-row">
-                                        <span class="twod-row-label">Вертикальный зум</span>
-                                        <input type="number" min="1" max="500" step="1" value='@V("FontHeight")'
-                                               disabled='@NormalRatio' aria-label="Вертикальный зум TTF" @onchange='e => OnIntChange("FontHeight", e, 1, 500)' />
+                                    <div class="twod-rows text-zoom-rows">
+                                        <div class="twod-row">
+                                            <span class="twod-row-label">Горизонтальное увеличение</span>
+                                            <input type="number" min="@ZoomMin" max="@ZoomMax" step="@ZoomStep" value='@ZoomValue("FontWidth")'
+                                                   disabled='@ZoomDisabled' aria-label="Горизонтальное увеличение" data-zoom-input="width" @onchange='e => OnZoomChange("FontWidth", e)' />
+                                        </div>
+                                        <div class="twod-row">
+                                            <span class="twod-row-label">Вертикальное увеличение</span>
+                                            <input type="number" min="@ZoomMin" max="@ZoomMax" step="@ZoomStep" value='@ZoomValue("FontHeight")'
+                                                   disabled='@ZoomDisabled' aria-label="Вертикальное увеличение" data-zoom-input="height" @onchange='e => OnZoomChange("FontHeight", e)' />
+                                        </div>
                                     </div>
                                 </div>
-                            }
-                            else
-                            {
-                                <div class="twod-rows text-size-rows">
-                                    <div class="twod-row">
-                                        <span class="twod-row-label">Горизонтальный зум</span>
-                                        <input type="number" min="1" max="10" step="1" value='@V("FontWidth")'
-                                               aria-label="Горизонтальный зум" @onchange='e => OnIntChange("FontWidth", e, 1, 10)' />
-                                    </div>
-                                    <div class="twod-row">
-                                        <span class="twod-row-label">Вертикальный зум</span>
-                                        <input type="number" min="1" max="10" step="1" value='@V("FontHeight")'
-                                               aria-label="Вертикальный зум" @onchange='e => OnIntChange("FontHeight", e, 1, 10)' />
-                                    </div>
-                                </div>
-                            }
+                            </div>
                             <div class="twod-row text-align-row">
-                                <span class="twod-row-label">Alignment</span>
-                                <select value='@V("TextAlign")' aria-label="Alignment" @onchange='e => OnValChange("TextAlign", e)'>
-                                    @foreach (var (value, caption) in TextDialogProperties.TextAlignOptions)
+                                <span class="twod-row-label">Выравнивание</span>
+                                <select value='@V("TextAlign")' aria-label="Выравнивание" @onchange='e => OnValChange("TextAlign", e)'>
+                                    @foreach (var (value, caption) in TextAlignOptionsRu)
                                     {
                                         <option value="@value">@caption</option>
                                     }

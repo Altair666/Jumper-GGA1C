@@ -568,7 +568,8 @@ public static class TwoDBarcode
     };
 
     private sealed record CaptionPlan(string Text, string Family, float EmPixels, FontStyle Style,
-        int Width, int Height, int BarsX, int BarsY, int TextX, int TextY);
+        int Width, int Height, int BarsX, int BarsY, int TextX, int TextY,
+        List<(string Text, float X, float Y)>? Lines = null, StringAlignment TextAlign = StringAlignment.Near);
 
     private static Font CreateCaptionFont(string family, float emPixels, FontStyle style)
     {
@@ -614,13 +615,7 @@ public static class TwoDBarcode
         switch (typeName)
         {
             case "HanXin":
-            {
-                text = data;
-                var parsed = ParseFontCmd(fontCmd, 24f);
-                family = parsed.Family; style = parsed.Style;
-                emPixels = parsed.Points * dpi / 72f;
-                break;
-            }
+                return BuildHanXinCaptionPlan(data, e, m, align, barsW, barsH, dpi, fontCmd);
             case "GS1DataBar":
             {
                 text = DataBarCaptionText(data, DatabarTypeIndex(e));
@@ -695,6 +690,281 @@ public static class TwoDBarcode
         return new CaptionPlan(text, family, emPixels, style, w, h, barsX, barsY, textX, textY);
     }
 
+    /// <summary>
+    /// Подпись HanXin как в GoLabel II (HanXin.Render2Bmp + MultiLineCaption = WindowTextBox):
+    /// перенос по словам/буквам в ширину CaptionWidth (или по ширине кода, либо одной строкой),
+    /// шрифт масштабируется от 96 dpi к PrintJob.Dpi (emSize = points * Dpi/96 + 0.5), высота строки
+    /// по LineSpacing, затем текст и символ компонуются со смещениями CaptionAlignment.
+    /// Текст рисуем однобитно до поворота — path и растр Q совпадают.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static CaptionPlan? BuildHanXinCaptionPlan(string data, XElement? e, XElement? m, CaptionType align,
+        int barsW, int barsH, float dpi, string? fontCmd)
+    {
+        var (family, points, style) = ParseFontCmd(fontCmd, 24f);
+        float emSizePt = points * ((dpi > 0 ? dpi : 200f) / 96f) + 0.5f;
+        Font font;
+        try { font = new Font(family, emSizePt, style); }
+        catch (ArgumentException)
+        {
+            family = "Microsoft Sans Serif";
+            font = new Font(family, emSizePt, style);
+        }
+        using (font)
+        {
+            using var probe = new Bitmap(100, 100, PixelFormat.Format24bppRgb);
+            probe.SetResolution(96f, 96f);
+            using var g = Graphics.FromImage(probe);
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+
+            bool isCenter = align is CaptionType.BottomAndCenter or CaptionType.TopAndCenter;
+            bool isRight = align is CaptionType.BottomAndRight or CaptionType.TopAndRight;
+            var strAlign = isCenter ? StringAlignment.Center : isRight ? StringAlignment.Far : StringAlignment.Near;
+            using var sformat = new StringFormat(StringFormat.GenericDefault)
+            {
+                Trimming = StringTrimming.Word,
+                Alignment = strAlign,
+            };
+
+            bool singleLine = BoolVal(e, "bSingleLine", false);
+            bool wrapBarWidth = BoolVal(e, "bWrapBarCodeWidth", false);
+            float captionW;
+            if (singleLine)
+            {
+                using var plain = new StringFormat(StringFormat.GenericDefault);
+                float sw = g.MeasureString(data, font, 32767, plain).Width;
+                captionW = sw + (data.Length > 0 ? sw / data.Length / 2f : 0f);
+            }
+            else if (wrapBarWidth)
+            {
+                captionW = barsW;
+            }
+            else
+            {
+                captionW = float.TryParse(Val(e, "CaptionWidth", "150"), NumberStyles.Float, CultureInfo.InvariantCulture, out var cw) ? cw : 150f;
+            }
+            if (!float.IsFinite(captionW) || captionW < 1f) captionW = 1f;
+            if (captionW > 16000f) captionW = 16000f;
+
+            int widthInt = Math.Max(1, (int)captionW);
+            float num3 = captionW - barsW;
+            bool wordWrap = Val(m, "WrapMode", "WordWrap") != "WordBreak";
+            string lineSpacing = Val(m, "LineSpacing", "Single");
+            int dotBefore = IntFromNode(m, "DotBeforePara", 0);
+            int dotAfter = IntFromNode(m, "DotAfterPara", 0);
+            int lineHeightVal = IntFromNode(m, "LineHeight", 0);
+            int multipleVal = Math.Max(1, IntFromNode(m, "Multiple", 10));
+            int lineHeight = lineSpacing switch
+            {
+                "Double" => font.Height * 2,
+                "SingleHalf" => font.Height * 15 / 10,
+                "Multiple" => font.Height * multipleVal / 10,
+                "Exact" => lineHeightVal > 0 ? lineHeightVal : font.Height,
+                "ExactSingle" => Math.Max(lineHeightVal, font.Height),
+                "UpperCase" => (int)font.Size + 1,
+                _ => font.Height,
+            };
+            lineHeight = Math.Max(1, lineHeight);
+
+            var paras = (string.IsNullOrEmpty(data) ? " " : data).Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+            int totalH = 0;
+            foreach (var p in paras)
+            {
+                int count = WrapTextHeightGoLabel(font, p, widthInt, g, sformat);
+                while (count-- > 0)
+                {
+                    totalH += totalH == 0 ? dotBefore : 0;
+                    totalH += lineHeight;
+                }
+                totalH += dotBefore == dotAfter ? dotBefore : Math.Max(dotBefore, dotAfter);
+            }
+            int capH = Math.Max(1, totalH);
+
+            var lines = new List<(string Text, float X, float Y)>();
+            float drawX = isCenter ? widthInt / 2f : isRight ? widthInt : 0f;
+            int yPos = 0;
+            foreach (var p in paras)
+            {
+                string wrapped = WrapTextGoLabel(font, p, widthInt, g, sformat, wordWrap);
+                foreach (var rawLine in wrapped.Split('\n'))
+                {
+                    yPos += yPos == 0 ? dotBefore : 0;
+                    float yOff = lineSpacing switch
+                    {
+                        "Single" or "SingleHalf" or "Double" => yPos + (lineHeight - font.Height) / 2,
+                        "ExactSingle" => yPos + (lineHeight - font.Height),
+                        "Exact" => yPos + Math.Max(0, lineHeight - font.Height),
+                        _ => yPos,
+                    };
+                    var clean = rawLine.TrimEnd('\r');
+                    if (clean.Length > 0) lines.Add((clean, drawX, yOff));
+                    yPos += lineHeight;
+                }
+                yPos += dotBefore == dotAfter ? dotBefore : Math.Max(dotBefore, dotAfter);
+            }
+
+            int w, h = barsH + capH + 1, barsX;
+            float capOriginX;
+            if (num3 <= 0f)
+            {
+                w = barsW + 1;
+                barsX = 0;
+                capOriginX = isCenter ? -(int)(num3 / 2f + 0.5) : isRight ? -(int)(num3 + 0.5) : 0f;
+            }
+            else
+            {
+                w = widthInt + 1;
+                barsX = isCenter ? (int)(num3 / 2f + 0.5) : isRight ? (int)(num3 + 0.5) : 0;
+                capOriginX = 0f;
+            }
+            if (w < 1 || h < 1 || w > 16384 || h > 16384) return null;
+
+            bool top = align is CaptionType.TopAndLeft or CaptionType.TopAndCenter or CaptionType.TopAndRight;
+            int barsY = top ? capH : 0;
+            float capY = top ? 0 : barsH;
+            var shifted = lines.Select(l => (l.Text, l.X + capOriginX, l.Y + capY)).ToList();
+
+            return new CaptionPlan(data, family, emSizePt, style, w, h, barsX, barsY, 0, 0, shifted, strAlign);
+        }
+    }
+
+    private static int IntFromNode(XElement? e, string name, int fallback) =>
+        int.TryParse(Val(e, name, ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : fallback;
+
+    // Точный порт WindowTextBox.WrapText (GoLabel II): слова через пробел, переполненные слова по символам.
+    private static string WrapTextGoLabel(Font font, string text, float lineWidth, Graphics g, StringFormat sformat, bool wordWrap)
+    {
+        string[] array = wordWrap ? text.Split(new[] { " " }, StringSplitOptions.None) : new[] { text };
+        float spaceW = g.MeasureString("H H", font, 32767, sformat).Width - g.MeasureString("HH", font, 32767, sformat).Width;
+        float rest = lineWidth;
+        var sb = new StringBuilder();
+        string cur = string.Empty;
+        foreach (string word in array)
+        {
+            float ww = g.MeasureString(word, font, 32767, sformat).Width;
+            if (ww > rest)
+            {
+                if (cur == string.Empty)
+                {
+                    foreach (char ch in word)
+                    {
+                        cur += ch;
+                        if (g.MeasureString(cur, font, 32767, sformat).Width > lineWidth)
+                        {
+                            sb.Append(cur.Substring(0, cur.Length - 1));
+                            sb.AppendLine();
+                            cur = ch.ToString();
+                        }
+                    }
+                    if (cur != string.Empty)
+                    {
+                        cur += " ";
+                        rest = lineWidth - g.MeasureString(cur, font, 32767, sformat).Width;
+                    }
+                    continue;
+                }
+                sb.Append(cur);
+                sb.AppendLine();
+                cur = string.Empty;
+                rest = lineWidth - ww - spaceW;
+                if (rest > 0f)
+                {
+                    cur = cur + word + " ";
+                    continue;
+                }
+                rest = lineWidth;
+                foreach (char ch in word)
+                {
+                    cur += ch;
+                    if (g.MeasureString(cur, font, 32767, sformat).Width > lineWidth)
+                    {
+                        sb.Append(cur.Substring(0, cur.Length - 1));
+                        sb.AppendLine();
+                        cur = ch.ToString();
+                    }
+                }
+                if (cur != string.Empty)
+                {
+                    cur += " ";
+                    rest = lineWidth - g.MeasureString(cur, font, 32767, sformat).Width;
+                }
+            }
+            else
+            {
+                rest -= ww + spaceW;
+                cur = cur + word + " ";
+            }
+        }
+        if (cur != string.Empty) sb.Append(cur);
+        return sb.ToString();
+    }
+
+    // Точный порт WindowTextBox.WrapTextHeight (GoLabel II): счётчик строк для расчёта высоты блока подписи.
+    private static int WrapTextHeightGoLabel(Font font, string text, float lineWidth, Graphics g, StringFormat sformat)
+    {
+        string[] array = text.Split(new[] { " " }, StringSplitOptions.None);
+        float spaceW = g.MeasureString("H H", font, 32767, sformat).Width - g.MeasureString("HH", font, 32767, sformat).Width;
+        float rest = lineWidth;
+        string cur = string.Empty;
+        int count = 0;
+        foreach (string word in array)
+        {
+            float ww = g.MeasureString(word, font, 32767, sformat).Width;
+            if (ww > rest)
+            {
+                if (cur == string.Empty)
+                {
+                    foreach (char ch in word)
+                    {
+                        cur += ch;
+                        if (g.MeasureString(cur, font, 32767, sformat).Width > lineWidth)
+                        {
+                            count++;
+                            cur = ch.ToString();
+                        }
+                    }
+                    if (cur != string.Empty)
+                    {
+                        cur += " ";
+                        rest = lineWidth - g.MeasureString(cur, font, 32767, sformat).Width;
+                    }
+                    continue;
+                }
+                count++;
+                cur = string.Empty;
+                rest = lineWidth - ww - spaceW;
+                if (rest > 0f)
+                {
+                    cur = cur + word + " ";
+                    continue;
+                }
+                rest = lineWidth;
+                foreach (char ch in word)
+                {
+                    cur += ch;
+                    if (g.MeasureString(cur, font, 32767, sformat).Width > lineWidth)
+                    {
+                        count++;
+                        cur = ch.ToString();
+                    }
+                }
+                if (cur != string.Empty)
+                {
+                    cur += " ";
+                    rest = lineWidth - g.MeasureString(cur, font, 32767, sformat).Width;
+                }
+            }
+            else
+            {
+                rest -= ww + spaceW;
+                cur = cur + word + " ";
+            }
+        }
+        if (cur != string.Empty) count++;
+        return count;
+    }
+
     [SupportedOSPlatform("windows")]
     private static (int Width, int Height) WithCaptionSize(string typeName, string data, XElement? e, int barsW, int barsH, float dpi)
     {
@@ -720,10 +990,22 @@ public static class TwoDBarcode
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
                 // Однобитовый текст без серой каймы: чисто печатается растром Q и 1:1 попадает в VectorPathTrace.
                 g.TextRenderingHint = TextRenderingHint.SingleBitPerPixel;
-                using var font = CreateCaptionFont(plan.Family, plan.EmPixels, plan.Style);
-                using var fmt = new StringFormat(StringFormat.GenericTypographic);
+                using Font font = plan.Lines != null
+                    ? new Font(plan.Family, plan.EmPixels, plan.Style, GraphicsUnit.Point)
+                    : CreateCaptionFont(plan.Family, plan.EmPixels, plan.Style);
+                using var fmt = plan.Lines != null
+                    ? new StringFormat(StringFormat.GenericDefault) { Trimming = StringTrimming.Word, Alignment = plan.TextAlign }
+                    : new StringFormat(StringFormat.GenericTypographic);
                 g.DrawImageUnscaled(bars, plan.BarsX, plan.BarsY);
-                g.DrawString(plan.Text, font, Brushes.Black, plan.TextX, plan.TextY, fmt);
+                if (plan.Lines != null)
+                {
+                    foreach (var (line, lx, ly) in plan.Lines)
+                        if (line.Length > 0) g.DrawString(line, font, Brushes.Black, lx, ly, fmt);
+                }
+                else
+                {
+                    g.DrawString(plan.Text, font, Brushes.Black, plan.TextX, plan.TextY, fmt);
+                }
             }
             bars.Dispose();
             return composed;

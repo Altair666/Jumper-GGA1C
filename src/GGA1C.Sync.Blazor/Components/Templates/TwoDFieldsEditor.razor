@@ -60,7 +60,6 @@ else
     [Parameter] public EventCallback<string> AztecModeChanged { get; set; }
     [Parameter] public EventCallback Gs1FontPick { get; set; }
 
-    private string _radioGroupName = "aztec-ecc-" + Guid.NewGuid().ToString("N")[..8];
 
     private IEnumerable<IGrouping<string, TwoDFieldSpec>> VisibleGroups =>
         TwoDProps.FieldsFor(TypeName)
@@ -115,11 +114,19 @@ else
 
     private string AztecMode => Values.TryGetValue("AztecEccMode", out var m) ? m : "Default";
 
-    private string AztecInlineValue(TwoDPanelRow row) =>
-        row.InputKey != null && Values.TryGetValue(row.InputKey, out var v) ? v : "1";
+    private string AztecDefaultForMode(string? mode) => mode == "Percent" ? "23" : "1";
 
-    private double AztecInlineNumber(TwoDPanelRow row) =>
-        double.TryParse(AztecInlineValue(row), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : row.InputMin;
+    private string AztecInlineValue(TwoDPanelRow row, bool selected) =>
+        selected && row.InputKey != null && Values.TryGetValue(row.InputKey, out var v)
+            ? v : AztecDefaultForMode(row.RadioMode);
+
+    private double AztecInlineNumber(TwoDPanelRow row, bool selected) =>
+        double.TryParse(AztecInlineValue(row, selected), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : row.InputMin;
+
+    private async Task OnAztecSwitchAsync(string? mode, bool value)
+    {
+        if (value) await OnAztecRadioAsync(mode);
+    }
 
     private async Task OnRotationSelectedAsync(int degrees) => await RotationChanged.InvokeAsync(degrees);
 
@@ -134,7 +141,7 @@ else
         if (row.InputKey == null || AztecMode != row.RadioMode) return;
         var n = Math.Clamp((int)Math.Round(value, MidpointRounding.AwayFromZero), (int)row.InputMin, (int)row.InputMax);
         var text = n.ToString(CultureInfo.InvariantCulture);
-        if (text != AztecInlineValue(row)) await Emit(row.InputKey, text);
+        if (text != AztecInlineValue(row, true)) await Emit(row.InputKey, text);
     }
 
     private Task OnBuiltinFontSwitchAsync(bool v) => Emit("bBuiltinFont", v ? "true" : "false");
@@ -172,16 +179,16 @@ else
             case "aztecRadio":
                 {
                     bool selected = AztecMode == row.RadioMode;
-                    <div style="display:flex;align-items:center;gap:6px;margin:0 0 4px 0;">
-                        <label class="linear-barcode-check" style="margin:0;flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;cursor:pointer;">
-                            <input type="radio" name="@_radioGroupName" checked="@selected" disabled="@Disabled"
-                                   @onchange="() => OnAztecRadioAsync(row.RadioMode)" />
-                            <span>@row.Labels[0]</span>
-                        </label>
+                    <div style="display:flex;align-items:center;gap:8px;margin:0 0 2px 0;" data-aztec-mode-row="@row.RadioMode">
+                        <div style="flex:1 1 auto;min-width:0;" data-aztec-switch="@row.RadioMode">
+                            <MudSwitch T="bool" Label="@row.Labels[0]" Color="Color.Primary" Size="Size.Small"
+                                       Class="twod-switch" Disabled="@Disabled"
+                                       Value="@selected" ValueChanged="v => OnAztecSwitchAsync(row.RadioMode, v)" />
+                        </div>
                         @if (row.InputKey != null)
                         {
                             <div style="width:88px;flex:0 0 88px;" data-aztec-ecc-input="@row.RadioMode">
-                                <MudNumericField T="double" Value="@AztecInlineNumber(row)"
+                                <MudNumericField @key="(row.RadioMode, selected)" T="double" Value="@AztecInlineNumber(row, selected)"
                                                  ValueChanged="v => OnAztecInlineValueAsync(row, v)"
                                                  Min="@row.InputMin" Max="@row.InputMax" Format="0" Step="1"
                                                  Disabled="@(Disabled || !selected)" Variant="Variant.Outlined"

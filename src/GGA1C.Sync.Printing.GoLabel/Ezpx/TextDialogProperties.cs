@@ -72,7 +72,7 @@ public static class TextDialogProperties
             : RotationCaptions.Take(4).ToArray();
 
     public static readonly (string Value, string Caption)[] TextAlignOptions =
-        [("Left", "Left"), ("Center", "Center"), ("Right", "Right")];
+        [("Left", "Налево"), ("Center", "По центру"), ("Right", "Направо")];
 
     public static readonly (string Value, string Caption)[] DbAlignOptions =
         [("Left", "Левый"), ("Center", "Центр"), ("Right", "Правильно")];
@@ -476,12 +476,12 @@ public static class TextDialogProperties
                 string fwNew = v.TryGetValue("FontWidth", out var w0) ? w0 : fwCur;
                 if (fhNew != fhCur)
                 {
-                    SetAttr(e, "FontHeight", RangeFloat(fhNew, "Размер шрифта", 1f, text.FontType == FontSource.TrueType_Font ? 500f : 10f));
+                    SetAttr(e, "FontHeight", RangeFloat(fhNew, "Размер шрифта", 1f, text.FontType == FontSource.TrueType_Font ? Math.Max(500f, 144000f / (dpi > 0 ? dpi : 203f)) : 10f));
                     text.FontHeight = float.Parse(fhNew, CultureInfo.InvariantCulture);
                 }
                 if (fwNew != fwCur)
                 {
-                    SetAttr(e, "FontWidth", RangeFloat(fwNew, "Горизонтальный зум", 1f, text.FontType == FontSource.TrueType_Font ? 500f : 10f));
+                    SetAttr(e, "FontWidth", RangeFloat(fwNew, "Горизонтальное увеличение", 1f, text.FontType == FontSource.TrueType_Font ? Math.Max(500f, 144000f / (dpi > 0 ? dpi : 203f)) : 10f));
                     text.FontWidth = float.Parse(fwNew, CultureInfo.InvariantCulture);
                 }
             }

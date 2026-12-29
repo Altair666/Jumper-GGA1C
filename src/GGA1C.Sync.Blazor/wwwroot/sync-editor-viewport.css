@@ -820,16 +820,43 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 
 /* Окно текста (двойной клик): вкладки GoLabel II, шрифты, выравнивание, фильтр/замена и truncate. */
 .text-object-dialog .linear-barcode-tabs { max-width: 640px; }
-.sync-linear-barcode-dialog .text-subtabs button { font-size: 11px; padding: 2px 5px; }
-.sync-linear-barcode-dialog select.text-listbox { width: 100%; min-height: 0; background: var(--barcode-paper); padding: 2px; }
-.text-list-fieldset { padding: 4px 8px 8px; }
-.text-ttot-extra { margin-top: 6px; }
-.text-ttot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
-.text-ttot-row select { max-width: 170px; }
-.text-style-checks { display: flex; gap: 14px; margin-top: 6px; }
-.text-style-checks label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-.text-size-rows { margin-top: 6px; margin-bottom: 6px; }
+.text-object-dialog.text-printer-font-dialog { width: min(1140px, calc(100vw - 32px)); }
+.text-object-dialog .linear-barcode-tabs.text-subtabs { max-width: none; width: 100%; flex-wrap: nowrap; margin-bottom: 8px; }
+.text-object-dialog .text-subtabs button { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sync-linear-barcode-dialog select.text-listbox { width: 100%; min-height: 0; height: auto; background: var(--barcode-paper); padding: 2px; }
+.text-list-fieldset { height: 282px; display: flex; flex-direction: column; gap: 6px; }
+.text-list-fieldset > .text-listbox { flex: 1 1 auto; min-height: 0; }
+.text-ttot-lists { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.text-ttot-col { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 0; }
+.text-ttot-caption { font-size: 11px; font-weight: 600; flex: 0 0 auto; }
+.text-ttot-col .text-listbox { flex: 1 1 auto; min-height: 0; }
+.text-list-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex: 0 0 28px; min-height: 28px; flex-wrap: nowrap; }
+.text-list-actions button { font-size: 12px !important; padding: 2px 8px !important; min-height: 24px; white-space: nowrap; cursor: pointer; }
+.text-list-actions button:hover { background: var(--barcode-active) !important; }
+.text-style-switches-slot { height: 38px; display: flex; align-items: center; margin: 0 0 2px; }
+.text-style-checks.text-style-switches { display: flex; flex: 1 1 auto; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 4px; margin: 0; min-height: 0; }
+.text-style-switches .mud-switch { margin: 0; }
+.text-style-switches .mud-typography { font-size: 11px !important; }
+.text-size-fieldset { height: 196px; min-height: 196px; }
+.text-ratio-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 4px; }
+.text-ratio-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.text-ratio-col .mud-switch { margin: 0; }
+.text-ratio-col .mud-typography { font-size: 12px !important; }
+.text-size-rows { margin-top: 2px; margin-bottom: 4px; }
 .text-align-row { margin-top: 4px; }
+.text-size-fieldset input[type="number"]:disabled { background-color: #e6e6e6 !important; color: #666 !important; opacity: 1; }
+.font-dl-body { display: flex; flex-direction: column; gap: 10px; min-width: 380px; }
+.font-dl-lead { margin: 0 0 4px; font-size: 13px; }
+.font-dl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.font-dl-row > input, .font-dl-row > select { flex: 1 1 170px; min-width: 0; font: inherit; padding: 3px 6px; }
+.font-dl-file { display: flex; flex-direction: column; gap: 4px; }
+.font-dl-printer { margin-top: 4px; padding: 6px 10px 10px; }
+.font-dl-net { display: flex; gap: 10px; }
+.font-dl-net .font-dl-row { flex: 1 1 auto; }
+.font-dl-net .font-dl-port { max-width: 130px; flex: 0 0 130px; }
+.font-dl-status { padding: 6px 8px; border: 1px solid #bbb; font-size: 12px; white-space: pre-wrap; }
+.font-dl-status[data-status="ok"] { background: #e8f5e9; color: #1b5e20; }
+.font-dl-status[data-status="error"] { background: #ffebee; color: #b71c1c; }
 .text-inner-group { margin-top: 8px; }
 .text-checks-inline { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
 .text-angle-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }

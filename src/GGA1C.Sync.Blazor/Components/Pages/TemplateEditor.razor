@@ -834,21 +834,14 @@ else
                             @DataField(Selected)
                         }
                         <MudText Typo="Typo.subtitle2" Class="mt-2">Управление объектами</MudText>
-                        @if (IsTwoDShape(Selected))
+                        @if (IsTwoDShape(Selected) && Selected.TypeName == "DotCode")
                         {
-                            var twoDObj = Selected;
-                            <div class="sync-prop-row">
-                                @if (twoDObj.TypeName == "DotCode")
-                                {
-                                    <MudSwitch T="bool" Label="Печать встроенным шрифтом" Color="Color.Primary" Size="Size.Small"
-                                               Disabled="@(Busy || twoDObj.Locked)"
-                                               Value="@(twoDObj.TwoDProperties.GetValueOrDefault("bBuiltinFont") == "true")"
-                                               ValueChanged="v => SetTwoDBuiltinFontPanelAsync(twoDObj, v)" />
-                                }
-                                <MudSwitch T="bool" Label="без проб/0" Color="Color.Primary" Size="Size.Small"
-                                           Disabled="@(Busy || twoDObj.Locked)"
-                                           Value="@(twoDObj.TwoDProperties.GetValueOrDefault("bRemovePreZeroAndEmpty") == "true")"
-                                           ValueChanged="v => SetTwoDPaddingPanelAsync(twoDObj, v)" />
+                            var twoDBuiltinObj = Selected;
+                            <div class="sync-prop-row" data-dotcode-builtin-row="true">
+                                <MudSwitch T="bool" Label="Печать встроенным шрифтом" Color="Color.Primary" Size="Size.Small"
+                                           Disabled="@(Busy || twoDBuiltinObj.Locked)"
+                                           Value="@(twoDBuiltinObj.TwoDProperties.GetValueOrDefault("bBuiltinFont") == "true")"
+                                           ValueChanged="v => SetTwoDBuiltinFontPanelAsync(twoDBuiltinObj, v)" />
                             </div>
                         }
                         @if (Selected.TypeName == "BarCode" && Selected.BarcodeSettings is { } objectBarcode)
@@ -868,6 +861,16 @@ else
                             <MudSwitch T="bool" @bind-Value="DoNotPrint" Label="@EzpxObjectProperties.NoPrintCaption"
                                        Color="Color.Error" Size="Size.Small" />
                         </div>
+                        @if (IsTwoDShape(Selected))
+                        {
+                            var twoDPaddingObj = Selected;
+                            <div class="sync-prop-row" data-twod-padding-row="true">
+                                <MudSwitch T="bool" Label="без проб/0" Color="Color.Primary" Size="Size.Small"
+                                           Disabled="@(Busy || twoDPaddingObj.Locked)"
+                                           Value="@(twoDPaddingObj.TwoDProperties.GetValueOrDefault("bRemovePreZeroAndEmpty") == "true")"
+                                           ValueChanged="v => SetTwoDPaddingPanelAsync(twoDPaddingObj, v)" />
+                            </div>
+                        }
                         @if (Selected.TypeName == "Text")
                         {
                             <div class="sync-prop-row">

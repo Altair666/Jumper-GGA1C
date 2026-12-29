@@ -20,6 +20,8 @@ public partial class TextObjectDetailsDialog : IDisposable
 
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
     [Inject] private IPrintTemplateEditorAppService Editor { get; set; } = null!;
+    [Inject] private IDialogService DialogService { get; set; } = null!;
+    [Inject] private IPrinterFontDownloadAppService FontDownloads { get; set; } = null!;
 
     [Parameter, EditorRequired] public TemplateEditorDto Template { get; set; } = null!;
     [Parameter, EditorRequired] public TemplateEditorBarcodeTargetDto Target { get; set; } = null!;
@@ -115,6 +117,8 @@ public partial class TextObjectDetailsDialog : IDisposable
         _recordIndex = RecordIndex;
         _record = CurrentBuffer?.Rows.ElementAtOrDefault(_recordIndex)?.PreviewRecord() ?? PreviewRecord;
 
+        try { _fontSlots = await FontDownloads.GetSlotsAsync(); } catch { _fontSlots = new List<PrinterFontSlotDto>(); }
+
         await PreviewAsync();
     }
 
@@ -179,30 +183,67 @@ public partial class TextObjectDetailsDialog : IDisposable
 
     // ── Шрифты (Text) ────────────────────────────────────────────────────────
 
+    private string DialogClass => TypeName == "Text"
+        ? "sync-linear-barcode-dialog twod-barcode-dialog text-object-dialog text-printer-font-dialog"
+        : "sync-linear-barcode-dialog twod-barcode-dialog text-object-dialog";
+
     private string FontTab => TextDialogProperties.FontTabOf(IsTtf
         ? FontSource.TrueType_Font
         : Enum.TryParse<FontSource>(V("FontType"), out var ft) ? ft : FontSource.BuiltIn_Bitmap_Font);
 
-    private static readonly (string FontType, string Caption)[] AsianFonts =
-        Enumerable.Range(1, 8).Select(i => (((FontSource)((int)FontSource.DownLoad_Asia_Font_1 + i - 1)).ToString(), $"AZ{i}"))
-            .ToArray();
+    private List<PrinterFontSlotDto> _fontSlots = new();
 
-    private static readonly IReadOnlyList<(string Value, string Caption)> SoftFonts =
-        Enumerable.Range(1, 26).Select(i => (((FontIDs)i).ToString(), $"V{(char)('A' + i - 1)}")).ToArray();
+    private static IReadOnlyList<(string Value, string Caption)> TextAlignOptionsRu => TextDialogProperties.TextAlignOptions;
 
-    private static readonly IReadOnlyList<(string Value, string Caption)> TtotFonts =
-        new[] { ("Default", "Default") }.Concat(
-            Enumerable.Range(1, 26).Select(i => (((FontIDs)i).ToString(), $"T{(char)('A' + i - 1)}"))).ToArray();
+    private static string Letter(int i) => ((char)('A' + i)).ToString();
 
-    private static readonly IReadOnlyList<(string Value, string Caption)> EncodingOptions =
-        new[] { ("Default", "Default") }.Concat(
-            Enumerable.Range(1, 26).Select(i => (((FontEncodings)i).ToString(), ((char)('A' + i - 1)).ToString()))).ToArray();
+    private string SlotCaption(string kind, int index, string fallback)
+        => _fontSlots.FirstOrDefault(s => s.Kind == kind && s.Index == index)?.Caption is { Length: > 0 } cap ? cap : fallback;
+
+    private string? SlotFamily(string kind, int index)
+        => _fontSlots.FirstOrDefault(s => s.Kind == kind && s.Index == index)?.FamilyName;
+
+    private IEnumerable<(string FontType, string Caption)> AsianFontOptions =>
+        Enumerable.Range(0, 4).Select(i =>
+        {
+            string ft = ((FontSource)((int)FontSource.DownLoad_Asia_Font_1 + i)).ToString();
+            string cap = SlotCaption("asian", i, $"AZ{i + 1}: ");
+            return (ft, cap);
+        });
+
+    private string AsianSelectedFontType
+    {
+        get
+        {
+            string ft = V("FontType");
+            return Enumerable.Range(0, 4).Any(i => ((FontSource)((int)FontSource.DownLoad_Asia_Font_1 + i)).ToString() == ft)
+                ? ft : FontSource.DownLoad_Asia_Font_1.ToString();
+        }
+    }
+
+    private string SoftSelectedFontId
+        => Enum.TryParse<FontIDs>(V("FontId"), out var fid) && (int)fid >= 1 && (int)fid <= 26 ? fid.ToString() : FontIDs.A.ToString();
+
+    private string TtotSelectedFontId
+        => Enum.TryParse<FontIDs>(V("FontId"), out var fid) && (int)fid >= 0 && (int)fid <= 26 ? fid.ToString() : "Default";
+
+    private string CharsetSelectedEncoding
+        => Enum.TryParse<FontEncodings>(V("Encoding"), out var enc) && (int)enc >= 0 && (int)enc <= 26 ? enc.ToString() : "Default";
+
+    private IEnumerable<(string Value, string Caption)> SoftFontOptions =>
+        Enumerable.Range(0, 26).Select(i => (((FontIDs)(i + 1)).ToString(), SlotCaption("soft", i, $"V{Letter(i)}: ")));
+
+    private IEnumerable<(string Value, string Caption)> TtotFontOptions =>
+        Enumerable.Range(0, 27).Select(i => (((FontIDs)i).ToString(), SlotCaption("ttot", i, i == 0 ? "Built-in" : $"T{Letter(i - 1)}: ")));
+
+    private IEnumerable<(string Value, string Caption)> CharsetOptions =>
+        Enumerable.Range(0, 27).Select(i => (((FontEncodings)i).ToString(), SlotCaption("charset", i, i == 0 ? "Built-in" : $"T{Letter(i - 1)}: ")));
 
     private Task SelectFontTabAsync(string tab)
     {
         var before = V("FontType");
         string type = tab == "asian" && Enum.TryParse<FontSource>(V("FontType"), out var curFt)
-            && curFt >= FontSource.DownLoad_Asia_Font_1 && curFt <= FontSource.DownLoad_Asia_Font_8
+            && (int)curFt >= (int)FontSource.DownLoad_Asia_Font_1 && (int)curFt < (int)FontSource.DownLoad_Asia_Font_1 + 4
             ? curFt.ToString()
             : TextDialogProperties.FontTypeOfTab(tab);
         _values["FontType"] = type;
@@ -213,10 +254,12 @@ public partial class TextObjectDetailsDialog : IDisposable
         }
         else if (tab == "soft")
         {
-            if (V("FontId") is "Default" or "") _values["FontId"] = "A";
+            if (!Enum.TryParse<FontIDs>(V("FontId"), out var sfid) || (int)sfid < 1 || (int)sfid > 26) _values["FontId"] = "A";
         }
         else if (tab == "ttot")
         {
+            if (!Enum.TryParse<FontIDs>(V("FontId"), out var tfid) || (int)tfid < 0 || (int)tfid > 26) _values["FontId"] = "Default";
+            if (!Enum.TryParse<FontEncodings>(V("Encoding"), out var enc) || (int)enc < 0 || (int)enc > 26) _values["Encoding"] = "Default";
             if (before != FontSource.TrueType_Font.ToString())
             {
                 _values["FontHeight"] = "32";
@@ -236,11 +279,150 @@ public partial class TextObjectDetailsDialog : IDisposable
         return PreviewAsync();
     }
 
+    // Выбор строки списка — логика CheckedListBox_ItemCheck из GoLabel PrinterText.
+    private Task OnInternalFontSelect(ChangeEventArgs e)
+    {
+        _values["FontType"] = FontSource.BuiltIn_Bitmap_Font.ToString();
+        _values["FontId"] = Text(e);
+        return PreviewAsync();
+    }
+
+    private Task OnAsianFontSelect(ChangeEventArgs e)
+    {
+        string ft = Text(e);
+        if (Enum.TryParse<FontSource>(ft, out var f) && (int)f >= (int)FontSource.DownLoad_Asia_Font_1 && (int)f < (int)FontSource.DownLoad_Asia_Font_1 + 4)
+        {
+            _values["FontType"] = ft;
+        }
+        return PreviewAsync();
+    }
+
+    private Task OnSoftFontSelect(ChangeEventArgs e)
+    {
+        _values["FontType"] = FontSource.DownLoad_Bitmap_Font.ToString();
+        if (Enum.TryParse<FontIDs>(Text(e), out var fid) && (int)fid >= 1 && (int)fid <= 26)
+            _values["FontId"] = fid.ToString();
+        return PreviewAsync();
+    }
+
+    private Task OnTtotFontSelect(ChangeEventArgs e)
+    {
+        if (!Enum.TryParse<FontIDs>(Text(e), out var fid) || (int)fid < 0 || (int)fid > 26) return Task.CompletedTask;
+        int index = (int)fid;
+        _values["FontType"] = FontSource.TrueType_Font.ToString();
+        _values["FontId"] = fid.ToString();
+        // В GoLabel выбор шрифта TTOT синхронно выбирает ту же строку в Character Set (Encoding).
+        _values["Encoding"] = ((FontEncodings)index).ToString();
+        if (index > 0 && SlotFamily("ttot", index) is { Length: > 0 } fam)
+            _values["FontFamily"] = fam;
+        _values["NormalRatio"] = Math.Abs(ParseFloatInv(V("FontWidth")) - ParseFloatInv(V("FontHeight"))) < 0.001f ? "true" : "false";
+        return PreviewAsync();
+    }
+
+    private Task OnTtotCharsetSelect(ChangeEventArgs e)
+    {
+        if (!Enum.TryParse<FontEncodings>(Text(e), out var enc) || (int)enc < 0 || (int)enc > 26) return Task.CompletedTask;
+        // ChkListTables_ItemCheck в GoLabel меняет только Encoding.
+        _values["Encoding"] = enc.ToString();
+        return PreviewAsync();
+    }
+
+    private static float ParseFloatInv(string s)
+        => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0f;
+
+    private float MinZoomUnit => 576f / Dpi / 32f;
+    private float MaxZoomUnit => 144000f / Dpi / 32f;
+    private string ZoomMin => IsTtf ? MinZoomUnit.ToString("0.###", CultureInfo.InvariantCulture) : "1";
+    private string ZoomMax => IsTtf ? MaxZoomUnit.ToString("0.###", CultureInfo.InvariantCulture) : "10";
+    private string ZoomStep => IsTtf ? "0.001" : "1";
+    private bool ZoomDisabled => IsTtf && NormalRatio;
+
+    private string ZoomValue(string key)
+        => IsTtf ? (ParseFloatInv(V(key)) / 32f).ToString("0.###", CultureInfo.InvariantCulture) : V(key);
+
+    private Task OnZoomChange(string key, ChangeEventArgs e)
+    {
+        if (!IsTtf) return OnIntChange(key, e, 1, 10);
+        string raw = Text(e).Replace(',', '.');
+        if (!float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var units)
+            || units < MinZoomUnit - 0.0005f || units > MaxZoomUnit + 0.0005f)
+        {
+            StateHasChanged();
+            return Task.CompletedTask;
+        }
+        _values[key] = (units * 32f).ToString("0.###", CultureInfo.InvariantCulture);
+        float fw = ParseFloatInv(V("FontWidth")), fh = ParseFloatInv(V("FontHeight"));
+        _values["NormalRatio"] = Math.Abs(fw - fh) < 0.001f ? "true" : "false";
+        return PreviewAsync();
+    }
+
     private Task SetNormalRatioAsync(bool normal)
     {
         _values["NormalRatio"] = normal ? "true" : "false";
         if (normal) _values["FontWidth"] = V("FontHeight");
         return PreviewAsync();
+    }
+
+    private static string DownloadDialogTitle(string kind) => kind switch
+    {
+        "ttot" => "Загрузка TrueType шрифта в принтер",
+        "charset" => "Загрузка таблицы кодировок в принтер",
+        "soft" => "Загрузка мягкого шрифта в принтер",
+        "asian" => "Загрузка азиатского шрифта в принтер",
+        _ => "Загрузка шрифта в принтер"
+    };
+
+    private async Task OpenFontDownloadDialogAsync(string kind)
+    {
+        int initial = kind switch
+        {
+            "ttot" => Math.Clamp((int)(Enum.TryParse<FontIDs>(V("FontId"), out var fid) ? fid : FontIDs.A), 1, 26),
+            "charset" => Math.Clamp((int)(Enum.TryParse<FontEncodings>(V("Encoding"), out var enc) ? enc : FontEncodings.A), 1, 26),
+            "soft" => Math.Clamp((int)(Enum.TryParse<FontIDs>(SoftSelectedFontId, out var sfid) ? sfid : FontIDs.A) - 1, 0, 25),
+            "asian" => Math.Clamp(Enumerable.Range(0, 4).FirstOrDefault(i => ((FontSource)((int)FontSource.DownLoad_Asia_Font_1 + i)).ToString() == V("FontType")), 0, 3),
+            _ => 0
+        };
+
+        var parameters = new DialogParameters<PrinterFontDownloadDialog>
+        {
+            { d => d.Kind, kind },
+            { d => d.InitialSlotIndex, initial },
+            { d => d.FamilyOptions, FamilyOptions.ToList() }
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, BackdropClick = false };
+        var dlg = await DialogService.ShowAsync<PrinterFontDownloadDialog>(DownloadDialogTitle(kind), parameters, options);
+        var result = await dlg.Result;
+        if (result is { Canceled: false, Data: PrinterFontDownloadResultDto res } && res.Slot is { } slot)
+        {
+            _fontSlots.RemoveAll(s => s.Kind == slot.Kind && s.Index == slot.Index);
+            _fontSlots.Add(slot);
+            ApplyPostDownloadSelection(slot);
+            await PreviewAsync();
+            StateHasChanged();
+        }
+    }
+
+    private void ApplyPostDownloadSelection(PrinterFontSlotDto slot)
+    {
+        switch (slot.Kind)
+        {
+            case "ttot":
+                _values["FontType"] = FontSource.TrueType_Font.ToString();
+                _values["FontId"] = slot.FontId;
+                _values["Encoding"] = slot.Encoding;
+                if (!string.IsNullOrWhiteSpace(slot.FamilyName)) _values["FontFamily"] = slot.FamilyName;
+                break;
+            case "charset":
+                _values["Encoding"] = slot.Encoding;
+                break;
+            case "soft":
+                _values["FontType"] = FontSource.DownLoad_Bitmap_Font.ToString();
+                _values["FontId"] = slot.FontId;
+                break;
+            case "asian":
+                _values["FontType"] = slot.FontType;
+                break;
+        }
     }
 
     private Task OnPointSizeChange(ChangeEventArgs e)

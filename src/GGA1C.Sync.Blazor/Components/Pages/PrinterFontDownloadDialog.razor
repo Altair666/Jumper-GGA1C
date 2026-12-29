@@ -1,0 +1,300 @@
+@using System.IO
+@using GGA1C.Sync.Templates
+@using Microsoft.AspNetCore.Components.Forms
+@using MudBlazor
+@inject IPrinterFontDownloadAppService FontDownloads
+
+<MudDialog Class="font-download-dialog">
+    <DialogContent>
+        <div class="font-dl-body">
+            <p class="font-dl-lead">@LeadText</p>
+
+            <div class="twod-row font-dl-row">
+                <span class="twod-row-label">Слот в принтере</span>
+                <select value="@SlotIndexText" aria-label="Слот принтера" data-download-slot="true" @onchange='e => SlotIndex = int.Parse(e.Value?.ToString() ?? "0")'>
+                    @foreach (var s in SelectableSlots)
+                    {
+                        <option value="@s.Index">@s.Caption</option>
+                    }
+                </select>
+            </div>
+
+            @if (Kind == "ttot")
+            {
+                <div class="font-dl-file">
+                    <label class="twod-row-label">Файл шрифта (.ttf, .otf)</label>
+                    <InputFile OnChange="OnFile" accept=".ttf,.otf" aria-label="Файл шрифта" />
+                    @if (!string.IsNullOrEmpty(_fileName))
+                    {
+                        <small data-file-chosen="true">Выбран файл: @_fileName (@_fileBytes?.Length байт)</small>
+                    }
+                </div>
+                <div class="twod-row font-dl-row">
+                    <span class="twod-row-label">Своё имя</span>
+                    <input type="text" value="@CustomName" aria-label="Имя шрифта в принтере" placeholder="Пусто — имя семейства" @oninput='e => CustomName = e.Value?.ToString() ?? ""' />
+                </div>
+            }
+            else if (Kind == "charset")
+            {
+                <div class="font-dl-file">
+                    <label class="twod-row-label">Файл таблицы кодировок (.bin)</label>
+                    <InputFile OnChange="OnFile" accept=".bin" aria-label="Файл таблицы кодировок" />
+                    @if (!string.IsNullOrEmpty(_fileName))
+                    {
+                        <small data-file-chosen="true">Выбран файл: @_fileName (@_fileBytes?.Length байт)</small>
+                    }
+                </div>
+            }
+            else if (Kind == "soft")
+            {
+                <div class="twod-row font-dl-row">
+                    <span class="twod-row-label">Шрифт Windows</span>
+                    <select value="@FontFamily" aria-label="Семейство мягкого шрифта" @onchange='e => FontFamily = e.Value?.ToString() ?? "Arial"'>
+                        @foreach (var fam in EffectiveFamilies)
+                        {
+                            <option value="@fam">@fam</option>
+                        }
+                    </select>
+                </div>
+                <div class="twod-row font-dl-row">
+                    <span class="twod-row-label">Размер, пт</span>
+                    <input type="number" min="4" max="120" step="1" value="@PointSize" aria-label="Размер шрифта в пунктах" @onchange="OnPointSize" />
+                </div>
+                <div class="font-dl-switch">
+                    <MudSwitch T="bool" Value="@Bold" ValueChanged='v => Bold = v' Label="Жирный" Color="Color.Primary" Size="Size.Small" />
+                </div>
+            }
+            else if (Kind == "asian")
+            {
+                <div class="twod-row font-dl-row">
+                    <span class="twod-row-label">Язык</span>
+                    <select value="@Language" aria-label="Язык азиатского шрифта" @onchange='e => Language = e.Value?.ToString() ?? "CN"'>
+                        <option value="CN">Китайский упрощённый (GB2312)</option>
+                        <option value="CT">Китайский традиционный (Big5)</option>
+                        <option value="JP">Японский (Shift-JIS)</option>
+                        <option value="KO">Корейский (Hangul)</option>
+                    </select>
+                </div>
+                <div class="twod-row font-dl-row">
+                    <span class="twod-row-label">Матрица точек</span>
+                    <select value="@DotSize" aria-label="Матрица точек азиатского шрифта" @onchange='e => DotSize = int.Parse(e.Value?.ToString() ?? "16")'>
+                        <option value="16">16×16</option>
+                        <option value="24">24×24</option>
+                    </select>
+                </div>
+                <div class="twod-row font-dl-row">
+                    <span class="twod-row-label">Имя в принтере</span>
+                    <input type="text" value="@CustomName" aria-label="Имя азиатского шрифта в принтере" placeholder="@DefaultAsianName" @oninput='e => CustomName = e.Value?.ToString() ?? ""' />
+                </div>
+            }
+
+            <fieldset class="font-dl-printer">
+                <legend>Принтер (TCP)</legend>
+                <div class="font-dl-net">
+                    <div class="twod-row font-dl-row">
+                        <span class="twod-row-label">IP / хост</span>
+                        <input type="text" value="@Host" aria-label="IP принтера" @oninput='e => Host = e.Value?.ToString() ?? ""' />
+                    </div>
+                    <div class="twod-row font-dl-row font-dl-port">
+                        <span class="twod-row-label">Порт</span>
+                        <input type="number" min="1" max="65535" value="@Port" aria-label="Порт принтера" @onchange="OnPortChange" />
+                    </div>
+                </div>
+            </fieldset>
+
+            @if (_busy)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-2" />
+            }
+            @if (!string.IsNullOrEmpty(_status))
+            {
+                <div class="font-dl-status" data-status="@(_lastOk ? "ok" : "error")" role="status">@_status</div>
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(!CanSubmit)" OnClick="SubmitAsync" data-download-submit="true">
+            @(_busy ? "Загрузка…" : "Загрузить в принтер")
+        </MudButton>
+        <MudButton Variant="Variant.Text" Disabled="@_busy" OnClick="Cancel" data-download-cancel="true">Отмена</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private const int MaxFileBytes = 16 * 1024 * 1024;
+
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter, EditorRequired] public string Kind { get; set; } = "ttot";
+    [Parameter] public int InitialSlotIndex { get; set; } = 1;
+    [Parameter] public IReadOnlyList<string> FamilyOptions { get; set; } = Array.Empty<string>();
+
+    private List<PrinterFontSlotDto> _slots = new();
+    private byte[]? _fileBytes;
+    private string _fileName = "";
+    private bool _busy;
+    private string _status = "";
+    private bool _lastOk;
+
+    private string SlotIndexText => SlotIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private int SlotIndex { get; set; }
+    private string CustomName { get; set; } = "";
+    private string FontFamily { get; set; } = "Arial";
+    private int PointSize { get; set; } = 12;
+    private bool Bold { get; set; }
+    private string Language { get; set; } = "CN";
+    private int DotSize { get; set; } = 16;
+    private string Host { get; set; } = TestPrintDefaults.Host;
+    private int Port { get; set; } = TestPrintDefaults.Port;
+
+    protected override async Task OnInitializedAsync()
+    {
+        SlotIndex = InitialSlotIndex;
+        try { _slots = await FontDownloads.GetSlotsAsync(); } catch { }
+        if (!SelectableSlots.Any(s => s.Index == SlotIndex))
+            SlotIndex = SelectableSlots.FirstOrDefault()?.Index ?? 1;
+    }
+
+    private IEnumerable<PrinterFontSlotDto> SelectableSlots
+    {
+        get
+        {
+            string kind = Kind == "charset" ? "charset" : Kind;
+            var list = _slots.Where(s => s.Kind == kind && (Kind is "ttot" or "charset" ? s.Index >= 1 : s.Index >= 0))
+                .OrderBy(s => s.Index).ToList();
+            if (list.Count > 0) return list;
+            // fallback если хранилище недоступно
+            int from = Kind is "ttot" or "charset" ? 1 : 0;
+            int to = Kind switch { "ttot" or "charset" => 26, "soft" => 25, _ => 3 };
+            return Enumerable.Range(from, to - from + 1).Select(i => new PrinterFontSlotDto
+            {
+                Index = i,
+                Caption = Kind switch
+                {
+                    "ttot" or "charset" => $"T{(char)('A' + i - 1)}: ",
+                    "soft" => $"V{(char)('A' + i)}: ",
+                    _ => $"AZ{i + 1}: "
+                }
+            });
+        }
+    }
+
+    private IEnumerable<string> EffectiveFamilies
+    {
+        get
+        {
+            var list = new List<string> { FontFamily, "Arial", "Times New Roman", "Courier New", "Microsoft Sans Serif" };
+            list.AddRange(FamilyOptions.Where(f => !string.IsNullOrWhiteSpace(f)));
+            return list.Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private string DefaultAsianName => Language switch
+    {
+        "CT" => "Chinese_CT",
+        "JP" => "Japan",
+        "KO" => "Korean",
+        _ => "Chinese_CN"
+    };
+
+    private string LeadText => Kind switch
+    {
+        "ttot" => "Файл TrueType/OpenType загружается в выбранный слот принтера как шрифт TTF (команда ~H,TTF).",
+        "charset" => "Файл .bin загружается в таблицу кодировок принтера (команда ~H,TTF_TABLE).",
+        "soft" => "Мягкий растровый шрифт генерируется из шрифта Windows на сервере (как Soft Font в GoLabel) и отправляется в принтер.",
+        "asian" => "Азиатский точечный шрифт генерируется через FontFile.dll (как Asian Font в GoLabel; займёт несколько секунд) и отправляется в принтер.",
+        _ => ""
+    };
+
+    private bool CanSubmit
+    {
+        get
+        {
+            if (_busy || string.IsNullOrWhiteSpace(Host) || Port is < 1 or > 65535) return false;
+            if ((Kind is "ttot" or "charset") && _fileBytes is not { Length: > 0 }) return false;
+            return true;
+        }
+    }
+
+    private async Task OnFile(InputFileChangeEventArgs e)
+    {
+        _status = "";
+        _fileBytes = null;
+        _fileName = e.File?.Name ?? "";
+        if (e.File == null) return;
+        if (e.File.Size > MaxFileBytes)
+        {
+            _status = "Файл больше 16 МБ — выберите другой файл.";
+            StateHasChanged();
+            return;
+        }
+        try
+        {
+            using var stream = e.File.OpenReadStream(MaxFileBytes);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            _fileBytes = ms.ToArray();
+        }
+        catch (Exception ex)
+        {
+            _status = "Не удалось прочитать файл: " + ex.Message;
+        }
+    }
+
+    private void OnPointSize(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var n) && n is >= 4 and <= 120) PointSize = n;
+        else StateHasChanged();
+    }
+
+    private void OnPortChange(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var n) && n is >= 1 and <= 65535) Port = n;
+        else StateHasChanged();
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (!CanSubmit) return;
+        _busy = true;
+        _status = "";
+        StateHasChanged();
+        try
+        {
+            var result = await FontDownloads.DownloadAsync(new PrinterFontDownloadInputDto
+            {
+                Kind = Kind,
+                SlotIndex = SlotIndex,
+                Host = Host.Trim(),
+                Port = Port,
+                FileBytes = _fileBytes,
+                FileName = _fileName,
+                CustomName = CustomName,
+                FontFamily = FontFamily,
+                PointSize = PointSize,
+                Bold = Bold,
+                Language = Language,
+                DotSize = DotSize
+            });
+            _lastOk = result.Ok;
+            _status = result.Message;
+            if (result.Ok)
+            {
+                Dialog.Close(DialogResult.Ok(result));
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            _lastOk = false;
+            _status = "Ошибка загрузки: " + ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+            StateHasChanged();
+        }
+    }
+
+    private void Cancel() => Dialog.Cancel();
+}

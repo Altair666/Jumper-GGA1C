@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Templates\fontgen-x86.ps1" LogicalName="GGA1C.Sync.Templates.fontgen-x86.ps1" />
     <ProjectReference Include="..\GGA1C.Sync.Domain\GGA1C.Sync.Domain.csproj" />
     <ProjectReference Include="..\GGA1C.Sync.Application.Contracts\GGA1C.Sync.Application.Contracts.csproj" />
     <!-- П9: проверка .ezpx при загрузке и временная отладочная печать — порт GoLabel. -->
