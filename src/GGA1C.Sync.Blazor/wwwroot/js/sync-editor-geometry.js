@@ -84,7 +84,7 @@ export function resizeCursor(geometry, handle) {
     return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][(octant + 4) % 4];
 }
 
-export function resizeFrame(rect, handle, delta, kind, { shift, alt, minimum, step, maxScale = 50, limits = {} }) {
+export function resizeFrame(rect, handle, delta, kind, { shift, alt, minimum, step, stepX, stepY, maxScale = 50, limits = {} }) {
     const [u, v] = positions[handle];
     const signX = 2 * u - 1, signY = 2 * v - 1;
     const center = alt ? .5 : null;
@@ -106,6 +106,9 @@ export function resizeFrame(rect, handle, delta, kind, { shift, alt, minimum, st
     }
     let kx = signX ? clamp(rawX, minX, maxX) : 1;
     let ky = signY ? clamp(rawY, minY, maxY) : 1;
+    // Независимые осевые шаги (зум ширины/высоты шрифта целыми ступенями без симметрии).
+    if (stepX && signX) kx = clamp(stepX(kx), minX, maxX);
+    if (stepY && signY) ky = clamp(stepY(ky), minY, maxY);
     if (kx * ky > area) {
         if (signX && signY) {
             const factor = Math.sqrt(area / (kx * ky));
@@ -146,5 +149,66 @@ export function placementFrame(kind, origin, current, { shift, alt, lineThicknes
         x: origin.x + (alt ? -Math.abs(dx) : Math.min(0, dx)),
         y: origin.y + (alt ? -Math.abs(dy) : Math.min(0, dy)),
         w: Math.abs(dx) * (alt ? 2 : 1), h: Math.abs(dy) * (alt ? 2 : 1), vertical: false,
+    };
+}
+
+// Banker's rounding как у C# Math.Round(value) в TextCanvasLayout (em = round(dpi/72*FontHeight)).
+export function roundEven(value) {
+    const floor = Math.floor(value);
+    const frac = value - floor;
+    if (frac > 0.5) return floor + 1;
+    if (frac < 0.5) return floor;
+    return floor % 2 === 0 ? floor : floor + 1;
+}
+
+const fontIntUnit = (value, min, max) => Math.min(max, Math.max(min, Math.floor(value + 0.5)));
+
+/**
+ * Параметры жеста растягивания «Текста» принтера (1.0.41):
+ * характеристики шрифта (FontHeight — пункты у TTF / множитель у встроенного, FontWidth — горизонтальный
+ * зум) меняются только целыми значениями, шаг привязки = 1 (одна единица, не 0,25 мм и не дробный k).
+ * - TTF с нормальным соотношением сторон (normalRatio, FontWidth == FontHeight): добавляется целое число
+ *   пунктов кегля, FontWidth = FontHeight (как в GoLabel угловой ручкой и «Размер точки» в диалоге).
+ * - TTF с настраиваемым соотношением (normalRatio=false): FontWidth и FontHeight растягиваются независимо
+ *   целыми значениями по горизонтали и по вертикали, без симметрии kx == ky.
+ * - Встроенный шрифт: целые множители 1..10 по осям независимо (в GoLabel у него нет NormalRatio).
+ *
+ * Возвращает чистые функции без DOM: fromFactors переводит масштаб жеста в итоговые целые fh/fw,
+ * previewScales переводит (fh, fw) в точные экранные множители к исходному SVG, которые совпадают
+ * с последующей серверной отрисовкой TextMetrics (em, sx = FW/FH, sy = 1 у TTF; sx = FW, sy = FH у встроенного).
+ */
+export function textResizeSpec({ fh0, fw0, ttf, normalRatio, em0Dots = 0, dpi = 203 }) {
+    fh0 = Number.isFinite(fh0) && fh0 > 0 ? fh0 : 1;
+    fw0 = Number.isFinite(fw0) && fw0 > 0 ? fw0 : 1;
+    const maxUnit = ttf ? 500 : 10;
+    const sym = !!(ttf && normalRatio);
+    const baseX = sym ? fh0 : fw0, baseY = fh0;
+    const minX = 1 / baseX, maxX = maxUnit / baseX;
+    const minY = 1 / fh0, maxY = maxUnit / fh0;
+    const limits = sym ? { minX, maxX, minY: minX, maxY: maxX } : { minX, maxX, minY, maxY };
+    const stepX = k => fontIntUnit(baseX * k, 1, maxUnit) / baseX;
+    const stepY = k => fontIntUnit(fh0 * k, 1, maxUnit) / fh0;
+    const em0 = em0Dots > 0 ? em0Dots : Math.max(1, roundEven(dpi / 72 * fh0));
+    return {
+        resizeKind: sym ? 'text' : 'free',
+        limits,
+        step: stepX,
+        stepX: sym ? null : stepX,
+        stepY: sym ? null : stepY,
+        fromFactors(kx, ky) {
+            if (sym) {
+                const unit = fontIntUnit(fh0 * kx, 1, maxUnit);
+                return { fh: unit, fw: unit };
+            }
+            return { fh: fontIntUnit(fh0 * ky, 1, maxUnit), fw: fontIntUnit(fw0 * kx, 1, maxUnit) };
+        },
+        previewScales(fh, fw) {
+            if (ttf) {
+                const em1 = Math.max(1, roundEven(dpi / 72 * fh));
+                const sx0 = fw0 / fh0, sx1 = fw / fh;
+                return { kx: (em1 * sx1) / (em0 * sx0), ky: em1 / em0 };
+            }
+            return { kx: fw / fw0, ky: fh / fh0 };
+        },
     };
 }

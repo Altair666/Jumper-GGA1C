@@ -335,3 +335,37 @@ PDF417, Micro PDF417, CODABLOCK F, DotCode, Han Xin, MaxiCode, GS1 DataBar, GS1 
   `<svg>` внутри `MudIconButton` обеспечено `display:inline-flex` на `.mud-typography` с `line-height: 0` и
   `display:block` на иконке. Версия в `<link>`/`import` сброшена новыми `?v=`.
 - Не проверено на физическом принтере.
+
+## 1.0.41 — Целые пункты и NormalRatio при ресайзе текста принтера (2026-12-29)
+
+- В 1.0.40 ресайз `Text` умножал `FontHeightPoints` и `FontWidth` на дробный `kx` (получались значения
+  вроде 13,64 pt) и для предпросмотра масштабировал `font-size` на `kx` — пользователь указал, что это ломает
+  характеристики шрифта. Правильный шаг — целая единица (`шаг привязки = 1`), как целочисленные поля
+  «Размер точки» / «Горизонтальный зум» / «Вертикальный зум» диалога `TextObjectDetailsDialog` и целые
+  приращения `dW = 1, dH = 1` в `ToolPointer.enlargeTextAngle0`/`ShrinkTextAngle0` GoLabel.
+- Определение `NormalRatio` в DTO — вычисляемое (`FontType == TrueType_Font && |FontWidth - FontHeight| < 0.001`),
+  совпадает с `TextDialogProperties` и с радиокнопками диалога. XML-элемент `<NormalRatio>` в GoLabel нигде
+  не присваивается (остаётся дефолтным `true` даже при `FW=13, FH=14` в реальных шаблонах), поэтому на него
+  режим не опирается.
+- Правило шага (чистая функция `textResizeSpec` в `sync-editor-geometry.js` + зеркальная защитная проверка
+  целых чисел в `TemplateEditor.OnShapeResized`):
+  - TTF с `NormalRatio == true` → единая целочисленная величина пунктов `unit ∈ [1, 500]`, `FontHeight = unit`,
+    `FontWidth = unit` (совпадает с GoLabel `textObject.FontWidth = textObject.FontHeight` на угловой ручке).
+  - TTF с `NormalRatio == false` → независимые `FontHeight ∈ [1, 500]` (от `ky`) и `FontWidth ∈ [1, 500]` (от `kx`),
+    `resizeFrame` вызывается с видом `free` и `stepX`/`stepY`, никакой симметрии `kx == ky` (Shift по желанию
+    даёт пропорцию — стандартный модификатор `resizeFrame`).
+  - Встроенный шрифт принтера → независимые целые множители `FontWidth` и `FontHeight` в диапазоне 1..10
+    (в диалоге GoLabel у встроенного шрифта нет переключателя NormalRatio, только оба зума 1..10).
+- Предпросмотр во время жеста: вместо мутации `font-size` на дробный множитель группа масштабируется общей
+  матрицей вокруг якоря противоположной ручки на точные коэффициенты `previewScales`:
+  для TTF `kx = (em1·sx1)/(em0·sx0)`, `ky = em1/em0`, где `em = max(1, roundEven(dpi/72·FH))` (banker's rounding
+  как в `TextCanvasLayout.MeasureCore`), `sx = FontWidth/FontHeight`, `sy = 1`; для встроенного `kx = FW1/FW0`,
+  `ky = FH1/FH0`. После отпускания JS передаёт в `ShapeResized` явные целые `fh` и `fw`, сервер применяет их через
+  `FontHeightPoints` и `TextProperties["FontWidth"]` без `FontScale` и возвращает точные `TextMetrics`/`Positions` —
+  предпросмотр и финальный рендер совпадают без отката.
+- `EzpxEditor.Apply`: `TextCanvasLayout.SyncBoundRect` перенесён после `EzpxTextProperties.Apply` и `switch`
+  `FontScale`, иначе `BoundRect` пересчитывался по старому `FontWidth` до применения патча ширины знака.
+- `ResizeScaleBounds` для `text` больше не ограничивает кегль дробным окном `MinCanvasFontMm..MaxCanvasFontMm`
+  (0,8..30 мм): диапазон ресайза — нативный GoLabel 1..500 пт (TTF) и 1..10 (встроенный).
+- Режим `fixed` для `bUseBlock`/`^V` и `MaxiCode` не менялся: 4 активных угловых квадратика, объект не тянется и не прыгает.
+- Не проверено на физическом принтере.

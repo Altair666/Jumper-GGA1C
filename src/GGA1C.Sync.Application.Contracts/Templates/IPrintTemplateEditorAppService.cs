@@ -423,6 +423,13 @@ public class TemplateEditorShapeDto
     public float FontWidth { get; set; } = 1f;
 
     /// <summary>
+    /// TrueType-текст принтера с нормальным соотношением сторон (текущие FontWidth == FontHeightPoints,
+    /// как в TextDialogProperties). Вычисляется от живых полей черновика, чтобы после правки высоты
+    /// или ширины знака на панели режим ресайза менялся сразу.
+    /// </summary>
+    public bool NormalRatio => FontIsTrueType && Math.Abs(FontWidth - FontHeightPoints) < 0.001f;
+
+    /// <summary>
     /// Соотношение сторон текста Windows (FontWidth к FontHeight, нативное «Соотношение
     /// сторон»); null — у объекта его нет. П17.10.
     /// </summary>

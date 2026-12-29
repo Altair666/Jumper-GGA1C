@@ -1,6 +1,6 @@
 import './page-setup.js';
 import { rulerTicks } from './sync-editor-ruler.js';
-import { constrainFrameOrigin, frameGeometry, HANDLE_PX, pickResizeHandle, placementFrame, resizeCursor, resizeFrame, resizeHandles, scaleAt } from './sync-editor-geometry.js?v=frame-bounds';
+import { constrainFrameOrigin, frameGeometry, HANDLE_PX, pickResizeHandle, placementFrame, resizeCursor, resizeFrame, resizeHandles, scaleAt, textResizeSpec } from './sync-editor-geometry.js?v=font-step-1';
 
 import { ellipseContour, polygonContour, rectangleContour, resizedContourBox } from './sync-editor-contour.js?v=polygon-hatch-1';
 
@@ -224,34 +224,6 @@ export function initEditor(root, dotnetRef) {
         };
     }
 
-    function beginTextGeometry(font, size) {
-        if (!font || !(size > 0)) return null;
-        const lines = [...font.querySelectorAll('tspan')].map(line => [line, line.getAttribute('dy')]);
-        const baseY = font.getAttribute('y');
-        let scale = 1, rect;
-        return {
-            update(k) {
-                // An SVG transform scales the old font metrics. Razor instead emits the new
-                // font size, which the browser measures again (hinting and glyph advances).
-                // Measure at the new size so the rotated frame has the same edge after release.
-                if (k !== scale || !rect) {
-                    font.setAttribute('font-size', (size * k).toFixed(6));
-                    for (const [line, dy] of lines) line.setAttribute('dy', (Number(dy) * k).toFixed(6));
-                    if (baseY !== null) font.setAttribute('y', (Number(baseY) * k).toFixed(6));
-                    const box = font.getBBox();
-                    rect = { x: box.x, y: box.y, w: box.width, h: box.height };
-                    scale = k;
-                }
-                return rect;
-            },
-            restore() {
-                font.setAttribute('font-size', size);
-                for (const [line, dy] of lines) line.setAttribute('dy', dy);
-                if (baseY !== null) font.setAttribute('y', baseY);
-            },
-        };
-    }
-
     const objectOrigin = group => ({ x: Number(group.dataset.x), y: Number(group.dataset.y) });
     function constrainOrigin(group, point, offset) {
         const min = { x: Number(group.dataset.minX), y: Number(group.dataset.minY) };
@@ -277,25 +249,30 @@ export function initEditor(root, dotnetRef) {
         if (!invertible(artworkMatrix)) return null;
         const screenToLocal = frame.matrix.inverse();
         const toArtwork = artworkMatrix.inverse().multiply(frame.matrix);
-        const font = frame.kind === 'text' ? group.querySelector('text') : null;
-        const size = Number(font?.getAttribute('font-size'));
-        const multiplier = Number(font?.dataset.fontMult);
-        const step = size > 0 ? k => multiplier > 0
-            ? Math.max(1, Math.round(multiplier * k)) / multiplier
-            : Math.max(.25, Math.round(size * k / .25) * .25) / size : null;
+        // «Текст» принтера: целые пункты FontHeight/FontWidth (шаг 1) по правилу NormalRatio (1.0.41).
+        const textSpec = frame.kind === 'text' ? textResizeSpec({
+            fh0: Number(group.dataset.fontFh),
+            fw0: Number(group.dataset.fontFw),
+            ttf: group.dataset.fontTtf === 'true',
+            normalRatio: group.dataset.normalRatio !== 'false',
+            em0Dots: Number(group.dataset.fontEm) || 0,
+            dpi: Number(root.dataset.dpi) || 203,
+        }) : null;
         const minimum = 2 / Number(root.dataset.dotsPerMm);
         const frame0 = frame.rect;
         // Freeze both anchors at pointerdown: every preview uses the same original matrix.
         const anchors = [false, true].map(alt => {
-            const { anchor } = resizeFrame(frame0, handle, { x: 0, y: 0 }, frame.kind, { alt, minimum });
+            const { anchor } = resizeFrame(frame0, handle, { x: 0, y: 0 }, textSpec?.resizeKind ?? frame.kind, { alt, minimum });
             return transformPoint(frame.matrix, anchor);
         });
         const origin = transformPoint(toArtwork.inverse(), objectOrigin(group));
         const read = key => group.dataset[key] === undefined ? undefined : Number(group.dataset[key]);
-        const limits = { minX: read('scaleXMin'), maxX: read('scaleXMax'), minY: read('scaleYMin'), maxY: read('scaleYMax'),
-            maxArea: read('maxAreaScale') };
-        return { id, point, group, resize: handle, frame0, toArtwork, screenToLocal, anchors, minimum, step, limits,
-            contour: beginContourGeometry(group), text: beginTextGeometry(font, size),
+        const limits = textSpec?.limits ?? {
+            minX: read('scaleXMin'), maxX: read('scaleXMax'), minY: read('scaleYMin'), maxY: read('scaleYMax'),
+            maxArea: read('maxAreaScale'),
+        };
+        return { id, point, group, resize: handle, frame0, toArtwork, screenToLocal, anchors, minimum,
+            limits, textSpec, contour: beginContourGeometry(group),
             start: transformPoint(screenToLocal, point), origin,
             cursor: resizeCursor(frame.geometry, handle), kind: frame.kind, moved: false };
     }
@@ -304,22 +281,26 @@ export function initEditor(root, dotnetRef) {
         // «fixed»: текст с фиксированной высотой строки / нерастягиваемый модуль не тянется вовсе —
         // объект, его рамка и квадратики остаются на месте и при перетаскивании, и после отпускания.
         if (gesture.kind === 'fixed') { gesture.result = null; return; }
-        const { group, frame0, start, screenToLocal, toArtwork, anchors, kind, step, minimum, limits } = gesture;
+        const { group, frame0, start, screenToLocal, toArtwork, anchors, kind, minimum } = gesture;
+        const spec = gesture.textSpec;
         const local = transformPoint(screenToLocal, point);
         const delta = { x: local.x - start.x, y: local.y - start.y };
-        const result = resizeFrame(frame0, gesture.resize, delta, kind, { shift, alt, minimum, step, limits });
+        const result = resizeFrame(frame0, gesture.resize, delta, spec ? spec.resizeKind : kind, {
+            shift, alt, minimum,
+            step: spec?.step, stepX: spec?.stepX, stepY: spec?.stepY,
+            limits: gesture.limits,
+        });
         result.anchor = transformPoint(screenToLocal, anchors[alt ? 1 : 0]);
-        const { anchor, kx, ky } = result;
-        const project = p => transformPoint(toArtwork, scaleAt(p, result));
-        const rawOrigin = project(gesture.origin);
-        if (gesture.text) {
-            const base = transformPoint(toArtwork, gesture.origin);
-            const rect = gesture.text.update(kx);
-            const { x, y } = constrainOrigin(group, rawOrigin, frameOffset(rect, p => transformPoint(toArtwork, p), base));
-            group.setAttribute('transform', `translate(${x - base.x} ${y - base.y})`);
-            gesture.result = { x, y, kx, ky };
-            return;
+        const { anchor } = result;
+        let { kx, ky } = result;
+        let fontSize = null;
+        if (spec) {
+            fontSize = spec.fromFactors(result.kx, result.ky);
+            ({ kx, ky } = spec.previewScales(fontSize.fh, fontSize.fw));
         }
+        const scaled = { anchor, kx, ky };
+        const project = p => transformPoint(toArtwork, scaleAt(p, scaled));
+        const rawOrigin = project(gesture.origin);
         const { x, y } = constrainOrigin(group, rawOrigin, frameOffset(frame0, project, rawOrigin));
         const dx = x - rawOrigin.x, dy = y - rawOrigin.y;
         if (gesture.contour) {
@@ -335,7 +316,7 @@ export function initEditor(root, dotnetRef) {
             worldScale.f += dy;
             group.setAttribute('transform', matrixString(worldScale));
         }
-        gesture.result = { x, y, kx, ky };
+        gesture.result = fontSize ? { x, y, kx, ky, fh: fontSize.fh, fw: fontSize.fw } : { x, y, kx, ky };
     }
 
     const drawKinds = new Set(['rect', 'rectfill', 'ellipse', 'roundrect', 'line', 'triangle', 'diamond', 'table']);
@@ -607,7 +588,6 @@ export function initEditor(root, dotnetRef) {
         gesture = null;
         if (current.group && !keepPreview) {
             current.contour?.restore();
-            current.text?.restore();
             (current.members ?? [current.group]).forEach(restoreGroup);
         }
         if (current.place && !keepPreview) placementOverlay.replaceChildren();
@@ -781,7 +761,7 @@ export function initEditor(root, dotnetRef) {
             return;
         }
         if (gesture.resize) {
-            const { group, result, contour, text } = gesture;
+            const { group, result, contour } = gesture;
             const index = Number(group.dataset.shapeIndex);
             if (gesture.kind === 'fixed') {
                 clearGesture(false);
@@ -791,8 +771,8 @@ export function initEditor(root, dotnetRef) {
             clearGesture(!!result);
             if (!result) { void invoke('ShapeClicked', index, false); return; }
             committing = true;
-            void invoke('ShapeResized', index, result.x, result.y, result.kx, result.ky)
-                .finally(() => { contour?.restore(); text?.restore(); restoreGroup(group); committing = false; schedule(); });
+            void invoke('ShapeResized', index, result.x, result.y, result.kx, result.ky, result.fh ?? 0, result.fw ?? 0)
+                .finally(() => { contour?.restore(); restoreGroup(group); committing = false; schedule(); });
             return;
         }
         const { group, result, moved, members } = gesture;

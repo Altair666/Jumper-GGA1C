@@ -274,6 +274,7 @@ else
 
     <div @ref="_editorRoot" data-file-hash="@Model.FileHash" data-unit="@UnitShort(Unit)" data-units-per-mm="@GeometryNumber(UnitsPerMm)"
          data-settings-open="@((SettingsOpen || _textDetailsOpen || _barcodeFontOpen) ? "true" : "false")" data-dots-per-mm="@GeometryNumber(Model.DotsPerMm)"
+         data-dpi="@GeometryNumber(Model.Dpi)"
          data-default-stroke-mm="@GeometryNumber(EzpxShapeFactory.DefaultStrokeMm)"
          data-max-x-mm="@GeometryNumber(MaximumPosition(true) / (double)Model.DotsPerMm)"
          data-max-y-mm="@GeometryNumber(MaximumPosition(false) / (double)Model.DotsPerMm)"
@@ -381,7 +382,7 @@ else
                         <option value="@font.Family">@font.Family</option>
                     }
                 </select>
-                <input type="number" class="sync-ctrl-number" min="1" max="500" step="0.25"
+                <input type="number" class="sync-ctrl-number" min="1" max="500" step="1"
                        value="@HeightText" @onchange="OnHeightChanged" disabled="@(!FontFieldsAvailable)"
                        aria-label="Высота, pt" title="Высота шрифта, pt" />
             </div>
@@ -1742,7 +1743,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=vector-canvas-1");
+            "import", "./js/sync-editor-viewport-left-band.js?v=font-step-1");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
@@ -1894,7 +1895,7 @@ else
 
     /// <summary>Якорь и масштаб вычислены в JS из исходной экранной матрицы.
     /// Двигаем и точку поворота/выравнивания, иначе рамка прыгнет после перерисовки.</summary>
-    private async Task OnShapeResized(int index, double xMm, double yMm, double kx, double ky)
+    private async Task OnShapeResized(int index, double xMm, double yMm, double kx, double ky, double fontHeight = 0, double fontWidth = 0)
     {
         var shape = Model?.Shapes.FirstOrDefault(s => s.Index == index);
         if (shape == null || shape.Locked || shape.RootGroupId > 0 || Busy || Model == null || shape.ResizeMode is "none" or "fixed"
@@ -1916,12 +1917,25 @@ else
         shape.Y = GesturePosition(shape, yMm, horizontal: false);
         if (shape.ResizeMode == "text")
         {
-            var original = shape.FontHeightPoints;
-            shape.FontHeightPoints = Math.Clamp(original * (float)kx, 0.5f, 500f);
-            // Ширина знака идёт следом за высотой, иначе sx = FontWidth/FontHeight сжимает строку назад.
-            shape.FontWidth = Math.Clamp(shape.FontWidth * (float)kx, 0.5f, 500f);
-            if (original > 0)
-                _fontScales[index] = _fontScales.GetValueOrDefault(index, 1f) * shape.FontHeightPoints / original;
+            // 1.0.41: FontHeight/FontWidth не умножаются дробным k — только целые пункты (TTF) или целые
+            // множители 1..10 (встроенный), привязка = 1. Нормальное соотношение — целый кегль (FW = FH);
+            // настраиваемое — независимые целые значения по горизонтали и вертикали без симметрии.
+            // FontScale не трогаем: сервер получает готовые целые FontHeightPoints и FontWidth.
+            int maxUnit = shape.FontIsTrueType ? 500 : 10;
+            if (shape.FontIsTrueType && shape.NormalRatio)
+            {
+                double stepK = fontHeight > 0 ? fontHeight : shape.FontHeightPoints * kx;
+                int unit = Math.Clamp((int)Math.Round(stepK, MidpointRounding.AwayFromZero), 1, maxUnit);
+                shape.FontHeightPoints = unit;
+                shape.FontWidth = unit;
+            }
+            else
+            {
+                double fhRaw = fontHeight > 0 ? fontHeight : shape.FontHeightPoints * ky;
+                double fwRaw = fontWidth > 0 ? fontWidth : shape.FontWidth * kx;
+                shape.FontHeightPoints = Math.Clamp((int)Math.Round(fhRaw, MidpointRounding.AwayFromZero), 1, maxUnit);
+                shape.FontWidth = Math.Clamp((int)Math.Round(fwRaw, MidpointRounding.AwayFromZero), 1, maxUnit);
+            }
         }
         else if (IsTwoDShape(shape))
         {
@@ -2185,12 +2199,14 @@ else
         await InvokeAsync(StateHasChanged);
     }
 
-    private void OnHeightChanged(ChangeEventArgs e)
+    private async Task OnHeightChanged(ChangeEventArgs e)
     {
-        if (!FontFieldsAvailable) return;
+        if (!FontFieldsAvailable || Selected is not { } shape) return;
         if (!double.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var points) || points <= 0) return;
-        Selected!.FontHeightPoints = Math.Clamp((float)points, 0.5f, 500f);
-        InvokeAsync(StateHasChanged);
+        // Кегль — целые пункты с шагом 1; сервер сразу пересчитывает метрики и ширину строки.
+        shape.FontHeightPoints = Math.Clamp((float)Math.Round(points, MidpointRounding.AwayFromZero), 1f, 500f);
+        await SetTextFontHeightAsync(shape);
+        await InvokeAsync(StateHasChanged);
     }
 
     private string ToggleClass(bool? on) => on == true ? "sync-toggle-on" : "";
@@ -2622,8 +2638,8 @@ else
         public Task TwoDShapeDoubleClicked(int index) => page.OnTwoDShapeDoubleClickedAsync(index);
 
         [JSInvokable]
-        public Task ShapeResized(int index, double xMm, double yMm, double kx, double ky) =>
-            page.OnShapeResized(index, xMm, yMm, kx, ky);
+        public Task ShapeResized(int index, double xMm, double yMm, double kx, double ky, double fontHeight, double fontWidth) =>
+            page.OnShapeResized(index, xMm, yMm, kx, ky, fontHeight, fontWidth);
 
         [JSInvokable]
         public Task ShapeAddPlaced(string kind, double xMm, double yMm, double? wMm, double? hMm, bool verticalLine) =>
@@ -2761,19 +2777,9 @@ else
     private (double Min, double Max)? ResizeScaleBounds(TemplateEditorShapeDto shape, bool horizontal)
     {
         if (shape.BarcodeDimensionsEditable) return BarcodeResizeBounds(shape);
-        if (shape.ResizeMode == "text" && shape.FontHeightPoints > 0 && UnclampedFontSizeMm(shape) is > 0 and var em)
-        {
-            // Холст ограничивает видимый кегль. Во время жеста используем тот же предел,
-            // иначе рамка у края будет рассчитана по шрифту крупнее того, который отрисует Razor.
-            var min = Math.Max(.5, shape.FontHeightPoints * MinCanvasFontMm / em);
-            var max = Math.Min(500, shape.FontHeightPoints * MaxCanvasFontMm / em);
-            if (shape.FontIsBuiltIn)
-            {
-                min = Math.Ceiling(min);
-                max = Math.Floor(max);
-            }
-            return (Math.Min(1, min / shape.FontHeightPoints), Math.Clamp(max / shape.FontHeightPoints, 1, 50));
-        }
+        // У «Текста» пределы жеста — целочисленный диапазон FontHeight/FontWidth (1..500 у TTF, 1..10 у
+        // встроенного), а не дробный предел по кеглю холста (1.0.41).
+        if (shape.ResizeMode == "text") return null;
         if (shape.FigureProperties.Count == 0 && shape.ImageProperties.Count == 0
             || (horizontal ? shape.Width : shape.Height) is not > 0) return null;
         float dots = (horizontal ? shape.Width : shape.Height)!.Value;
@@ -2786,6 +2792,12 @@ else
 
     private static string ResizeBoundAttributes(string axis, (double Min, double Max)? bounds) => bounds is { } limit
         ? $"data-scale-{axis}-min=\"{GeometryNumber(limit.Min)}\" data-scale-{axis}-max=\"{GeometryNumber(limit.Max)}\" " : "";
+
+    private static string TextFontResizeAttributes(TemplateEditorShapeDto shape) =>
+        shape.TypeName != "Text" ? "" :
+        $"data-font-fh=\"{Fmt(shape.FontHeightPoints)}\" data-font-fw=\"{Fmt(shape.FontWidth)}\" " +
+        $"data-font-ttf=\"{(shape.FontIsTrueType ? "true" : "false")}\" " +
+        $"data-normal-ratio=\"{(shape.NormalRatio ? "true" : "false")}\" data-font-em=\"{Fmt(shape.TextEmDots ?? 0)}\" ";
 
     private void SetPosition(double value, bool horizontal)
     {
@@ -2952,7 +2964,8 @@ else
             svg.Append($"<g data-shape-index=\"{shape.Index}\" data-x=\"{GeometryNumber(x)}\" " +
                        $"data-y=\"{GeometryNumber(y)}\" data-locked=\"{(shape.Locked ? "true" : "false")}\" " +
                        $"data-min-x=\"{GeometryNumber(MinimumPosition(shape, true) / dpm)}\" data-min-y=\"{GeometryNumber(MinimumPosition(shape, false) / dpm)}\" " +
-                       ResizeBoundAttributes("x", ResizeScaleBounds(shape, true)) + ResizeBoundAttributes("y", ResizeScaleBounds(shape, false)));
+                       ResizeBoundAttributes("x", ResizeScaleBounds(shape, true)) + ResizeBoundAttributes("y", ResizeScaleBounds(shape, false))
+                       + TextFontResizeAttributes(shape));
             if (shape.ImageProperties.Count != 0 && shape.Width is > 0 && shape.Height is > 0)
             {
                 // Оставляем запас на одиночное округление двух сторон до float перед созданием растра.

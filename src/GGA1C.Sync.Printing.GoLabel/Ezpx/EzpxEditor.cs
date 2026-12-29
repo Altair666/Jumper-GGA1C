@@ -202,16 +202,6 @@ public sealed partial class EzpxEditor
                 shape.Y = y;
                 ShapePositionXml.SetAnchorY(e, y);
             }
-            if (shape is EzpxText anchorText && OperatingSystem.IsWindows()
-                && (edit.X != null || edit.Y != null || edit.TextAlign != null || edit.FontHeightPoints != null
-                    || edit.Data != null || edit.TextProperties?.ContainsKey("FontWidth") == true
-                    || edit.TextProperties?.ContainsKey("FontHeight") == true || edit.TextProperties?.ContainsKey("Direction") == true))
-            {
-                // BoundRect у «Текста» — рамка SetRectangle от якоря (у Center/Right X — середина/правый край),
-                // иначе после перемещения рамка выделения и снимок поворота расходились с рисунком.
-                Fonts.TextCanvasLayout.SyncBoundRect(anchorText, Template.Setup.Dpi);
-            }
-
             if (EzpxFigureProperties.Fields(shape.TypeName).Count != 0)
             {
                 var (width, height) = shape switch
@@ -298,6 +288,17 @@ public sealed partial class EzpxEditor
                         SetChild(e, "Height", lh);
                     }
                     break;
+            }
+
+            if (shape is EzpxText anchorText && OperatingSystem.IsWindows()
+                && (edit.X != null || edit.Y != null || edit.TextAlign != null || edit.FontHeightPoints != null
+                    || edit.FontScale != null || edit.Data != null
+                    || edit.TextProperties?.ContainsKey("FontWidth") == true
+                    || edit.TextProperties?.ContainsKey("FontHeight") == true || edit.TextProperties?.ContainsKey("Direction") == true))
+            {
+                // После EzpxTextProperties.Apply и FontScale: BoundRect по итоговым FontWidth/FontHeight,
+                // а не по старой ширине знака до применения патча.
+                Fonts.TextCanvasLayout.SyncBoundRect(anchorText, Template.Setup.Dpi);
             }
         }
     }
