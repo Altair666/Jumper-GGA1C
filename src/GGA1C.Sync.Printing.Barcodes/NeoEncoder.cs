@@ -253,6 +253,7 @@ public sealed class NeoEncodeOptions
     public int? SegmentsPerRow;
 
     public int? AztecErrorCorrection;
+    public int? AztecRune;
     public int? AztecFormat;
     public string AztecByteEncodingName;
     public bool? AztecProcessTilde;
@@ -295,6 +296,7 @@ public sealed class NeoEncodeOptions
         if (SegmentsPerRow is { } segRow) e.mth_896(segRow);
 
         if (AztecErrorCorrection is { } azEcc) e.mth_862(azEcc);
+        if (AztecRune is { } azRune) e.mth_864(azRune);
         if (AztecFormat is { } azFmt) e.mth_860((AztecCodeFormat)azFmt);
         if (AztecByteEncodingName != null) e.mth_710(AztecByteEncodingName);
         if (AztecProcessTilde is { } azTilde) e.mth_924(azTilde);

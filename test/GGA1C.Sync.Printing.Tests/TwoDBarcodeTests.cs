@@ -145,7 +145,8 @@ public class TwoDBarcodeTests
 
     [Theory]
     [InlineData("QRCode", "CaptionAlignment", "BottomAndLeft", null, null)]
-    [InlineData("DataMatrix", "GraphicMode", null, "GraphicMode", "true")]
+    [InlineData("DataMatrix", "CaptionAlignment", "BottomAndLeft", null, null)]
+    [InlineData("GS1Composite", "bBuiltinFont", "false", null, null)]
     [InlineData("DotCode", "bBuiltinFont", "false", null, null)]
     [InlineData("GS1DataBar", "bBuiltinFont", "false", null, null)]
     public void FallbackCasesPrintRasterQ(string xmlType, string attr, string? attrValue, string? childName, string? childValue)
@@ -165,6 +166,7 @@ public class TwoDBarcodeTests
         if (xmlType == "DataMatrix") text.ShouldNotContain("XRB4,4,");
         if (xmlType == "DotCode") text.ShouldNotContain("B053,4,4,");
         if (xmlType == "GS1DataBar") text.ShouldNotContain("B50,4,4,");
+        if (xmlType == "GS1Composite") text.ShouldNotContain("B60,4,4,");
     }
 
     [Theory]

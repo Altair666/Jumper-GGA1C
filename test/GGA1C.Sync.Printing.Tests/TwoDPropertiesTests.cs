@@ -71,7 +71,8 @@ public class TwoDPropertiesTests
             fields.Count.ShouldBeGreaterThan(0);
             fields.ShouldContain(f => f.InPanel);
             var values = TwoDProperties.Read(shape);
-            values.Count.ShouldBe(fields.Count);
+            values.Count.ShouldBe(fields.Count + 1); // + CaptionFontCmd (шрифт MultiLineCaption из панели)
+            values["CaptionFontCmd"].ShouldNotBeNullOrWhiteSpace();
             foreach (var f in fields)
             {
                 values.ContainsKey(f.Key).ShouldBeTrue($"{xmlType}.{f.Key}");
@@ -159,20 +160,29 @@ public class TwoDPropertiesTests
     }
 
     [Fact]
-    public void DataMatrixGraphicModeUpdatesInMemoryModelAndSwitchesToRasterQ()
+    public void DataMatrixGraphicModeRemovedAndNativeFirstWithCaptionFallback()
     {
         var editor = OpenWithKind(EzpxShapeKind.DataMatrix);
         var r = (EzpxRasterShape)editor.Template.Label.Shapes[0];
         TwoDBarcode.PrintsNative(r).ShouldBeTrue();
 
-        ApplyProps(editor, ("GraphicMode", "true"));
-        r.GraphicMode.ShouldBeTrue();
+        // «Печать картинкой» (GraphicMode) убрано из описания полей и диалога; старый XML-тег игнорируется в пользу нативной XRB.
+        TwoDProperties.FieldsFor("DataMatrix").ShouldNotContain(f => f.Key == "GraphicMode");
+        TwoDProperties.FieldsFor("GS1DataBar").ShouldNotContain(f => f.Key == "GraphicMode");
+        r.Element!.SetElementValue("GraphicMode", "true");
+        r.GraphicMode = true;
+        TwoDProperties.Apply(r, new Dictionary<string, string> { ["GraphicMode"] = "true" });
+        TwoDBarcode.PrintsNative(r).ShouldBeTrue();
+        BuildEzpl(editor).ShouldContain("XRB4,4,");
+
+        // Нативная команда возможна только без подписи; выбор подписи переводит на растр Q (где подпись рисуется).
+        ApplyProps(editor, ("CaptionAlignment", "BottomAndLeft"));
         TwoDBarcode.PrintsNative(r).ShouldBeFalse();
         var head = Encoding.ASCII.GetString(new EzplJob(editor.Template, new PrintValues(), new GdiRasterRenderer()).Build());
         head.ShouldContain("Q4,4,");
         head.ShouldNotContain("XRB4,4,");
 
-        ApplyProps(editor, ("GraphicMode", "false"));
+        ApplyProps(editor, ("CaptionAlignment", "None"));
         TwoDBarcode.PrintsNative(r).ShouldBeTrue();
         BuildEzpl(editor).ShouldContain("XRB4,4,");
     }

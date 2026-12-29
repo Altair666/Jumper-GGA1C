@@ -5,6 +5,7 @@
 // совпадали с нативной командой EZPL. Сама команда EZPL пишется в Ezpl/TwoDNative.cs.
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.Globalization;
 using System.Runtime.Versioning;
 using System.Text;
@@ -66,11 +67,13 @@ public static class TwoDBarcode
         return n;
     }
 
-    public static CaptionType CaptionAlignmentOf(EzpxShape shape)
+    public static CaptionType CaptionAlignmentOf(EzpxShape shape) => CaptionAlignmentOf(shape.TypeName, shape.Element);
+
+    public static CaptionType CaptionAlignmentOf(string typeName, XElement? e)
     {
-        var def = shape.TypeName is "GS1DataBar" or "GS1Composite" or "HanXin"
+        var def = typeName is "GS1DataBar" or "GS1Composite" or "HanXin"
             ? CaptionType.BottomAndLeft : CaptionType.None;
-        var raw = Val(shape.Element, "CaptionAlignment", "");
+        var raw = Val(e, "CaptionAlignment", "");
         if (raw.Length == 0) return def;
         if (Enum.TryParse<CaptionType>(raw, true, out var c) && Enum.IsDefined(c)) return c;
         return def;
@@ -92,14 +95,19 @@ public static class TwoDBarcode
                 return CaptionAlignmentOf(shape) == CaptionType.None
                     && string.IsNullOrEmpty(shape.Element?.Attribute("LogoBase64")?.Value);
             case "DataMatrix":
-                return CaptionAlignmentOf(shape) == CaptionType.None && !shape.GraphicMode;
+                // GraphicMode («печать картинкой») убран: нативная XRB, если нет подписи.
+                return CaptionAlignmentOf(shape) == CaptionType.None;
             case "DotCode":
                 // У GoLabel bBuiltinFont=true давал баг (PrintMyToString возвращал false); у нас B053 реализован.
                 return BuiltinFontOf(shape);
             case "GS1DataBar":
-                return BuiltinFontOf(shape) && !shape.GraphicMode;
+                // Встроенный шрифт — нативная B5 (подпись печатает принтер), системный — растр Q с подписью.
+                return BuiltinFontOf(shape);
+            case "GS1Composite":
+                // bBuiltinFont (по умолчанию true) — нативная B6, иначе растр Q с системной подписью.
+                return BuiltinFontOf(shape);
             default:
-                // Pdf417, MicroPdf417, Aztec, MaxiCode, GS1Composite, CodaBlockF — всегда командами.
+                // Pdf417, MicroPdf417, Aztec (включая Rune, ECC=300), MaxiCode, CodaBlockF — командами.
                 return true;
         }
     }
@@ -243,6 +251,16 @@ public static class TwoDBarcode
                 opt.AztecProcessTilde = true;
                 opt.AztecByteEncodingName = enc.WebName;
                 var ecc = IntVal(e, "ErrorCorrectionLevel", 0);
+                if (ecc == 300)
+                {
+                    // Aztec.cs Draw (Rune): AztecCodeErrorCorrection=300, AztecCodeRune=число из данных (0..255), Code="1".
+                    if (!IsValidRuneData(data))
+                        throw new ArgumentException("Для символа Rune в данных нужно целое число от 0 до 255.", nameof(data));
+                    opt.AztecErrorCorrection = 300;
+                    opt.AztecRune = int.Parse(data, CultureInfo.InvariantCulture);
+                    opt.AztecFormat = 0;
+                    return new Spec(Symbology.AztecCode, "1", opt);
+                }
                 if (ecc <= 100)
                 {
                     opt.AztecErrorCorrection = Math.Max(0, ecc);
@@ -251,7 +269,7 @@ public static class TwoDBarcode
                 else if (ecc <= 104) opt.AztecFormat = 1 + 2 * (ecc - 101);
                 else if (ecc is > 200 and <= 203) opt.AztecFormat = 2 * (ecc - 200);
                 else if (ecc is > 203 and <= 232) opt.AztecFormat = ecc - 203 + 7;
-                else opt.AztecErrorCorrection = Math.Clamp(ecc, 0, 100);
+                else opt.AztecErrorCorrection = 0;
                 return new Spec(Symbology.AztecCode, code, opt);
             }
             case "Pdf417":
@@ -425,8 +443,8 @@ public static class TwoDBarcode
                 var h = (int)Math.Ceiling(r.Height * scale) + (int)Math.Ceiling(0.040157482 * scale);
                 return w > 0 && h > 0 ? (w, h) : null;
             }
-            return TryMeasure(typeName, e, r, out _, out _, out _, out _, out var wd, out var hd)
-                ? ((int)wd, (int)hd) : null;
+            if (!TryMeasure(typeName, e, r, out _, out _, out _, out _, out var wd, out var hd)) return null;
+            return WithCaptionSize(typeName, data, e, (int)wd, (int)hd, dpi);
         }
         catch (Exception ex) when (IsEncodeFailure(ex))
         {
@@ -434,7 +452,290 @@ public static class TwoDBarcode
         }
     }
 
-    /// <summary>Ориентированный битмап кода (без подписи человека) либо null при некорректном значении.</summary>
+    /// <summary>Данные символа Rune валидны по правилу Aztec.IsCodeValid_Rune (целое 0..255, не длиннее 3 знаков).</summary>
+    public static bool IsValidRuneData(string? data) =>
+        !string.IsNullOrEmpty(data) && data.Length <= 3
+        && int.TryParse(data, NumberStyles.None, CultureInfo.InvariantCulture, out var rune)
+        && rune is >= 0 and <= 255;
+
+    /// <summary>Контрольный разряд GTIN-14 к 13 цифрам (веса 3,1,3,… как GetData_GTIN_14 в GS1Composite.cs).</summary>
+    public static string Gtin14(string? raw)
+    {
+        var s = (raw ?? "").Trim();
+        if (s.Length == 0) return "";
+        if (!s.All(char.IsDigit)) return s;
+        var p = s.PadLeft(13, '0');
+        var first13 = p[..13];
+        return first13 + CheckDigit13(first13).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static int CheckDigit13(string first13)
+    {
+        int sum = 0;
+        for (int i = 0; i < 13 && i < first13.Length; i++)
+            sum += (first13[i] - '0') * (i % 2 == 0 ? 3 : 1);
+        return (10 - sum % 10) % 10;
+    }
+
+    private static readonly Dictionary<string, int> FixedAiDataLen = new(StringComparer.Ordinal)
+    {
+        ["11"] = 6, ["12"] = 6, ["13"] = 6, ["15"] = 6, ["16"] = 6, ["17"] = 6, ["20"] = 2,
+    };
+
+    /// <summary>Человекочитаемая подпись GS1 с AI в скобках ((01)…(10)…), как clsEanAI.DataExecute в GoLabel.</summary>
+    public static string FormatGs1AiCaption(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return raw ?? "";
+        try
+        {
+            var input = raw.Replace("(", "").Replace(")", "").Replace("&G", "\u001d").Replace("È", "\u001d");
+            var sb = new StringBuilder();
+            int i = 0, count = 0;
+            while (i < input.Length)
+            {
+                while (i < input.Length && (input[i] == '\u001d' || input[i] == '\n' || input[i] == '\r')) i++;
+                if (i >= input.Length) break;
+                int aiLen = AiLengthAt(input, i);
+                if (aiLen <= 0 || i + aiLen > input.Length) return raw;
+                string ai = input.Substring(i, aiLen);
+                if (!ai.All(char.IsDigit)) return raw;
+                i += aiLen;
+                if (ai is "00" or "01" or "02")
+                {
+                    int need = ai == "00" ? 18 : 14;
+                    if (i + need > input.Length) return raw;
+                    var digits = input.Substring(i, need);
+                    if (!digits.All(char.IsDigit)) return raw;
+                    if (need == 14) digits = digits[..13] + CheckDigit13(digits[..13]).ToString(CultureInfo.InvariantCulture);
+                    sb.Append('(').Append(ai).Append(')').Append(digits);
+                    i += need;
+                }
+                else if (FixedAiDataLen.TryGetValue(ai, out int fixedLen))
+                {
+                    if (i + fixedLen > input.Length) return raw;
+                    var d = input.Substring(i, fixedLen);
+                    if (!d.All(char.IsDigit)) return raw;
+                    sb.Append('(').Append(ai).Append(')').Append(d);
+                    i += fixedLen;
+                }
+                else
+                {
+                    int end = input.IndexOf('\u001d', i);
+                    int take = end >= 0 ? end - i : Math.Min(input.Length - i, 30);
+                    if (take <= 0) return raw;
+                    sb.Append('(').Append(ai).Append(')').Append(input, i, take);
+                    i += take;
+                }
+                if (++count > 40) return raw;
+            }
+            return count > 0 ? sb.ToString() : raw;
+        }
+        catch (Exception ex) when (IsEncodeFailure(ex))
+        {
+            return raw;
+        }
+    }
+
+    private static int AiLengthAt(string s, int pos)
+    {
+        int rest = s.Length - pos;
+        if (rest < 2) return -1;
+        if (rest >= 4)
+        {
+            string three = s.Substring(pos, 3);
+            if (int.TryParse(three, NumberStyles.None, CultureInfo.InvariantCulture, out int n)
+                && ((n >= 310 && n <= 369) || n is 392 or 393 || n == 800)) return 4;
+            if (int.TryParse(s.Substring(pos, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var ai4) && ai4 is 423 or 8003) return 4;
+        }
+        if (rest >= 3)
+        {
+            string two = s.Substring(pos, 2);
+            if (two is "24" or "40" or "41"
+                || (int.TryParse(s.Substring(pos, 3), NumberStyles.None, CultureInfo.InvariantCulture, out int ai3) && ai3 is >= 400 and <= 428))
+                return 3;
+        }
+        return 2;
+    }
+
+    private static string DataBarCaptionText(string data, int databarTypeIndex) =>
+        databarTypeIndex is 5 or 6 ? FormatGs1AiCaption(data) : "(01)" + Gtin14(data);
+
+    // Подписи рисуются там, где их рисует GoLabel2 (HanXin, DataBar, Composite), плюс QR/DataMatrix,
+    // для которых на правой панели явно выбрано «Выравнивание подписи» (печать тогда идёт растром Q).
+    private static readonly IReadOnlySet<string> CaptionTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "HanXin", "GS1DataBar", "GS1Composite", "QRCode", "DataMatrix",
+    };
+
+    private sealed record CaptionPlan(string Text, string Family, float EmPixels, FontStyle Style,
+        int Width, int Height, int BarsX, int BarsY, int TextX, int TextY);
+
+    private static Font CreateCaptionFont(string family, float emPixels, FontStyle style)
+    {
+        try { return new Font(family, emPixels, style, GraphicsUnit.Pixel); }
+        catch (ArgumentException) { return new Font("Microsoft Sans Serif", emPixels, FontStyle.Regular, GraphicsUnit.Pixel); }
+    }
+
+    internal static (string Family, float Points, FontStyle Style) ParseFontCmd(string? fontCmd, float defaultPoints = 11f)
+    {
+        var clean = (fontCmd ?? "").Replace("\r", "").Replace("\n", "").Trim();
+        if (clean.Length == 0) return ("Microsoft Sans Serif", defaultPoints, FontStyle.Regular);
+        var parts = clean.Split(',');
+        var family = parts.Length > 0 && parts[0].Trim().Length > 0 ? parts[0].Trim() : "Microsoft Sans Serif";
+        var points = parts.Length > 1 && float.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var pt)
+            && float.IsFinite(pt) && pt is >= 4 and <= 200 ? pt : defaultPoints;
+        FontStyle style = FontStyle.Regular;
+        if (parts.Length > 2)
+        {
+            // И «BIS», и раздельные токены «B,I» (оба варианта встречаются у GoLabel).
+            var flags = string.Concat(parts.Skip(2)).ToUpperInvariant();
+            if (flags.Contains('B')) style |= FontStyle.Bold;
+            if (flags.Contains('I')) style |= FontStyle.Italic;
+            if (flags.Contains('S')) style |= FontStyle.Strikeout;
+            if (flags.Contains('U')) style |= FontStyle.Underline;
+        }
+        return (family, points, style);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static CaptionPlan? BuildCaptionPlan(string typeName, string data, XElement? e, int barsW, int barsH, float dpi)
+    {
+        if (!CaptionTypes.Contains(typeName)) return null;
+        var align = CaptionAlignmentOf(typeName, e);
+        if (align == CaptionType.None || barsW < 1 || barsH < 1) return null;
+
+        string text;
+        string family;
+        float emPixels;
+        FontStyle style;
+        var m = e?.Element("MultiLineCaption");
+        var fontCmd = m?.Attribute("FontCmd")?.Value ?? m?.Element("FontCmd")?.Value;
+
+        switch (typeName)
+        {
+            case "HanXin":
+            {
+                text = data;
+                var parsed = ParseFontCmd(fontCmd, 24f);
+                family = parsed.Family; style = parsed.Style;
+                emPixels = parsed.Points * dpi / 72f;
+                break;
+            }
+            case "GS1DataBar":
+            {
+                text = DataBarCaptionText(data, DatabarTypeIndex(e));
+                if (BoolVal(e, "bBuiltinFont", true))
+                {
+                    family = "Microsoft Sans Serif"; style = FontStyle.Regular;
+                    // GS1DataBar.cs: при bBuiltinFont шрифт 11pt (dpi<250) или 7pt (dpi>=250), на печати одинаковая высота.
+                    emPixels = (dpi < 250f ? 11f : 7f) * dpi / 72f;
+                }
+                else
+                {
+                    var parsed = ParseFontCmd(fontCmd, 11f);
+                    family = parsed.Family; style = parsed.Style;
+                    emPixels = parsed.Points * dpi / 72f;
+                }
+                break;
+            }
+            case "GS1Composite":
+            {
+                int t = CompositeTypeIndex(e);
+                var primary = data.Split('|')[0];
+                text = t is 5 or 6 ? FormatGs1AiCaption(primary)
+                    : t <= 6 ? "(01)" + Gtin14(primary) : primary;
+                if (BoolVal(e, "bBuiltinFont", true))
+                {
+                    family = "Microsoft Sans Serif"; style = FontStyle.Regular;
+                    emPixels = (t <= 6 ? 11f : 10f) * dpi / 72f;
+                }
+                else
+                {
+                    var parsed = ParseFontCmd(fontCmd, 11f);
+                    family = parsed.Family; style = parsed.Style;
+                    emPixels = parsed.Points * dpi / 72f;
+                }
+                break;
+            }
+            default: // QRCode, DataMatrix — подпись пропорциональна размеру символа, как экранный текст под кодом.
+            {
+                text = data;
+                var parsed = ParseFontCmd(fontCmd, 11f);
+                family = parsed.Family; style = parsed.Style;
+                emPixels = Math.Clamp(Math.Min(barsW, barsH) * 0.09f, 12f, 28f);
+                break;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        using var font = CreateCaptionFont(family, emPixels, style);
+        using var probe = new Bitmap(1, 1, PixelFormat.Format24bppRgb);
+        probe.SetResolution(96f, 96f);
+        using var g = Graphics.FromImage(probe);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+        g.TextRenderingHint = TextRenderingHint.SingleBitPerPixel;
+        using var fmt = new StringFormat(StringFormat.GenericTypographic);
+        float textWidth = g.MeasureString(text, font, 32767, fmt).Width;
+        if (textWidth <= 0 || float.IsNaN(textWidth)) return null;
+        int tw = Math.Max(1, (int)Math.Ceiling(textWidth));
+        int bandH = Math.Max(1, (int)Math.Ceiling(font.GetHeight(96f)));
+        int gap = Math.Max(2, (int)Math.Round(emPixels * 0.1f));
+
+        int w = Math.Max(barsW, tw + 2);
+        int h = barsH + bandH + gap;
+        if (w <= 0 || h <= 0 || w > 16384 || h > 16384) return null;
+
+        bool top = align is CaptionType.TopAndLeft or CaptionType.TopAndCenter or CaptionType.TopAndRight or CaptionType.TopAndJustify;
+        int hmode = align is CaptionType.BottomAndCenter or CaptionType.TopAndCenter or CaptionType.BottomAndJustify or CaptionType.TopAndJustify ? 1
+            : align is CaptionType.BottomAndRight or CaptionType.TopAndRight ? 2 : 0;
+        int textX = hmode == 1 ? Math.Max(0, (w - tw) / 2) : hmode == 2 ? Math.Max(0, w - tw - 1) : 0;
+        int barsX = hmode == 1 ? Math.Max(0, (w - barsW) / 2) : hmode == 2 ? Math.Max(0, w - barsW) : 0;
+        int barsY = top ? bandH + gap : 0;
+        int textY = top ? 0 : barsH + gap;
+        return new CaptionPlan(text, family, emPixels, style, w, h, barsX, barsY, textX, textY);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static (int Width, int Height) WithCaptionSize(string typeName, string data, XElement? e, int barsW, int barsH, float dpi)
+    {
+        var plan = BuildCaptionPlan(typeName, data, e, barsW, barsH, dpi);
+        return plan == null ? (barsW, barsH) : (plan.Width, plan.Height);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static Bitmap ComposeCaption(Bitmap bars, string typeName, string data, XElement? e, float dpi)
+    {
+        CaptionPlan? plan;
+        try { plan = BuildCaptionPlan(typeName, data, e, bars.Width, bars.Height, dpi); }
+        catch (Exception ex) when (IsEncodeFailure(ex)) { return bars; }
+        if (plan == null) return bars;
+        Bitmap? composed = null;
+        try
+        {
+            composed = new Bitmap(plan.Width, plan.Height, PixelFormat.Format24bppRgb);
+            composed.SetResolution(96f, 96f);
+            using (var g = Graphics.FromImage(composed))
+            {
+                g.Clear(Color.White);
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                // Однобитовый текст без серой каймы: чисто печатается растром Q и 1:1 попадает в VectorPathTrace.
+                g.TextRenderingHint = TextRenderingHint.SingleBitPerPixel;
+                using var font = CreateCaptionFont(plan.Family, plan.EmPixels, plan.Style);
+                using var fmt = new StringFormat(StringFormat.GenericTypographic);
+                g.DrawImageUnscaled(bars, plan.BarsX, plan.BarsY);
+                g.DrawString(plan.Text, font, Brushes.Black, plan.TextX, plan.TextY, fmt);
+            }
+            bars.Dispose();
+            return composed;
+        }
+        catch (Exception ex) when (IsEncodeFailure(ex))
+        {
+            composed?.Dispose();
+            return bars;
+        }
+    }
+
+    /// <summary>Ориентированный битмап кода с подписью (если задано выравнивание подписи) либо null при некорректном значении.</summary>
     [SupportedOSPlatform("windows")]
     internal static Bitmap? RenderBitmap(string typeName, string data, XElement? e, Orientation direction, float dpi)
     {
@@ -454,6 +755,8 @@ public static class TwoDBarcode
                 raw = typeName == "MaxiCode" ? DrawMaxiCode(r, dpi) : DrawRects(typeName, e, r);
             }
             if (raw == null) return null;
+            // Подпись рисуем ДО поворота — как в GoLabel она поворачивается вместе с кодом.
+            raw = ComposeCaption(raw, typeName, data, e, dpi);
             var angle = (int)direction % 4;
             if (angle != 0) raw.RotateFlip(angle switch
             {

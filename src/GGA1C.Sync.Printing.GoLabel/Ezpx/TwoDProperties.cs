@@ -1,11 +1,13 @@
 // Настройки 2D-штрихкодов (диалог двойного клика и правая панель «Свойства»).
 // Состав полей сопоставлен с диалогами GoLabel (QLabelNet.NewToolForms.Barcode.*) и боковыми
 // панелями UC_Barcode_*. В описание включены только настройки, которые реально влияют на нашу
-// печать EZPL либо на модуль кодирования NeoEncoderCore (превью канвы и растр Q): косметика
-// текста подписи, которую наш растровый путь не рисует, сюда не вынесена.
+// печать EZPL либо на модуль кодирования NeoEncoderCore (превью канвы и растр Q). Человекочитаемая
+// подпись (HanXin, GS1 DataBar/Composite, а для QR/DataMatrix — при выбранном CaptionAlignment)
+// рисуется в растре и векторном пути; её шрифт при «Системном» передаётся виртуальным ключом CaptionFontCmd.
 // Поле пишется туда же, где лежит в сериализованном QL XML (атрибут или дочерний элемент) —
 // читает его TwoDBarcode.Val / QLabelSDK XmlSerializer.
 using System.Globalization;
+using System.Text;
 using System.Xml.Linq;
 using GGA1C.Sync.Printing.GoLabel.Raster;
 
@@ -53,7 +55,7 @@ public sealed record TwoDFieldSpec
 }
 
 /// <summary>Строка на странице «Настройки символов» диалога 2D по образцу GrpSymblolgySettings GoLabel2.
-/// Kind: "row" (подпись слева, поле справа), "check" (один флажок), "switches" (переключатели в ряд), "logo" (группа Logo QR).</summary>
+/// Kind: "row" (подпись слева, поле справа), "check" (переключатель MudSwitch), "switches" (переключатели в ряд), "logo" (группа Logo QR).</summary>
 public sealed record TwoDLayoutRow(string Kind, IReadOnlyList<string> Keys, string? Label = null);
 
 public sealed record TwoDSymbologyPage(string GroupCaption, bool SampleAndSymbologyAbove, IReadOnlyList<TwoDLayoutRow> Rows);
@@ -166,7 +168,7 @@ public static class TwoDProperties
     {
         "QRCode" => new("Настройки символов", false,
         [
-            R("Multiple", "Кратность (1~40):"),
+            R("Multiple", "Увеличение"),
             R("QrcodeVersion", "Версия"),
             R("ErrorCorrectionLevel", "Исправление ошибки"),
             R("Mask", "Фактор маски"),
@@ -179,18 +181,17 @@ public static class TwoDProperties
         ]),
         "DataMatrix" => new("Настройки символов", false,
         [
-            R("Multiple", "Кратность (1~40):"),
+            R("Multiple", "Увеличение"),
             R("DataMatrixFormat", "Размер"),
             R("CaptionAlignment", "Выравнивание"),
             R("CodePage", "Кодировка текста"),
             new TwoDLayoutRow("switches", ["bGS1"]),
             new TwoDLayoutRow("switches", ["DigitalLink"]),
             new TwoDLayoutRow("check", ["IsRect"], "Прямоугольный формат DataMatrix"),
-            C("GraphicMode"),
         ]),
         "Aztec" => new("Настройки символов", false,
         [
-            R("Multiple", "Множитель"),
+            R("Multiple", "Увеличение"),
             R("AztecEccMode", "Режим коррекции ошибок"),
             R("AztecEccValue", "Значение ECC"),
             new TwoDLayoutRow("check", ["bECIC"], "Данные содержат ECIC"),
@@ -223,13 +224,13 @@ public static class TwoDProperties
         ]),
         "DotCode" => new("Настройки символов", false,
         [
-            R("Multiple", "Кратность (1~40):"),
+            R("Multiple", "Увеличение"),
             R("ModuleShape", "Форма модуля"),
             C("bBuiltinFont"),
         ]),
         "HanXin" => new("Настройки символов", false,
         [
-            R("Multiple", "Кратность (1~40):"),
+            R("Multiple", "Увеличение"),
             R("Version", "Версия"),
             R("ErrorCorrectionLevel", "Исправление ошибки"),
             R("Encoding", "Режим кодирования"),
@@ -248,7 +249,6 @@ public static class TwoDProperties
             R("Narrow", "Узкая ширина штанги"),
             R("SegmentsPerRow", "Сег. На строку"),
             R("Height", "Высота полос"),
-            C("GraphicMode"),
         ]),
         "GS1Composite" => new("Настройки символов", true,
         [
@@ -283,15 +283,17 @@ public static class TwoDProperties
             else if (f.Key == "AztecEccMode")
             {
                 var ecc = TwoDBarcode.IntVal(e, "ErrorCorrectionLevel", 0);
+                // GoLabel UC_Barcode_Aztec.Load_ErrorCorrectionLevel: Percent < 100, 101..104 Compact, 201..232 Full, 300 Rune.
                 value = ecc == 0 ? "Default"
-                    : ecc is >= 1 and <= 100 ? "Percent"
+                    : ecc is >= 1 and < 100 ? "Percent"
                     : ecc is >= 101 and <= 104 ? "Compact"
-                    : ecc is >= 201 and <= 232 ? "Full" : "Default";
+                    : ecc is >= 201 and <= 232 ? "Full"
+                    : ecc == 300 ? "Rune" : "Default";
             }
             else if (f.Key == "AztecEccValue")
             {
                 var ecc = TwoDBarcode.IntVal(e, "ErrorCorrectionLevel", 0);
-                value = (ecc is >= 1 and <= 100 ? ecc
+                value = (ecc is >= 1 and < 100 ? ecc
                     : ecc is >= 101 and <= 104 ? ecc - 100
                     : ecc is >= 201 and <= 232 ? ecc - 200 : 1).ToString(Ci);
             }
@@ -326,7 +328,47 @@ public static class TwoDProperties
             }
             result[f.Key] = value;
         }
+        result["CaptionFontCmd"] = CaptionFontCmdOf(e, typeName);
         return result;
+    }
+
+    public static (string Family, float Points, int Style) CaptionFontValues(string? fontCmd)
+    {
+        var (f, p, s) = TwoDBarcode.ParseFontCmd(fontCmd, 11f);
+        return (f, p, (int)s);
+    }
+
+    public static string MakeCaptionFontCmd(string family, float points, int style)
+    {
+        family = string.IsNullOrWhiteSpace(family) || family.Contains(',') ? "Microsoft Sans Serif" : family.Trim();
+        if (!float.IsFinite(points) || points < 4 || points > 200) points = 11f;
+        var flags = new StringBuilder();
+        if ((style & 1) != 0) flags.Append('B');
+        if ((style & 2) != 0) flags.Append('I');
+        if ((style & 8) != 0) flags.Append('S');
+        if ((style & 4) != 0) flags.Append('U');
+        var sizeText = points.ToString("0.##", Ci);
+        return flags.Length == 0 ? $"{family},{sizeText}" : $"{family},{sizeText},{flags}";
+    }
+
+    private static string CaptionFontCmdOf(XElement? e, string typeName)
+    {
+        float defPt = typeName == "HanXin" ? 24f : 11f;
+        var m = e?.Element("MultiLineCaption");
+        var raw = m?.Attribute("FontCmd")?.Value ?? m?.Element("FontCmd")?.Value;
+        var (family, points, style) = TwoDBarcode.ParseFontCmd(raw, defPt);
+        return MakeCaptionFontCmd(family, points, (int)style);
+    }
+
+    private static string ValidateCaptionFontCmd(string? raw)
+    {
+        var clean = (raw ?? "").Replace("\r", "").Replace("\n", "").Trim();
+        var parts = clean.Split(',');
+        if (parts.Length < 2 || string.IsNullOrWhiteSpace(parts[0]) || !float.TryParse(parts[1].Trim(), NumberStyles.Float, Ci, out var pt)
+            || !float.IsFinite(pt) || pt is < 4 or > 200)
+            throw new InvalidOperationException("Шрифт подписи: неверный формат кегля.");
+        var (family, points, style) = TwoDBarcode.ParseFontCmd(clean, 11f);
+        return MakeCaptionFontCmd(family, points, (int)style);
     }
 
     /// <summary>Новый словарь значений с одним изменённым полем и синхронизацией связанных полей.</summary>
@@ -358,6 +400,12 @@ public static class TwoDProperties
             if (kv.Key == "LogoBase64" && raster.TypeName == "QRCode")
             {
                 ApplyLogo(e, kv.Value);
+                continue;
+            }
+            if (kv.Key == "CaptionFontCmd")
+            {
+                merged["CaptionFontCmd"] = ValidateCaptionFontCmd(kv.Value);
+                touched.Add("CaptionFontCmd");
                 continue;
             }
             if (!byKey.TryGetValue(kv.Key, out var spec)) continue;
@@ -403,12 +451,22 @@ public static class TwoDProperties
                     ? ((int)merged[f.Key][0]).ToString(Ci)
                     : merged[f.Key];
             SetNode(e, f.Key, xmlValue, f.AsElement);
-            if (f.Key == "GraphicMode")
-                raster.GraphicMode = xmlValue == "true";
             if (f.Key == RemovePaddingKey)
                 raster.RemovePreZeroAndEmpty = xmlValue == "true";
             if (f.Key == "bReplaceSpecialCharFromDB")
                 raster.ReplaceSpecialCharFromDB = xmlValue == "true";
+        }
+
+        if (touched.Contains("CaptionFontCmd") && merged["CaptionFontCmd"] != current.GetValueOrDefault("CaptionFontCmd"))
+        {
+            var m = e.Element("MultiLineCaption");
+            if (m == null)
+            {
+                m = new XElement("MultiLineCaption");
+                e.Add(m);
+            }
+            m.SetAttributeValue("FontCmd", merged["CaptionFontCmd"] + "\r\n");
+            m.SetAttributeValue("FontWidth", Math.Round(TwoDBarcode.ParseFontCmd(merged["CaptionFontCmd"]).Points).ToString(Ci));
         }
     }
 
@@ -448,11 +506,35 @@ public static class TwoDProperties
             "GS1DataBar" when sym is "GS1Expanded" or "GS1ExpandedStacked" => "(01)00640000692891(10)ABC123",
             "GS1DataBar" when sym == "GS1Limited" => "1064000069289",
             "GS1DataBar" => "0061414199999",
-            "GS1Composite" when sym is "GS1Expanded" or "GS1ExpandedStacked" => "(01)00640000692891|12",
-            "GS1Composite" when sym == "GS1Ean13" => "4006381333931|12",
-            "GS1Composite" => "0061414199999|12",
+            "GS1Composite" => CompositeSampleData(sym),
             _ => "1234",
         };
+    }
+
+    /// <summary>Штатные строки Sample из GoLabel Composite.cs (SetItems) — гарантированно валидны для каждого подтипа.</summary>
+    public static string CompositeSampleData(string symValue) => symValue switch
+    {
+        "GS1UpcA" => "12345678901|Sample",
+        "GS1UpcE" => "123456|Sample",
+        "GS1Ean13" => "123456789012|Sample",
+        "GS1Ean8" => "1234567|Sample",
+        "GS1128CCC" => "0104012345678901|1705092310ABC123",
+        _ => "123456|Sample",
+    };
+
+    /// <summary>Проверяет, кодируется ли data для новой символики 2D (для автоподбора образца при смене типа).
+    /// Переменные принтера и пустая строка не заменяются принудительно.</summary>
+    public static bool CanEncodeForSymbology(string typeName, string symValue, IReadOnlyDictionary<string, string>? props, string? data)
+    {
+        if (string.IsNullOrWhiteSpace(data) || HasPrinterVariables(data)) return true;
+        var el = new XElement("GraphicShape", new XAttribute("CaptionAlignment", "None"), new XAttribute("Symbology", symValue));
+        if (props != null)
+        {
+            foreach (var key in new[] { "Narrow", "Width", "Height", "SegmentsPerRow" })
+                if (props.TryGetValue(key, out var v) && int.TryParse(v, out _))
+                    el.SetAttributeValue(key, v);
+        }
+        return TwoDBarcode.NaturalDotSize(typeName, data, el, 203f) != null;
     }
 
     // ── Связи между полями (как в диалогах GoLabel) ───────────────────────────
@@ -493,6 +575,13 @@ public static class TwoDProperties
                 values["AztecEccValue"] = Math.Clamp(v, lo, hi).ToString(Ci);
             }
         }
+        else if (typeName == "GS1Composite")
+        {
+            var alignSpec = FieldsFor("GS1Composite").First(f => f.Key == "CaptionAlignment");
+            var options = alignSpec.EffectiveOptions(values);
+            if (options.Count > 0 && options.All(o => o.Value != values.GetValueOrDefault("CaptionAlignment", "BottomAndLeft")))
+                values["CaptionAlignment"] = options.FirstOrDefault(o => o.Value == "BottomAndJustify")?.Value ?? options[0].Value;
+        }
         else if (typeName == "MaxiCode")
         {
             if (int.TryParse(values.GetValueOrDefault("SymbolCount", "1"), out var cnt)
@@ -505,7 +594,8 @@ public static class TwoDProperties
     {
         "Compact" => (1, 4),
         "Full" => (1, 32),
-        _ => (1, 99),
+        "Percent" => (1, 99),
+        _ => (0, 255),
     };
 
     private static int AztecEccXmlValue(IReadOnlyDictionary<string, string> values)
@@ -515,6 +605,7 @@ public static class TwoDProperties
         return mode switch
         {
             "Default" => 0,
+            "Rune" => 300,
             "Compact" => Math.Clamp(v, 1, 4) + 100,
             "Full" => Math.Clamp(v, 1, 32) + 200,
             _ => Math.Clamp(v, 1, 99),
@@ -662,7 +753,7 @@ public static class TwoDProperties
                     OptionsFor = v => Enumerable.Range(0, v.GetValueOrDefault("Type") == "3" ? 5 : 41)
                         .Select(i => new TwoDFieldOption(i.ToString(Ci), i == 0 ? "Авто" : i.ToString(Ci))).ToArray(),
                 },
-            Int("Multiple", "Модуль (1–40)", GSize, true, 1, 40, "5"),
+            Int("Multiple", "Увеличение", GSize, true, 1, 40, "5"),
             Select("Mask", "Фактор маски", GSym, true, "8",
                 Enumerable.Range(0, 9).Select(i => (i.ToString(Ci), i == 8 ? "Авто" : i.ToString(Ci))).ToArray())
                 with
@@ -683,13 +774,13 @@ public static class TwoDProperties
                 with
                 {
                     Options = CaptionOptions,
-                    Hint = "Для QR при выборе подписи печать переходит на растр Q; текст подписи в растровом режиме не выводится.",
+                    Hint = "При выборе подписи печать переходит на растр Q: подпись выводится вместе с кодом.",
                 },
         ],
 
         ["DataMatrix"] =
         [
-            Int("Multiple", "Модуль (1–40)", GSize, true, 1, 40, "4"),
+            Int("Multiple", "Увеличение", GSize, true, 1, 40, "4"),
             Select("DataMatrixFormat", "Размер матрицы", GSym, true, "0", null)
                 with
                 {
@@ -710,17 +801,13 @@ public static class TwoDProperties
                 with
                 {
                     Options = CaptionOptions,
-                    Hint = "Для Data Matrix при выборе подписи печать переходит на растр Q; текст подписи не выводится.",
+                    Hint = "При выборе подписи печать переходит на растр Q: подпись выводится вместе с кодом.",
                 },
-            Bool("GraphicMode", "Печать картинкой (GraphicMode)", GCaption, true, false) with
-            {
-                Hint = "Переводит печать Data Matrix с нативной команды XRB на растровый блок Q.",
-            },
         ],
 
         ["Aztec"] =
         [
-            Int("Multiple", "Модуль (1–10)", GSize, true, 1, 10, "4"),
+            Int("Multiple", "Увеличение", GSize, true, 1, 10, "4"),
             Select("AztecEccMode", "Режим коррекции ECC", GEcc, true, "Default")
                 with
                 {
@@ -731,6 +818,7 @@ public static class TwoDProperties
                         new("Percent", "Процент коррекции (1–99%)"),
                         new("Compact", "Compact (слои 1–4)"),
                         new("Full", "Full Range (слои 1–32)"),
+                        new("Rune", "Символ Rune (число 0–255 в данных)"),
                     ],
                 },
             Int("AztecEccValue", "Значение ECC", GEcc, true, 1, 99, "1") with
@@ -739,7 +827,7 @@ public static class TwoDProperties
                 VisibleWhen = v => v.GetValueOrDefault("AztecEccMode", "Default") != "Default",
             },
             Bool("bECIC", "В данных есть коды ECIC", GCode, true, false),
-            Bool("bMenu", "Меню-символ (Menu symbol)", GSym, true, false),
+            Bool("bMenu", "Меню символ", GSym, true, false),
             Select("CodePage", "Кодировка текста", GCode, true, "65001", null) with { Options = CodePageOptions },
         ],
 
@@ -782,10 +870,10 @@ public static class TwoDProperties
 
         ["DotCode"] =
         [
-            Int("Multiple", "Модуль (1–40)", GSize, true, 1, 40, "4"),
+            Int("Multiple", "Увеличение", GSize, true, 1, 40, "4"),
             Select("ModuleShape", "Форма модуля", GSym, true, "Square",
                 ("Square", "Квадратный"), ("Circle", "Круглый")),
-            Bool("bBuiltinFont", "Печать встроенным шрифтом (B053)", GSym, true, false) with
+            Bool("bBuiltinFont", "Печать встроенным шрифтом", GSym, true, false) with
             {
                 Hint = "Включено — нативная команда принтера B053. Выключено — печать растром Q, как при системном шрифте в GoLabel.",
             },
@@ -793,15 +881,15 @@ public static class TwoDProperties
 
         ["HanXin"] =
         [
-            Int("Multiple", "Модуль (1–40)", GSize, true, 1, 40, "4"),
-            Select("Version", "Версия (размер)", GSym, true, "Auto", null)
+            Int("Multiple", "Увеличение", GSize, true, 1, 40, "4"),
+            Select("Version", "Версия", GSym, true, "Auto", null)
                 with
                 {
                     Options = new TwoDFieldOption[] { new("Auto", "Авто") }.Concat(
                         Enumerable.Range(1, 84).Select(i =>
                             new TwoDFieldOption($"V{i:D2}", $"V{i:D2} (версия {i})"))).ToArray(),
                 },
-            Select("ErrorCorrectionLevel", "Коррекция ошибок (ECC)", GEcc, true, "L1",
+            Select("ErrorCorrectionLevel", "Коррекция ошибок", GEcc, true, "L1",
                 ("L1", "L1 (базовая)"), ("L2", "L2"), ("L3", "L3"), ("L4", "L4 (максимальная)")),
             Select("Encoding", "Режим кодирования", GCode, true, "Auto",
                 ("Auto", "Авто"), ("Numeric", "Цифровой"), ("Text", "Текстовый"), ("BinaryByte", "Байтовый"),
@@ -814,11 +902,11 @@ public static class TwoDProperties
             Select("Mode", "Режим MaxiCode", GSym, true, "4",
                 ("2", "2 — транспортный (сообщение EEC)"), ("3", "3 — транспортный (числовой)"),
                 ("4", "4 — стандартный"), ("5", "5 — транспортный расширенный"), ("6", "6 — программирование считывателя")),
-            Text("PostalCode", "Почтовый индекс (Post code)", GSym, true, "068107317"),
-            Text("CountryCode", "Код страны (3 цифры)", GSym, true, "840"),
+            Text("PostalCode", "Почтовый индекс", GSym, true, "068107317"),
+            Text("CountryCode", "Код страны", GSym, true, "840"),
             Text("Class", "Класс сервиса (3 цифры)", GSym, true, "666"),
-            Int("SymbolIndex", "Номер кода в наборе (1–8)", GSym, true, 1, 8, "1"),
-            Int("SymbolCount", "Число кодов в наборе (1–8)", GSym, true, 1, 8, "1"),
+            Int("SymbolIndex", "Номер символа", GSym, true, 1, 8, "1"),
+            Int("SymbolCount", "Кол-во символов в наборе", GSym, true, 1, 8, "1"),
         ],
 
         ["GS1DataBar"] =
@@ -834,19 +922,15 @@ public static class TwoDProperties
             {
                 EnabledWhen = v => v.GetValueOrDefault("Symbology") == "GS1ExpandedStacked",
             },
-            Bool("bBuiltinFont", "Встроенный шрифт (нативный B5…)", GSym, true, true) with
+            Bool("bBuiltinFont", "Встроенный шрифт", GSym, true, true) with
             {
                 Hint = "Включено — нативная команда принтера B5… (с подписью, если задано выравнивание). Выключено — растр Q.",
-            },
-            Bool("GraphicMode", "Печать картинкой (GraphicMode)", GSym, false, false) with
-            {
-                Hint = "Переводит печать GS1 DataBar на растровый блок Q независимо от режима шрифта.",
             },
             Select("CaptionAlignment", "Выравнивание подписи", GCaption, true, "BottomAndLeft", null)
                 with
                 {
                     Options = CaptionOptions,
-                    Hint = "Передаётся в параметр выравнивания нативной команды B5… принтера (подпись рисует принтер).",
+                    Hint = "Нативная команда B5 рисует подпись по этому выравниванию; в растре Q подпись выводится вместе с кодом.",
                 },
         ],
 
@@ -863,11 +947,15 @@ public static class TwoDProperties
             {
                 EnabledWhen = v => v.GetValueOrDefault("Symbology") == "GS1ExpandedStacked",
             },
-            Select("CaptionAlignment", "Выравнивание подписи", GCaption, true, "BottomAndLeft", null)
+            Bool("bBuiltinFont", "Встроенный шрифт", GSym, true, true) with
+            {
+                Hint = "Включено — нативная команда принтера B6… (подпись печатает принтер). Выключено («Системный») — печать растром Q с выбранным системным шрифтом подписи.",
+            },
+            Select("CaptionAlignment", "Выравнивание", GCaption, true, "BottomAndLeft", null)
                 with
                 {
                     OptionsFor = v => IsEanComposite(v.GetValueOrDefault("Symbology")) ? CaptionJustifyOptions : CaptionOptions,
-                    Hint = "Передаётся в параметр выравнивания нативной команды B6… принтера (подпись рисует принтер). Для UPC/EAN доступны варианты по ширине.",
+                    Hint = "Нативная команда B6… рисует подпись по этому выравниванию; в растре Q подпись выводится вместе с кодом. Для UPC/EAN доступны варианты по ширине.",
                 },
         ],
         };
@@ -933,4 +1021,107 @@ public static class TwoDProperties
         DefaultValue = def,
         Options = options?.Select(o => new TwoDFieldOption(o.Value, o.Caption)).ToArray() ?? [],
     };
+    /// <summary>Строка новой боковой панели 2D (без категорий-заголовков).
+    /// Kind: "fields" (одно/два поля или Direction), "aztecRadio" (радио с опциональным инлайн-числом), "gs1FontMode" (пара переключателей шрифта + кнопка «Шрифт»).</summary>
+    public sealed record TwoDPanelRow(string Kind, IReadOnlyList<string> Keys, IReadOnlyList<string> Labels,
+        string? RadioMode = null, string? InputKey = null, double InputMin = 0, double InputMax = 0);
+
+    public sealed record TwoDPanelLayout(IReadOnlyList<TwoDPanelRow> AboveData, IReadOnlyList<TwoDPanelRow> BelowData);
+
+    private static TwoDPanelRow PR(string key, string label) => new("fields", [key], [label]);
+    private static TwoDPanelRow PR2(string k1, string l1, string k2, string l2) => new("fields", [k1, k2], [l1, l2]);
+    private static TwoDPanelRow PRot() => PR("Direction", "Поворот");
+    private static TwoDPanelRow AR(string mode, string label, double lo = 0, double hi = 0) =>
+        new("aztecRadio", [], [label], mode, mode is "Percent" or "Compact" or "Full" ? "AztecEccValue" : null, lo, hi);
+
+    private static readonly TwoDPanelRow Gs1FontModeRow = new("gs1FontMode", [], []);
+    private static readonly TwoDPanelRow Gs1FontModeRow2 = new("gs1FontMode", [], []);
+
+    private static readonly IReadOnlyDictionary<string, TwoDPanelLayout> PanelLayouts = new Dictionary<string, TwoDPanelLayout>(StringComparer.Ordinal)
+    {
+        ["QRCode"] = new(
+            [PR2("Direction", "Поворот", "Multiple", "Увеличение")],
+            [
+                PR("bGS1", "GS1 QR Code"),
+                PR("Type", "Тип"),
+                PR2("QrcodeVersion", "Версия", "Mask", "Фактор маски"),
+                PR2("TextEncoding", "Кодировка текста", "Mode", "Режим"),
+                PR("CaptionAlignment", "Выравнивание подписи"),
+            ]),
+        ["DataMatrix"] = new(
+            [PR2("Direction", "Поворот", "Multiple", "Увеличение")],
+            [
+                PR("bGS1", "GS1 DataMatrix"),
+                PR("IsRect", "Прямоугольная матрица (Rect)"),
+                PR("DataMatrixFormat", "Размер матрицы"),
+                PR("CodePage", "Кодировка текста"),
+                PR("CaptionAlignment", "Выравнивание подписи"),
+            ]),
+        ["Pdf417"] = new(
+            [PRot()],
+            [
+                PR("Symbology", "Символика"),
+                PR2("Columns", "Столбцов", "Rows", "Строк"),
+                PR("ErrorCorrectionLevel", "Коррекция ошибок"),
+                PR2("Width", "Ширина узкой полосы", "Height", "Высота узкой полосы"),
+            ]),
+        ["CodaBlockF"] = new(
+            [PRot()],
+            [
+                PR2("Narrow", "Узкий модуль", "Height", "Высота строки"),
+                PR("ColsPerRow", "Кол-во символов в строке"),
+            ]),
+        ["Aztec"] = new(
+            [PR2("Direction", "Поворот", "Multiple", "Увеличение")],
+            [
+                PR("bMenu", "Меню символ"),
+                PR("bECIC", "В данных есть коды ECIC"),
+                AR("Default", "Исправление ошибок по умолчанию"),
+                AR("Percent", "Процент коррекции ошибок (1-99%)", 1, 99),
+                AR("Compact", "Компактный символ (1-4 слоя)", 1, 4),
+                AR("Full", "Символ полного диапазона (1-32)", 1, 32),
+                AR("Rune", "Символ руны"),
+            ]),
+        ["MicroPdf417"] = new(
+            [PRot()],
+            [PR2("Width", "Ширина узкой полосы", "Height", "Высота узкой полосы")]),
+        ["HanXin"] = new(
+            [PR2("Direction", "Поворот", "Multiple", "Увеличение")],
+            [
+                PR2("Version", "Версия", "ErrorCorrectionLevel", "Коррекция ошибок"),
+                PR("Encoding", "Режим кодирования"),
+            ]),
+        ["DotCode"] = new(
+            [PR2("Direction", "Поворот", "Multiple", "Увеличение")],
+            [PR("ModuleShape", "Форма модуля")]),
+        ["MaxiCode"] = new(
+            [PRot()],
+            [
+                PR("Mode", "Режим MaxiCode"),
+                PR2("SymbolIndex", "Номер символа", "SymbolCount", "Кол-во символов в наборе"),
+                PR("PostalCode", "Почтовый индекс"),
+                PR2("CountryCode", "Код страны", "Class", "Класс"),
+            ]),
+        ["GS1DataBar"] = new(
+            [PRot()],
+            [
+                PR("Symbology", "Символика DataBar"),
+                PR("SegmentsPerRow", "Сегментов в строке"),
+                Gs1FontModeRow,
+                PR2("Narrow", "Ширина полосы", "Height", "Высота полос"),
+                PR("CaptionAlignment", "Выравнивание"),
+            ]),
+        ["GS1Composite"] = new(
+            [PRot()],
+            [
+                PR("Symbology", "Символика"),
+                PR("SegmentsPerRow", "Сегментов в строке"),
+                Gs1FontModeRow2,
+                PR2("Narrow", "Ширина полосы", "Height", "Высота полос"),
+                PR("CaptionAlignment", "Выравнивание"),
+            ]),
+    };
+
+    public static TwoDPanelLayout PanelLayout(string typeName) =>
+        PanelLayouts.GetValueOrDefault(typeName) ?? new TwoDPanelLayout([PRot()], []);
 }

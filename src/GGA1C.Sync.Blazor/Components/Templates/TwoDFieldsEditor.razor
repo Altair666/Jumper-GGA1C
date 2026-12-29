@@ -1,6 +1,8 @@
 @using System.Globalization
 @using GGA1C.Sync.Printing.GoLabel.Ezpx
 @using TwoDProps = GGA1C.Sync.Printing.GoLabel.Ezpx.TwoDProperties
+@using TwoDPanelRow = GGA1C.Sync.Printing.GoLabel.Ezpx.TwoDProperties.TwoDPanelRow
+@using TwoDPanelLayout = GGA1C.Sync.Printing.GoLabel.Ezpx.TwoDProperties.TwoDPanelLayout
 
 @* Поля настроек 2D из единого описания TwoDProperties. В боковой панели (Panel=true) — только
    InPanel и в элементах MudBlazor; в диалоге (Panel=false) — все видимые поля, сгруппированные
@@ -8,13 +10,18 @@
 
 @if (Panel)
 {
-    @foreach (var group in VisibleGroups)
+    var panelLayout = TwoDProps.PanelLayout(TypeName);
+    @foreach (var row in panelLayout.AboveData)
     {
-        <MudText @key="group.Key" Typo="Typo.subtitle2" Class="mt-2">@group.Key</MudText>
-        @foreach (var f in group)
-        {
-            <div @key="f.Key">@PanelField(f)</div>
-        }
+        <div @key="row">@PanelRowFragment(row)</div>
+    }
+    @if (DataContent != null)
+    {
+        @DataContent
+    }
+    @foreach (var row in panelLayout.BelowData)
+    {
+        <div @key="row">@PanelRowFragment(row)</div>
     }
 }
 else
@@ -44,6 +51,16 @@ else
     /// <summary>Множитель точек → отображаемые единицы (1 для точек, mm/точка для миллиметров).</summary>
     [Parameter] public double UnitsPerDot { get; set; } = 1;
     [Parameter] public string Unit { get; set; } = "точ.";
+    /// <summary>Угол поворота выбранного 2D объекта (строки PanelLayout с ключом Direction).</summary>
+    [Parameter] public int Rotation { get; set; }
+    [Parameter] public bool RotationEditable { get; set; } = true;
+    [Parameter] public EventCallback<int> RotationChanged { get; set; }
+    /// <summary>Поле «Данные», которое размещается строго между блоками над/под данными.</summary>
+    [Parameter] public RenderFragment? DataContent { get; set; }
+    [Parameter] public EventCallback<string> AztecModeChanged { get; set; }
+    [Parameter] public EventCallback Gs1FontPick { get; set; }
+
+    private string _radioGroupName = "aztec-ecc-" + Guid.NewGuid().ToString("N")[..8];
 
     private IEnumerable<IGrouping<string, TwoDFieldSpec>> VisibleGroups =>
         TwoDProps.FieldsFor(TypeName)
@@ -55,7 +72,7 @@ else
 
     private bool IsDisabled(TwoDFieldSpec f) => Disabled || !f.IsEnabled(Values);
 
-    private string LabelOf(TwoDFieldSpec f) => f.InDots ? $"{f.Label}, {Unit}" : f.Label;
+    private string LabelOf(TwoDFieldSpec f, string? labelOverride = null) => f.InDots ? $"{labelOverride ?? f.Label}, {Unit}" : labelOverride ?? f.Label;
 
     private double Scale(TwoDFieldSpec f) => f.InDots ? (UnitsPerDot > 0 ? UnitsPerDot : 1) : 1;
 
@@ -93,14 +110,118 @@ else
         await OnNumericAsync(f, value);
     }
 
-    private RenderFragment PanelField(TwoDFieldSpec f) => builder =>
+    private TwoDFieldSpec? ByKeyOrNull(string key) =>
+        TwoDProps.FieldsFor(TypeName).FirstOrDefault(f => f.Key == key);
+
+    private string AztecMode => Values.TryGetValue("AztecEccMode", out var m) ? m : "Default";
+
+    private string AztecInlineValue(TwoDPanelRow row) =>
+        row.InputKey != null && Values.TryGetValue(row.InputKey, out var v) ? v : "1";
+
+    private double AztecInlineNumber(TwoDPanelRow row) =>
+        double.TryParse(AztecInlineValue(row), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : row.InputMin;
+
+    private async Task OnRotationSelectedAsync(int degrees) => await RotationChanged.InvokeAsync(degrees);
+
+    private async Task OnAztecRadioAsync(string? mode)
+    {
+        if (string.IsNullOrEmpty(mode) || mode == AztecMode) return;
+        await AztecModeChanged.InvokeAsync(mode);
+    }
+
+    private async Task OnAztecInlineValueAsync(TwoDPanelRow row, double value)
+    {
+        if (row.InputKey == null || AztecMode != row.RadioMode) return;
+        var n = Math.Clamp((int)Math.Round(value, MidpointRounding.AwayFromZero), (int)row.InputMin, (int)row.InputMax);
+        var text = n.ToString(CultureInfo.InvariantCulture);
+        if (text != AztecInlineValue(row)) await Emit(row.InputKey, text);
+    }
+
+    private Task OnBuiltinFontSwitchAsync(bool v) => Emit("bBuiltinFont", v ? "true" : "false");
+    private Task OnSystemFontSwitchAsync(bool v) => Emit("bBuiltinFont", v ? "false" : "true");
+
+    private RenderFragment PanelItemInner(string key, string label) => @<div>
+        @if (key == "Direction")
+        {
+            <MudSelect T="int" Label="@label" Value="@Rotation" ValueChanged="OnRotationSelectedAsync"
+                       Disabled="@(Disabled || !RotationEditable)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-1">
+                @foreach (var degrees in new[] { 0, 90, 180, 270 })
+                {
+                    <MudSelectItem T="int" Value="@degrees">@(degrees)°</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        else if (ByKeyOrNull(key) is { } f)
+        {
+            @PanelField(f, label)
+        }
+    </div>;
+
+    private RenderFragment PanelRowFragment(TwoDPanelRow row) => @<div>
+        @switch (row.Kind)
+        {
+            case "fields" when row.Keys.Count >= 2:
+                <div class="sync-prop-row">
+                    <div>@PanelItemInner(row.Keys[0], row.Labels[0])</div>
+                    <div>@PanelItemInner(row.Keys[1], row.Labels[1])</div>
+                </div>
+                break;
+            case "fields":
+                <div>@PanelItemInner(row.Keys[0], row.Labels[0])</div>
+                break;
+            case "aztecRadio":
+                {
+                    bool selected = AztecMode == row.RadioMode;
+                    <div style="display:flex;align-items:center;gap:6px;margin:0 0 4px 0;">
+                        <label class="linear-barcode-check" style="margin:0;flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;cursor:pointer;">
+                            <input type="radio" name="@_radioGroupName" checked="@selected" disabled="@Disabled"
+                                   @onchange="() => OnAztecRadioAsync(row.RadioMode)" />
+                            <span>@row.Labels[0]</span>
+                        </label>
+                        @if (row.InputKey != null)
+                        {
+                            <div style="width:88px;flex:0 0 88px;" data-aztec-ecc-input="@row.RadioMode">
+                                <MudNumericField T="double" Value="@AztecInlineNumber(row)"
+                                                 ValueChanged="v => OnAztecInlineValueAsync(row, v)"
+                                                 Min="@row.InputMin" Max="@row.InputMax" Format="0" Step="1"
+                                                 Disabled="@(Disabled || !selected)" Variant="Variant.Outlined"
+                                                 Margin="Margin.Dense" HideSpinButtons="true" />
+                            </div>
+                        }
+                        else if (row.RadioMode == "Rune")
+                        {
+                            <small class="mud-text-secondary" style="white-space:nowrap;">0–255 в «Данные»</small>
+                        }
+                    </div>
+                    break;
+                }
+            case "gs1FontMode":
+                {
+                    bool builtin = Values.TryGetValue("bBuiltinFont", out var bf) ? bf == "true" : true;
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px;">
+                        <MudSwitch T="bool" Label="Встроенный шрифт" Color="Color.Primary" Size="Size.Small"
+                                   Disabled="@Disabled" Value="@builtin" ValueChanged="OnBuiltinFontSwitchAsync" />
+                        <MudSwitch T="bool" Label="Системный" Color="Color.Primary" Size="Size.Small"
+                                   Disabled="@Disabled" Value="@(!builtin)" ValueChanged="OnSystemFontSwitchAsync" />
+                        @if (!builtin)
+                        {
+                            <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@Disabled"
+                                       Style="margin-left:auto;" OnClick="() => Gs1FontPick.InvokeAsync()">Шрифт</MudButton>
+                        }
+                    </div>
+                    break;
+                }
+        }
+    </div>;
+
+    private RenderFragment PanelField(TwoDFieldSpec f, string? labelOverride = null) => builder =>
     {
         var seq = 0;
         switch (f.Kind)
         {
             case TwoDFieldKind.Bool:
                 builder.OpenComponent<MudSwitch<bool>>(seq++);
-                builder.AddAttribute(seq++, "Label", f.Label);
+                builder.AddAttribute(seq++, "Label", labelOverride ?? f.Label);
                 builder.AddAttribute(seq++, "Color", Color.Primary);
                 builder.AddAttribute(seq++, "Size", Size.Small);
                 builder.AddAttribute(seq++, "Disabled", IsDisabled(f));
@@ -110,7 +231,7 @@ else
                 break;
             case TwoDFieldKind.Select:
                 builder.OpenComponent<MudSelect<string>>(seq++);
-                builder.AddAttribute(seq++, "Label", f.Label);
+                builder.AddAttribute(seq++, "Label", labelOverride ?? f.Label);
                 builder.AddAttribute(seq++, "Variant", Variant.Outlined);
                 builder.AddAttribute(seq++, "Margin", Margin.Dense);
                 builder.AddAttribute(seq++, "Class", "mb-1");
@@ -131,19 +252,19 @@ else
                 break;
             case TwoDFieldKind.Text:
                 builder.OpenComponent<MudTextField<string>>(seq++);
-                builder.AddAttribute(seq++, "Label", f.Label);
+                builder.AddAttribute(seq++, "Label", labelOverride ?? f.Label);
                 builder.AddAttribute(seq++, "Variant", Variant.Outlined);
                 builder.AddAttribute(seq++, "Margin", Margin.Dense);
                 builder.AddAttribute(seq++, "Class", "mb-1");
                 builder.AddAttribute(seq++, "Disabled", IsDisabled(f));
                 builder.AddAttribute(seq++, "Value", Raw(f));
-                builder.AddAttribute(seq++, "Immediate", true);
+                builder.AddAttribute(seq++, "Immediate", false);
                 builder.AddAttribute(seq++, "ValueChanged", EventCallback.Factory.Create<string>(this, v => Emit(f.Key, v ?? "")));
                 builder.CloseComponent();
                 break;
             default:
                 builder.OpenComponent<MudNumericField<double>>(seq++);
-                builder.AddAttribute(seq++, "Label", LabelOf(f));
+                builder.AddAttribute(seq++, "Label", LabelOf(f, labelOverride));
                 builder.AddAttribute(seq++, "Variant", Variant.Outlined);
                 builder.AddAttribute(seq++, "Margin", Margin.Dense);
                 builder.AddAttribute(seq++, "Class", "mb-1");

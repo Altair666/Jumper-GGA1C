@@ -114,7 +114,7 @@ public class TwoDDialogLayoutTests
             if (typeName is "GS1DataBar" or "GS1Composite")
             {
                 placed.Add("CaptionAlignment"); // вкладка «Текст» → GroupAlignment
-                if (typeName == "GS1DataBar") placed.Add("bBuiltinFont"); // вкладка «Текст» → Настройка шрифта
+                if (typeName is "GS1DataBar" or "GS1Composite") placed.Add("bBuiltinFont"); // вкладка «Текст» → Настройка шрифта
             }
 
             // bRemovePreZeroAndEmpty и bReplaceSpecialCharFromDB стоят на вкладке «Основные настройки».

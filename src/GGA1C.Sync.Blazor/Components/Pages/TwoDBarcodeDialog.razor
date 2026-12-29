@@ -124,7 +124,7 @@
                                 @FieldRow(ByKey("CaptionAlignment"), "Выравнивание")
                             </div>
                         </fieldset>
-                        @if (TypeName == "GS1DataBar")
+                        @if (TypeName is "GS1DataBar" or "GS1Composite")
                         {
                             <fieldset>
                                 <legend>Настройка шрифта</legend>
@@ -281,13 +281,6 @@
                    Disabled="@IsDisabled(f)" Value="@IsTrue(f)" ValueChanged="v => OnSwitchChanged(f, v)" />
     </span>;
 
-    private RenderFragment BoolCheck(TwoDFieldSpec f, string? label) => @<div @key="f.Key">
-        <label class="linear-barcode-check" title="@f.Hint">
-            <input type="checkbox" checked="@IsTrue(f)" disabled="@IsDisabled(f)" @onchange="e => OnFieldBool(f, e)" />
-            <span>@(label ?? f.Label)</span>
-        </label>
-    </div>;
-
     private RenderFragment SymbologyRow(TwoDLayoutRow row) => @<div>
         @switch (row.Kind)
         {
@@ -304,10 +297,11 @@
                 }
             case "check":
                 {
+                    // Переключалки (MudSwitch общего стиля twod-switch) вместо чекбоксов — 1.0.44.
                     var cf = ByKey(row.Keys[0]);
                     if (cf.IsVisible(_props))
                     {
-                        <div class="twod-row-wrap">@BoolCheck(cf, row.Label)</div>
+                        <div class="twod-switches-inline" @key="cf.Key">@SwitchControl(cf, row.Label)</div>
                     }
                     break;
                 }

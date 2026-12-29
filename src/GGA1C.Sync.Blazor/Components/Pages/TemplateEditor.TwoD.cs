@@ -112,13 +112,24 @@ public partial class TemplateEditor
     private Task SetTwoDRotationAsync(TemplateEditorShapeDto shape, int degrees) =>
         SetTextPropertyAsync(shape, s => s.RotationDegrees = degrees);
 
-    private async Task SetTwoDPanelValueAsync((string Key, string Value) change)
+    private async Task SetTwoDPanelValueAsync(TemplateEditorShapeDto shape, (string Key, string Value) change)
     {
-        if (Selected is not { } shape || Busy || shape.Locked || !TwoDBarcode.IsTwoD(shape.TypeName)) return;
-        if (!shape.TwoDProperties.TryGetValue(change.Key, out var current) || current == change.Value) return;
+        if (Busy || shape.Locked || !TwoDBarcode.IsTwoD(shape.TypeName)) return;
+        if (shape.TwoDProperties.TryGetValue(change.Key, out var current) && current == change.Value) return;
         try
         {
-            shape.TwoDProperties = TwoDProps.WithValue(shape.TypeName, shape.TwoDProperties, change.Key, change.Value);
+            var next = TwoDProps.WithValue(shape.TypeName, shape.TwoDProperties, change.Key, change.Value);
+            if (change.Key == "bBuiltinFont" && change.Value == "false" && shape.TypeName is "GS1DataBar" or "GS1Composite"
+                && TwoDProps.CaptionFontValues(next.GetValueOrDefault("CaptionFontCmd")).Points > 16)
+                next = TwoDProps.WithValue(shape.TypeName, next, "CaptionFontCmd", "Microsoft Sans Serif,11");
+
+            // При смене подтипа GS1DataBar/Composite данные прежнего подтипа часто невалидны (длина/контрольный разряд):
+            // подставляем штатный образец GoLabel для нового типа, чтобы код не исчезал с этикетки.
+            if (change.Key == "Symbology" && shape.TypeName is "GS1DataBar" or "GS1Composite" && !shape.HasLinkedData
+                && !TwoDProps.CanEncodeForSymbology(shape.TypeName, next.GetValueOrDefault("Symbology", change.Value), next, shape.Data))
+                shape.Data = TwoDProps.SampleData(shape.TypeName, next);
+
+            shape.TwoDProperties = next;
         }
         catch (InvalidOperationException ex)
         {
@@ -128,10 +139,61 @@ public partial class TemplateEditor
         await RefreshDataPreviewAsync(shape, debounce: true);
     }
 
+    private Task SetTwoDBuiltinFontPanelAsync(TemplateEditorShapeDto shape, bool value) =>
+        SetTwoDPanelValueAsync(shape, ("bBuiltinFont", value ? "true" : "false"));
+
+    private Task SetTwoDPaddingPanelAsync(TemplateEditorShapeDto shape, bool value) =>
+        SetTwoDPanelValueAsync(shape, ("bRemovePreZeroAndEmpty", value ? "true" : "false"));
+
+    private async Task OnAztecModePanelAsync(TemplateEditorShapeDto shape, string mode)
+    {
+        if (Busy || shape.Locked || shape.TypeName != "Aztec") return;
+        var next = TwoDProps.WithValue(shape.TypeName, shape.TwoDProperties, "AztecEccMode", mode);
+        // Rune берёт номер руны 0..255 из поля «Данные» — если там обычный текст, подставляем 1, чтобы руна сразу построилась.
+        if (mode == "Rune" && !shape.HasLinkedData && !TwoDBarcode.IsValidRuneData(shape.Data))
+            shape.Data = "1";
+        shape.TwoDProperties = next;
+        await RefreshDataPreviewAsync(shape, debounce: true);
+    }
+
+    private bool _twodFontOpen;
+
+    private async Task OpenTwoDCaptionFontAsync(TemplateEditorShapeDto shape)
+    {
+        if (_twodFontOpen || Busy || shape.Locked || shape.TypeName is not ("GS1DataBar" or "GS1Composite")) return;
+        var (family, points, style) = TwoDProps.CaptionFontValues(shape.TwoDProperties.GetValueOrDefault("CaptionFontCmd"));
+        var settings = new TemplateEditorBarcodeSettingsDto(0, "BottomAndLeft", false, 0f, family, points, style);
+        _twodFontOpen = true;
+        try
+        {
+            var dialog = await DialogService.ShowAsync<BarcodeCaptionFontDialog>("Выбрать шрифт",
+                new DialogParameters<BarcodeCaptionFontDialog> { { d => d.Original, settings } },
+                new DialogOptions { CloseOnEscapeKey = true, FullWidth = true, MaxWidth = MaxWidth.Small });
+            if (await dialog.Result is { Canceled: false, Data: TemplateEditorBarcodeSettingsDto result })
+            {
+                var cmd = TwoDProps.MakeCaptionFontCmd(result.FontFamily, result.FontPoints, result.FontStyle);
+                await SetTwoDPanelValueAsync(shape, ("CaptionFontCmd", cmd));
+            }
+        }
+        catch (Exception ex)
+        {
+            await Notify.Error(ex.Message);
+        }
+        finally
+        {
+            _twodFontOpen = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
     private static string TwoDPreviewNote(TemplateEditorShapeDto shape)
     {
+        if (shape.TypeName == "Aztec" && shape.TwoDProperties.GetValueOrDefault("AztecEccMode") == "Rune")
+            return "Символ Rune: в поле «Данные» укажите целое число от 0 до 255.";
         if (TwoDProps.HasPrinterVariables(shape.Data ?? ""))
             return "В данных переменные принтера (^F/^V/^C): значения подставятся при печати.";
+        if (shape.TypeName == "GS1Composite")
+            return "Для GS1 Composite нужны данные «основной|составной» (основной: UPC-A 11 цифр, UPC-E 6 цифр, EAN-13 12 цифр, EAN-8 7 цифр или полные с верным контрольным разрядом).";
         return "Предпросмотр не построен — проверьте данные и настройки символики в окне по двойному клику.";
     }
 }

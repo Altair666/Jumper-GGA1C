@@ -219,7 +219,18 @@ public partial class TwoDBarcodeDialog : IDisposable
             return Task.CompletedTask;
         }
         _sample = TwoDProps.SampleData(TypeName, _props);
+        // Смена подтипа GS1 Composite с данными прежнего типа: подставляем валидный штатный образец, чтобы предпросмотр не пустел.
+        if (TypeName == "GS1Composite" && key == "Symbology"
+            && !TwoDProps.CanEncodeForSymbology(TypeName, _props.GetValueOrDefault("Symbology", value), _props, WholeData))
+            PutSampleIntoParts(TwoDProps.SampleData(TypeName, _props));
         return PreviewAsync();
+    }
+
+    private void PutSampleIntoParts(string sample)
+    {
+        if (_parts.Count == 1 && _parts[0].Kind == 1) _parts[0] = new TemplateBarcodeDataPartDto(1, sample);
+        else if (_parts.Count < BarcodeDataParts.MaxParts) _parts.Add(new TemplateBarcodeDataPartDto(1, sample));
+        LeavePart();
     }
 
     private void OnLabelInput(ChangeEventArgs e) => _label = Text(e);
@@ -590,10 +601,7 @@ public partial class TwoDBarcodeDialog : IDisposable
 
     private void UseSample()
     {
-        var sample = TwoDProps.SampleData(TypeName, _props);
-        if (_parts.Count == 1 && _parts[0].Kind == 1) _parts[0] = new TemplateBarcodeDataPartDto(1, sample);
-        else if (_parts.Count < BarcodeDataParts.MaxParts) _parts.Add(new TemplateBarcodeDataPartDto(1, sample));
-        LeavePart();
+        PutSampleIntoParts(TwoDProps.SampleData(TypeName, _props));
         _ = PreviewAsync();
     }
 

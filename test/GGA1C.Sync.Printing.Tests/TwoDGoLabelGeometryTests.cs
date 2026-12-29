@@ -38,16 +38,16 @@ public class TwoDGoLabelGeometryTests
     {
         if (!OperatingSystem.IsWindows()) return;
         // GoLabel GS1DataBar: BarHeight = Narrow * 33 (для Omnidir) = 66 точек при Narrow=2, XML Height идёт только в EZPL B5.
-        TwoDBarcode.NaturalDotSize("GS1DataBar", "0061414199999", MakeEl("GS1DataBar", "Symbology=\"GS1Omnidir\" Narrow=\"2\" Height=\"24\"", "0061414199999"), 203)
+        TwoDBarcode.NaturalDotSize("GS1DataBar", "0061414199999", MakeEl("GS1DataBar", "CaptionAlignment=\"None\" Symbology=\"GS1Omnidir\" Narrow=\"2\" Height=\"24\"", "0061414199999"), 203)
             .ShouldBe((190, 66));
-        TwoDBarcode.NaturalDotSize("GS1DataBar", "0061414199999", MakeEl("GS1DataBar", "Symbology=\"GS1Omnidir\" Narrow=\"2\" Height=\"48\"", "0061414199999"), 203)
+        TwoDBarcode.NaturalDotSize("GS1DataBar", "0061414199999", MakeEl("GS1DataBar", "CaptionAlignment=\"None\" Symbology=\"GS1Omnidir\" Narrow=\"2\" Height=\"48\"", "0061414199999"), 203)
             .ShouldBe((190, 66));
 
         // SegmentsPerRow раньше вообще не передавался в движок — экран не реагировал на настройку «Сег. На строку».
         var seg2 = TwoDBarcode.NaturalDotSize("GS1DataBar", "0061414199999&G",
-            MakeEl("GS1DataBar", "Symbology=\"GS1ExpandedStacked\" Narrow=\"2\" SegmentsPerRow=\"2\"", "0061414199999&G"), 203).ShouldNotBeNull();
+            MakeEl("GS1DataBar", "CaptionAlignment=\"None\" Symbology=\"GS1ExpandedStacked\" Narrow=\"2\" SegmentsPerRow=\"2\"", "0061414199999&G"), 203).ShouldNotBeNull();
         var seg6 = TwoDBarcode.NaturalDotSize("GS1DataBar", "0061414199999&G",
-            MakeEl("GS1DataBar", "Symbology=\"GS1ExpandedStacked\" Narrow=\"2\" SegmentsPerRow=\"6\"", "0061414199999&G"), 203).ShouldNotBeNull();
+            MakeEl("GS1DataBar", "CaptionAlignment=\"None\" Symbology=\"GS1ExpandedStacked\" Narrow=\"2\" SegmentsPerRow=\"6\"", "0061414199999&G"), 203).ShouldNotBeNull();
         seg2.Width.ShouldBe(106);
         seg6.Width.ShouldBe(298);
     }
@@ -58,7 +58,7 @@ public class TwoDGoLabelGeometryTests
         if (!OperatingSystem.IsWindows()) return;
         // Компонент CC + разделитель + линейный символ при Narrow=2 и Omnidirectional CCA = 200x86 точек (раньше сжимался в 200x66).
         TwoDBarcode.NaturalDotSize("GS1Composite", "0061414199999|12",
-            MakeEl("GS1Composite", "Symbology=\"GS1Omnidirectional\" Narrow=\"2\" Height=\"0\"", "0061414199999|12"), 203)
+            MakeEl("GS1Composite", "CaptionAlignment=\"None\" Symbology=\"GS1Omnidirectional\" Narrow=\"2\" Height=\"0\"", "0061414199999|12"), 203)
             .ShouldBe((200, 86));
     }
 

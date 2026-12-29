@@ -61,7 +61,7 @@ public partial class PrintTemplateEditorAppService
             string note = native && cap != CaptionType.None
                 ? " Подпись под кодом выводит сам принтер в составе нативной команды."
                 : !native && cap != CaptionType.None
-                    ? " Внимание: в растровом режиме текст подписи не выводится."
+                    ? " Подпись выводится вместе с кодом (печать растром Q)."
                     : "";
             if (shape.TypeName == "QRCode" && !string.IsNullOrEmpty(shape.Element?.Attribute("LogoBase64")?.Value))
                 note += " Логотип выводится вместе с кодом растром Q.";
