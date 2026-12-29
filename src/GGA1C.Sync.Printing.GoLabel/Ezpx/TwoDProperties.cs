@@ -826,7 +826,10 @@ public static class TwoDProperties
             Select("Symbology", "Символика DataBar", GSym, true, "GS1Omnidir", null)
                 with { Options = DataBarNames.Zip(DataBarCaptions, (v, c) => new TwoDFieldOption(v, c)).ToArray() },
             Int("Narrow", "Узкий модуль (Narrow)", GSize, true, 1, 32, "2", inDots: true),
-            Int("Height", "Высота полос (0 — авто)", GSize, true, 0, 300, "24", inDots: true),
+            Int("Height", "Высота полос (0 — авто)", GSize, true, 0, 300, "24", inDots: true) with
+            {
+                Hint = "Высота полос в нативной команде B5 принтера. На экране, как в GoLabel2, высота полос = Narrow × множитель символики.",
+            },
             Int("SegmentsPerRow", "Сегментов в строке (2–20)", GSym, true, 2, 20, "4") with
             {
                 EnabledWhen = v => v.GetValueOrDefault("Symbology") == "GS1ExpandedStacked",
@@ -852,7 +855,10 @@ public static class TwoDProperties
             Select("Symbology", "Символика Composite", GSym, true, "GS1Omnidirectional", null)
                 with { Options = CompositeSymbologyOptions },
             Int("Narrow", "Узкий модуль (Narrow)", GSize, true, 1, 32, "2", inDots: true),
-            Int("Height", "Высота полос (0 — авто)", GSize, true, 0, 300, "0", inDots: true),
+            Int("Height", "Высота полос (0 — авто)", GSize, true, 0, 300, "0", inDots: true) with
+            {
+                Hint = "Высота в параметре нативной команды B6. На экране и в растре высота берётся из движка кода (как в GoLabel2).",
+            },
             Int("SegmentsPerRow", "Сегментов в строке (2–20)", GSym, true, 2, 20, "4") with
             {
                 EnabledWhen = v => v.GetValueOrDefault("Symbology") == "GS1ExpandedStacked",

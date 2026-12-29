@@ -174,7 +174,7 @@ public static class TwoDBarcode
     public static string CompositeSymbol(XElement? e) => BarcodeSymbols[CompositeTypeIndex(e)];
     public static string DataBarSymbol(XElement? e) => BarcodeSymbols[DatabarTypeIndex(e)];
 
-    // Множитель высоты полосы от Narrow (когда Height=0 — автоподбор высоты).
+    // Множитель высоты полосы от Narrow — как BarHeight = Narrow * mult в InitializeBarcodeGraphics GoLabel.
     private static int DatabarHeightMultiplier(XElement? e) => DatabarTypeIndex(e) switch
     {
         1 => 13, 2 => 34, 3 => 33, 4 => 12, 5 or 6 => 34, _ => 33,
@@ -259,6 +259,11 @@ public static class TwoDBarcode
                 opt.Pdf417Columns = Math.Clamp(IntVal(e, "Columns", 3), 1, 30);
                 opt.Pdf417Rows = Math.Clamp(IntVal(e, "Rows", 3), 3, 90);
                 opt.Pdf417ErrorCorrection = Math.Clamp(IntVal(e, "ErrorCorrectionLevel", 1), 0, 8);
+                // Pdf417.InitializeBarcodeGraphics у GoLabel: BarWidth = Width/dpi, BarRatio = Height (EZPL)
+                // -> высота строки = Height * Width точек, как и у принтера по команде P.
+                var narrow = PdfNarrowDots(e);
+                opt.BarWidth = narrow / 96.0;
+                opt.BarRatio = Math.Max(1f, FloatVal(e, "Height", 4));
                 var sym = Val(e, "Symbology", "Pdf417") == "MacroPdf417" ? Symbology.MacroPdf417 : Symbology.Pdf417;
                 return new Spec(sym, data, opt);
             }
@@ -266,6 +271,10 @@ public static class TwoDBarcode
             {
                 var mode = IntVal(e, "Mode", 3);
                 opt.MicroPdf417Version = MicroPdfMpv[mode is >= 0 and < 34 ? mode : 3];
+                // MicroPdf417 у GoLabel: BarWidth = Width/dpi, BarRatio = Height/Width -> строка высотой Height точек.
+                var narrow = PdfNarrowDots(e);
+                opt.BarWidth = narrow / 96.0;
+                opt.BarRatio = Math.Max(1f, FloatVal(e, "Height", 4)) / narrow;
                 return new Spec(Symbology.MicroPdf417, data, opt);
             }
             case "MaxiCode":
@@ -299,6 +308,11 @@ public static class TwoDBarcode
                 };
                 var t = DatabarTypeIndex(e);
                 var code = t is 5 or 6 ? data.Replace("&G", "È") : data;
+                // На экране GoLabel берёт BarHeight = Narrow * mult (XML Height идёт только в параметр высоты B5).
+                var narrow = DatabarNarrowDots(e);
+                opt.BarWidth = narrow / 96.0;
+                opt.BarHeight = narrow * DatabarHeightMultiplier(e) / 96.0;
+                opt.SegmentsPerRow = Math.Min(IntVal(e, "SegmentsPerRow", 4), 20);
                 return new Spec(syms[t], code, opt);
             }
             case "GS1Composite":
@@ -313,6 +327,13 @@ public static class TwoDBarcode
                 };
                 var t = CompositeTypeIndex(e);
                 var code = t is 5 or 6 ? data.Replace("&G", "È") : data;
+                // GS1Composite.InitializeBarcodeGraphics у GoLabel: BarWidth = Narrow/dpi,
+                // BarHeight = BarWidth * mult, BarRatio = 3.0, SegmentsPerRow без ограничения (сам движок проверяет 2..22 чётное).
+                var narrow = DatabarNarrowDots(e);
+                opt.BarWidth = narrow / 96.0;
+                opt.BarHeight = narrow * CompositeHeightMultiplier(e) / 96.0;
+                opt.BarRatio = 3.0;
+                opt.SegmentsPerRow = IntVal(e, "SegmentsPerRow", 4);
                 return new Spec(syms[t], code, opt);
             }
             default:
@@ -326,6 +347,10 @@ public static class TwoDBarcode
         if (i >= 0) return i;
         return int.TryParse(raw, out var n) && n >= 0 && n < names.Length ? n : 0;
     }
+
+    private static int PdfNarrowDots(XElement? e) => Math.Clamp((int)Math.Round(FloatVal(e, "Width", 2)), 1, 64);
+
+    private static int DatabarNarrowDots(XElement? e) => Math.Clamp((int)Math.Round(FloatVal(e, "Narrow", 2)), 1, 64);
 
     private static string HexTilde(byte[] bytes, bool upper)
     {
@@ -349,26 +374,16 @@ public static class TwoDBarcode
         var spanX = Math.Max(1e-9, maxX - minX);
         var spanY = Math.Max(1e-9, maxY - minY);
 
-        if (typeName is "Pdf417" or "MicroPdf417")
+        if (typeName is "Pdf417" or "MicroPdf417" or "GS1DataBar" or "GS1Composite")
         {
-            var narrow = Math.Clamp((int)Math.Round(FloatVal(e, "Width", 2)), 1, 64);
-            var rowH = Math.Clamp((int)Math.Round(FloatVal(e, "Height", 4)), 1, 128);
+            // BuildSpec задаёт BarWidth = narrow/96 дюйма (ModuleUnit = узкая полоса), поэтому единый масштаб sx = sy
+            // сохраняет пропорции прямоугольников движка (как GDI у GoLabel) и переводит их в целые точки:
+            // у PDF417 строка = Height*Width точек, у MicroPdf417 = Height точек, у GS1Composite не сжимается CC+разделитель.
+            var narrow = typeName is "GS1DataBar" or "GS1Composite" ? DatabarNarrowDots(e) : PdfNarrowDots(e);
             var unitX = Math.Max(1e-9, r.ModuleUnit);
-            var unitY = Math.Max(1e-9, r.Rects.Where(x => x.Height > 1e-9).Min(x => x.Height));
-            sx = narrow / unitX;
-            sy = rowH / unitY;
-            wDots = Math.Round(spanX * sx);
-            hDots = Math.Round(spanY * sy);
-        }
-        else if (typeName is "GS1DataBar" or "GS1Composite")
-        {
-            var narrow = Math.Clamp((int)Math.Round(FloatVal(e, "Narrow", 2)), 1, 64);
-            var hAttr = (int)Math.Round(FloatVal(e, "Height", 0));
-            var barH = hAttr > 0 ? Math.Clamp(hAttr, 1, 512) : narrow * (typeName == "GS1DataBar" ? DatabarHeightMultiplier(e) : CompositeHeightMultiplier(e));
-            sx = narrow / Math.Max(1e-9, r.ModuleUnit);
-            sy = barH / spanY;
-            wDots = Math.Round(spanX * sx);
-            hDots = barH;
+            sx = sy = narrow / unitX;
+            wDots = Math.Max(1.0, Math.Round(spanX * sx));
+            hDots = Math.Max(1.0, Math.Round(spanY * sy));
         }
         else if (typeName == "MaxiCode")
         {
@@ -507,10 +522,8 @@ public static class TwoDBarcode
             var h = Math.Max(1, y1 - y0);
             if (dotCodeCircle)
             {
-                var d = Math.Max(1.5, Math.Min(w, h) * 0.84);
-                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                g.FillEllipse(Brushes.Black, (float)(x0 + (w - d) / 2), (float)(y0 + (h - d) / 2), (float)d, (float)d);
-                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                // Нативный GDI SDK рисует FillEllipse на всю ячейку модуля (без сжатия 0.84 и без сглаживания).
+                g.FillEllipse(Brushes.Black, x0, y0, w, h);
             }
             else
             {
@@ -622,7 +635,12 @@ public static class TwoDBarcode
         if (k <= 0 || !float.IsFinite(k)) return null;
 
         var e = shape.Element;
-        if (shape.TypeName is "Pdf417" or "MicroPdf417")
+        if (shape.TypeName == "Pdf417")
+        {
+            // Высота строки PDF417 пропорциональна Width*Height, поэтому для равномерного масштаба меняем Width.
+            SetAttr(e, "Width", Math.Clamp((int)Math.Round(FloatVal(e, "Width", 2) * k), 1, 64).ToString(CultureInfo.InvariantCulture));
+        }
+        else if (shape.TypeName == "MicroPdf417")
         {
             SetAttr(e, "Width", Math.Clamp((int)Math.Round(FloatVal(e, "Width", 2) * k), 1, 64).ToString(CultureInfo.InvariantCulture));
             SetAttr(e, "Height", Math.Clamp((int)Math.Round(FloatVal(e, "Height", 4) * k), 1, 128).ToString(CultureInfo.InvariantCulture));

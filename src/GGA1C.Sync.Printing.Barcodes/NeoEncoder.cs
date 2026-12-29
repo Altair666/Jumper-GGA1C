@@ -250,6 +250,7 @@ public sealed class NeoEncodeOptions
     public double? BarWidth;
     public double? BarHeight;
     public double? BarRatio;
+    public int? SegmentsPerRow;
 
     public int? AztecErrorCorrection;
     public int? AztecFormat;
@@ -291,6 +292,7 @@ public sealed class NeoEncodeOptions
         if (BarWidth is { } bw) e.mth_728(bw);
         if (BarHeight is { } bh) e.mth_726(bh);
         if (BarRatio is { } br) e.mth_730(br);
+        if (SegmentsPerRow is { } segRow) e.mth_896(segRow);
 
         if (AztecErrorCorrection is { } azEcc) e.mth_862(azEcc);
         if (AztecFormat is { } azFmt) e.mth_860((AztecCodeFormat)azFmt);
