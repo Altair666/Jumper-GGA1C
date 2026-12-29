@@ -37,15 +37,19 @@ public static class VectorPathTrace
         System.Runtime.InteropServices.Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
         argb.UnlockBits(data);
 
-        // Активные вертикальные отрезки: ключ y0 → (начальный столбец, конец y1).
-        var active = new Dictionary<int, (int X0, int Y1)>();
+        // Активные вертикальные отрезки: ключ y0 → экземпляр текущего отрезка.
+        // Сравнение по ссылке (а не ContainsKey по y0): когда широкая полоса сужается до
+        // более короткого отрезка с тем же y0 (например, левая грань finder-квадрата QR),
+        // новый отрезок занимает тот же ключ y0 — без проверки ссылки старый отрезок терялся
+        // и модули штрихкода пропадали на канве (1.0.42).
+        var active = new Dictionary<int, Run>();
         var rects = new List<(int X, int Y, int W, int H)>();
         // Порог яркости 128 в единицах (R*299+G*587+B*114), т.е. 128*1000; подложка белая.
 
         for (int x = 0; x < width; x++)
         {
             int rowOffset = x * 4;
-            var next = new Dictionary<int, (int X0, int Y1)>();
+            var next = new Dictionary<int, Run>();
             int y = 0;
             while (y < height)
             {
@@ -56,11 +60,11 @@ public static class VectorPathTrace
                 if (active.TryGetValue(y0, out var prev) && prev.Y1 == y)
                     next[y0] = prev;
                 else
-                    next[y0] = (x, y);
+                    next[y0] = new Run(x, y);
             }
             foreach (var pair in active)
             {
-                if (!next.ContainsKey(pair.Key))
+                if (!next.TryGetValue(pair.Key, out var cur) || !ReferenceEquals(cur, pair.Value))
                     rects.Add((pair.Value.X0, pair.Key, x - pair.Value.X0, pair.Value.Y1 - pair.Key));
             }
             active = next;
@@ -81,6 +85,12 @@ public static class VectorPathTrace
               .Append('z');
         }
         return sb.Length == 0 ? null : sb.ToString();
+    }
+
+    private sealed class Run(int x0, int y1)
+    {
+        public readonly int X0 = x0;
+        public readonly int Y1 = y1;
     }
 
     private static bool IsDark(byte[] p, int i)
