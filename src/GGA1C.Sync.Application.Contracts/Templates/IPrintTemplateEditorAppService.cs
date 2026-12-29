@@ -45,7 +45,7 @@ public interface IPrintTemplateEditorAppService : IApplicationService
     Task<TemplateBarcodePreviewDto> PreviewBarcodeEditAsync(TemplateEditorBarcodePreviewDto input);
 
     /// <summary>Применить диалог к существующему объекту, не меняя его слой и позицию.</summary>
-    Task<TemplateEditorDto> UpdateBarcodeAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorNewBarcodeDto draft);
+    Task<TemplateEditorDto> UpdateBarcodeAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorNewBarcodeDto draft, string?[]? previewRecord = null);
 
     /// <summary>Прочитать настройки 2D-штрихкода для диалога по двойному клику.</summary>
     Task<TemplateEditorTwoDDraftDto> OpenTwoDAsync(TemplateEditorBarcodeTargetDto target);
@@ -54,11 +54,11 @@ public interface IPrintTemplateEditorAppService : IApplicationService
     Task<TemplateTwoDPreviewDto> PreviewTwoDEditAsync(TemplateTwoDPreviewInputDto input);
 
     /// <summary>Применить диалог 2D и сохранить новой версией (по кнопке ОК), позицию не меняет.</summary>
-    Task<TemplateEditorDto> UpdateTwoDAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorTwoDDraftDto draft);
+    Task<TemplateEditorDto> UpdateTwoDAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorTwoDDraftDto draft, string?[]? previewRecord = null);
 
     Task<TemplateEditorTextDraftDto> OpenTextAsync(TemplateEditorBarcodeTargetDto target);
     Task<TemplateTextPreviewDto> PreviewTextEditAsync(TemplateTextPreviewInputDto input);
-    Task<TemplateEditorDto> UpdateTextAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorTextDraftDto draft);
+    Task<TemplateEditorDto> UpdateTextAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorTextDraftDto draft, string?[]? previewRecord = null);
 
     /// <summary>Содержимое текущего файла — для скачивания из редактора.</summary>
     Task<PrintTemplateFileDto> DownloadAsync(int templateId);
@@ -640,4 +640,7 @@ public class TemplatePreviewDto
 
     /// <summary>Ширина самой длинной строки «Текста» принтера в точках после правок (П17.10).</summary>
     public Dictionary<int, float> TextFrames { get; set; } = new();
+
+    /// <summary>Актуальный якорь объекта [X, Y] в точках после правок (пересчёт центра при повороте растров).</summary>
+    public Dictionary<int, float[]> Positions { get; set; } = new();
 }

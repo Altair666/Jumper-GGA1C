@@ -74,13 +74,16 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
             throw new UserFriendlyException("Файл шаблона изменился. Откройте редактор заново.");
         var file = await ReadFileAsync(template);
         var editor = EzpxEditor.Load(new MemoryStream(file));
+        var rotationSnapshots = CaptureRotationSnapshots(editor, input.Changes, input.PreviewRecord);
         editor.Apply(ToEdits(input.Changes), previewData: true);
+        ApplyRotationSnapshots(editor, rotationSnapshots, input.PreviewRecord);
 
         // Для картинки размер и нативные настройки влияют на пиксели даже без изменений Data.
         var changes = input.Changes.ToLookup(c => c.Index);
         var rasters = new Dictionary<int, string>();
         var sizes = new Dictionary<int, int[]>();
         var offsets = new Dictionary<int, double[]>();
+        var positions = new Dictionary<int, float[]>();
 
         var frames = new Dictionary<int, float>();
         foreach (var (shape, index) in editor.Template.Label.Shapes.Select((s, i) => (s, i)))
@@ -93,6 +96,7 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
             {
                 continue;
             }
+            positions[index] = [shape.X, shape.Y];
 
             // П17.10: у «Текста» принтера после правок пересчитывается ширина рамки — тем же
             // замером, что при открытии; растра у векторного текста нет.
@@ -119,8 +123,40 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
             }
         }
 
-        return new TemplatePreviewDto { Rasters = rasters, RasterSizes = sizes, RasterOffsets = offsets, TextFrames = frames };
+        return new TemplatePreviewDto { Rasters = rasters, RasterSizes = sizes, RasterOffsets = offsets, TextFrames = frames, Positions = positions };
     }
+
+    private static Dictionary<int, RotationSnapshot> CaptureRotationSnapshots(EzpxEditor editor,
+        IEnumerable<TemplateEditorShapeChangeDto> changes, string?[]? record)
+    {
+        var result = new Dictionary<int, RotationSnapshot>();
+        var indexes = changes.Where(IsRotationEdit).Select(c => c.Index).Distinct();
+        foreach (int index in indexes)
+        {
+            if (index >= 0 && index < editor.Template.Label.Shapes.Count
+                && RotationSnapshot.Capture(editor.Template.Label.Shapes[index], editor.Template, record) is { } snap)
+            {
+                result[index] = snap;
+            }
+        }
+        return result;
+    }
+
+    private static void ApplyRotationSnapshots(EzpxEditor editor, Dictionary<int, RotationSnapshot> snapshots, string?[]? record)
+    {
+        foreach (var (index, snap) in snapshots)
+        {
+            if (index >= 0 && index < editor.Template.Label.Shapes.Count)
+            {
+                snap.ApplyIfRotated(editor.Template.Label.Shapes[index], editor.Template, record);
+            }
+        }
+    }
+
+    private static bool IsRotationEdit(TemplateEditorShapeChangeDto c) =>
+        c.BarcodeSettings != null
+        || c.TextProperties?.ContainsKey("Direction") == true
+        || c.TextProperties?.ContainsKey("WindowsDirection") == true;
 
     public async Task<TemplateEditorDto> SaveAsync(TemplateEditorChangesDto input)
     {
@@ -146,7 +182,9 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
         }
         try
         {
+            var rotationSnapshots = CaptureRotationSnapshots(editor, input.Changes, input.PreviewRecord);
             editor.Apply(ToEdits(input.Changes), validatePanelPosition: true);
+            ApplyRotationSnapshots(editor, rotationSnapshots, input.PreviewRecord);
             if (input.GroupSelection is { } members) editor.ArrangeGroups(members, input.Ungroup);
             if (input.ShapeOrder is { } order) editor.ReorderShapes(order);
         }

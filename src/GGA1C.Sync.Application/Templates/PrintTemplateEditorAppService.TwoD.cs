@@ -30,7 +30,7 @@ public partial class PrintTemplateEditorAppService
         string?[]? partValues = null;
         try
         {
-            ApplyTwoDDraftCore(editor, input.Target.Index, shape, input.Draft, forSave: false);
+            ApplyTwoDDraftCore(editor, input.Target.Index, shape, input.Draft, forSave: false, input.PreviewRecord);
         }
         catch (Exception ex) when (ex is InvalidOperationException or XmlException or FormatException or ArgumentException)
         {
@@ -84,12 +84,12 @@ public partial class PrintTemplateEditorAppService
             "Данные не подходят для выбранного типа и настроек: проверьте длину, символы и режим данных. " + modeText, partValues);
     }
 
-    public async Task<TemplateEditorDto> UpdateTwoDAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorTwoDDraftDto draft)
+    public async Task<TemplateEditorDto> UpdateTwoDAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorTwoDDraftDto draft, string?[]? previewRecord = null)
     {
         var (template, editor, file, shape) = await LoadTwoDAsync(target);
         try
         {
-            ApplyTwoDDraftCore(editor, target.Index, shape, draft, forSave: true);
+            ApplyTwoDDraftCore(editor, target.Index, shape, draft, forSave: true, previewRecord);
         }
         catch (Exception ex) when (ex is InvalidOperationException or XmlException or FormatException or ArgumentException)
         {
@@ -122,7 +122,7 @@ public partial class PrintTemplateEditorAppService
     }
 
     private static void ApplyTwoDDraftCore(EzpxEditor editor, int index, EzpxRasterShape shape, TemplateEditorTwoDDraftDto draft,
-        bool forSave)
+        bool forSave, string?[]? previewRecord = null)
     {
         if (draft.Rotation is not (0 or 90 or 180 or 270))
             throw new InvalidOperationException("Поворот должен быть 0, 90, 180 или 270 градусов.");
@@ -166,10 +166,12 @@ public partial class PrintTemplateEditorAppService
             },
             TwoDProperties: draft.Properties);
 
+        var rotationSnapshot = RotationSnapshot.Capture(shape, editor.Template, previewRecord);
         editor.Apply([edit], previewData: true, validatePanelPosition: false);
 
         BarcodeDataParts.WriteXml(shape, parts, data, draft.DateFormat, draft.TimeFormat, draft.UseDisplayedObjectValue);
         TwoDProperties.RefreshBounds(shape, editor.Template.Setup.Dpi);
+        rotationSnapshot?.ApplyIfRotated(shape, editor.Template, previewRecord);
     }
 
     private static TemplateEditorTwoDDraftDto ReadTwoDDraft(EzpxRasterShape shape)

@@ -214,3 +214,26 @@ PDF417, Micro PDF417, CODABLOCK F, DotCode, Han Xin, MaxiCode, GS1 DataBar, GS1 
   `WinWordArt`, `WindowTextBox`) → `CharTruncateRule` → AI из Digital Link URL.
 - Браузерная проверка — только с закрытием «Отменой» (без «ОК» и без «Сохранить» на странице). На физическом
   принтере не проверялось.
+
+## 1.0.38 (2026-12-29) — векторный текст на холсте и поворот вокруг центра
+
+- В 1.0.37 ветка `case EzpxText` в `LabelPreview.RenderShapePng` превратила `Text` на холсте в растр `<image>`:
+  потерялось `text-anchor` (выравнивание Left/Center/Right) и вращение SVG-группы. Теперь `RenderShapePng`
+  возвращает растр `Text` только при `includePrinterText: true` (окно текста), на холсте `Text` векторный.
+  В `ShapesSvg` ветка `Text` защищена от растра. Группа поворота векторного `Text` помечается
+  `data-text-rotate`, а точный pivot ставит JS (`fitTextRotation` перед `fitFrames` в `paint`) по центру
+  фактического `text.getBBox()` — той же рамки, что `visualFrame` (рамка выделения) и `fitFrames`.
+  Оценка ширины `BboxMm` расходилась с браузерным `getBBox()` на ~1 мм и сдвигала центр при повороте.
+- Ядро `EzpxEditor.Apply` не меняет `X`/`Y` при смене `Direction` (этот контракт закреплён тестами
+  `RotationThroughEditorPropertiesChangesPreviewAndNativeDirection`, `BoundRectTracksModuleDataAndRotationWithoutMovingPosition`).
+  Поэтому сохранение центра для растров вынесено в `RotationSnapshot` (`Ezpx/RotationCenter.cs`) и вызывается
+  только сервисом редактора (`RenderPreviewAsync`, `SaveAsync`) и ядрами диалогов 2D/текста. `TemplatePreviewDto.Positions`
+  возвращает новые `X`/`Y` на клиент; клиентский пересчёт «верхнего левого края» (`keepRasterOrigin`) убран.
+- `RenderPreviewAsync` — stateless: каждый раз стартует с сохранённого файла на сервере. Поэтому при повороте
+  `WindowsText`/боксов (`SetWindowsDirectionAsync` → `RefreshDataPreviewAsync(..., forRotation: true)`)
+  клиент обязан явно слать `WindowsDirection` в `TextProperties` (даже когда он вернулся к сохранённому `Angle0`
+  и diff против `_savedShapes` его опускал) и НЕ слать `X`/`Y`, оставшиеся от предыдущего центрирования,
+  иначе сервер сдвигал якорь без смены угла и не возвращал растр. Сохранение `SaveAsync` шлёт diff целиком.
+- Дерево «Содержание данных»: вместо `border-left` у `ul` вертикальная пунктирная черта рисуется `li::after`
+  (`top:0; bottom:0`), а у `li:last-child::after` `bottom:50%` — последний сегмент имеет вид `└`, без «хвоста» вниз.
+- Не проверено на физическом принтере.

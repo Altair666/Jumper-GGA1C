@@ -28,7 +28,7 @@ public partial class PrintTemplateEditorAppService
         string?[]? partValues;
         try
         {
-            ApplyTextDraftCore(editor, shape, input.Draft, forSave: false);
+            ApplyTextDraftCore(editor, shape, input.Draft, forSave: false, input.PreviewRecord);
             partValues = new EzplJob(editor.Template, new PrintValues()).PreviewPartValues(shape, input.PreviewRecord);
         }
         catch (Exception ex) when (ex is InvalidOperationException or XmlException or FormatException or ArgumentException or IndexOutOfRangeException)
@@ -51,7 +51,7 @@ public partial class PrintTemplateEditorAppService
 
         try
         {
-            if (LabelPreview.RenderShapePng(shape, dpi, editor.Template, input.PreviewRecord, resolvedData: resolved) is { } png)
+            if (LabelPreview.RenderShapePng(shape, dpi, editor.Template, input.PreviewRecord, resolvedData: resolved, includePrinterText: true) is { } png)
                 return new TemplateTextPreviewDto(Convert.ToBase64String(png.Png), true, "", partValues);
         }
         catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or FormatException or ArgumentException or OverflowException)
@@ -62,12 +62,12 @@ public partial class PrintTemplateEditorAppService
         return new TemplateTextPreviewDto(null, true, "Предпросмотр текста недоступен для этих параметров.", partValues);
     }
 
-    public async Task<TemplateEditorDto> UpdateTextAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorTextDraftDto draft)
+    public async Task<TemplateEditorDto> UpdateTextAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorTextDraftDto draft, string?[]? previewRecord = null)
     {
         var (template, editor, file, shape) = await LoadTextAsync(target);
         try
         {
-            ApplyTextDraftCore(editor, shape, draft, forSave: true);
+            ApplyTextDraftCore(editor, shape, draft, forSave: true, previewRecord);
         }
         catch (Exception ex) when (ex is InvalidOperationException or XmlException or FormatException or ArgumentException)
         {
@@ -97,7 +97,7 @@ public partial class PrintTemplateEditorAppService
         return (template, editor, file, shape);
     }
 
-    private static void ApplyTextDraftCore(EzpxEditor editor, EzpxGraphic shape, TemplateEditorTextDraftDto draft, bool forSave)
+    private static void ApplyTextDraftCore(EzpxEditor editor, EzpxGraphic shape, TemplateEditorTextDraftDto draft, bool forSave, string?[]? previewRecord = null)
     {
         if (draft.ItemLabel?.Length > 128)
             throw new InvalidOperationException("Имя объекта не должно превышать 128 знаков.");
@@ -132,11 +132,13 @@ public partial class PrintTemplateEditorAppService
         SetAttrIfChanged(e, "IsPrint", (draft.IsPrint ? "true" : "false"));
         shape.IsPrint = draft.IsPrint;
 
+        var rotationSnapshot = RotationSnapshot.Capture(shape, editor.Template, previewRecord);
         TextDialogProperties.ApplyValues(shape, draft.Values ?? new Dictionary<string, string>(),
             draft.Replacements?.Select(r => (r.Find ?? "", r.Replace ?? "")).ToList() ?? [],
             editor.Template.Setup.Dpi);
 
         BarcodeDataParts.WriteXml(shape, parts, data, draft.DateFormat, draft.TimeFormat, draft.UseDisplayedObjectValue);
+        rotationSnapshot?.ApplyIfRotated(shape, editor.Template, previewRecord);
     }
 
     private static void SetAttrIfChanged(XElement e, string name, string value)

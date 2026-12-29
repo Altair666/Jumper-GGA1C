@@ -97,13 +97,15 @@ public partial class TemplateEditor
                 || Model != model)
                 return;
 
-            var saved = await EditorService.UpdateTextAsync(target, draft);
+            var saved = await EditorService.UpdateTextAsync(target, draft, BarcodePreviewRecord());
             if (Model != model || saved.FileHash == model.FileHash) return;
 
             // Свежая модель сервера, но черновики остальных объектов и несохранённый перенос этого — сохраняются.
             var previousShapes = model.Shapes.ToArray();
             var posX = shape.X;
             var posY = shape.Y;
+            var posRotation = shape.RotationDegrees;
+            var posWinDirection = shape.WindowsDirection;
             AdoptObjectModel(saved);
 
             foreach (var old in previousShapes)
@@ -112,7 +114,8 @@ public partial class TemplateEditor
                 var at = Model.Shapes.FindIndex(s => s.Index == old.Index);
                 if (at >= 0) Model.Shapes[at] = old;
             }
-            if (Model.Shapes.FirstOrDefault(s => s.Index == index) is { } fresh)
+            if (Model.Shapes.FirstOrDefault(s => s.Index == index) is { } fresh
+                && fresh.RotationDegrees == posRotation && fresh.WindowsDirection == posWinDirection)
             {
                 fresh.X = posX;
                 fresh.Y = posY;

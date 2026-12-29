@@ -798,14 +798,6 @@ else
                                            Disabled="@(codeDisabled || codeSettings.BuiltinFont || !EzpxBarcodeProperties.HasFontMode(codeType))"
                                            OnClick="() => OpenBarcodeFontAsync(code)">Выбрать шрифт</MudButton>
                             </div>
-                            <div class="sync-prop-row sync-barcode-flags">
-                                <MudSwitch T="bool" Label="Центр при печати" Value="@(codeSettings.CenterOnPrint == true)"
-                                             Disabled="@codeDisabled" Color="Color.Primary" Size="Size.Small"
-                                             ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { CenterOnPrint = v })" />
-                                <MudSwitch T="bool" Label="без проб/0" Value="@(codeSettings.RemoveSerialPadding == true)"
-                                             Disabled="@codeDisabled" Color="Color.Primary" Size="Size.Small"
-                                             ValueChanged="v => SetBarcodeSettingsAsync(code, codeSettings with { RemoveSerialPadding = v })" />
-                            </div>
                         }
                         @if (Selected is { TypeName: "BarCode", RasterPngBase64: null } noBars && !string.IsNullOrWhiteSpace(noBars.Data))
                         {
@@ -998,6 +990,17 @@ else
                             @DataField(Selected)
                         }
                         <MudText Typo="Typo.subtitle2" Class="mt-2">Управление объектами</MudText>
+                        @if (Selected.TypeName == "BarCode" && Selected.BarcodeSettings is { } objectBarcode)
+                        {
+                            <div class="sync-prop-row">
+                                <MudSwitch T="bool" Label="Центр при печати" Value="@(objectBarcode.CenterOnPrint == true)"
+                                           Disabled="@(Busy || Selected.Locked)" Color="Color.Primary" Size="Size.Small"
+                                           ValueChanged="v => SetBarcodeSettingsAsync(Selected, objectBarcode with { CenterOnPrint = v })" />
+                                <MudSwitch T="bool" Label="без проб/0" Value="@(objectBarcode.RemoveSerialPadding == true)"
+                                           Disabled="@(Busy || Selected.Locked)" Color="Color.Primary" Size="Size.Small"
+                                           ValueChanged="v => SetBarcodeSettingsAsync(Selected, objectBarcode with { RemoveSerialPadding = v })" />
+                            </div>
+                        }
                         <div class="sync-prop-row">
                             <MudSwitch T="bool" Value="Selected.Locked" ValueChanged="SetLocked" Label="@EzpxObjectProperties.LockCaption"
                                        Color="Color.Error" Size="Size.Small" />
@@ -1033,7 +1036,7 @@ else
                                        Disabled="@Selected.Locked" Color="Color.Primary" Size="Size.Small" />
                         }
 
-                        @if (Selected.TypeName != "Image" && !CanRefreshDataPreview(Selected)
+                        @if (Selected.TypeName is not ("Image" or "Text") && !CanRefreshDataPreview(Selected)
                             && (!Selected.IsRaster || EzpxFigureProperties.IsPainted(Selected.TypeName)))
                         {
                             <MudText Typo="Typo.caption" Class="mud-text-secondary">
@@ -1270,7 +1273,7 @@ else
             var bufferId = SelectedBufferId;
             var changes = model.Shapes
                 .Where(s => (s.Data ?? "").Contains("^F") || s.TypeName == "BarCode" && s.HasLinkedData)
-                .Select(BuildDataPreviewChange)
+                .Select(s => BuildDataPreviewChange(s))
                 .ToList();
             if (changes.Count == 0)
             {
@@ -1731,7 +1734,7 @@ else
         }
 
         _module = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./js/sync-editor-viewport-left-band.js?v=twod-edit");
+            "import", "./js/sync-editor-viewport-left-band.js?v=text-rot-center-1");
         _callbacks = DotNetObjectReference.Create(new TemplateEditorCallbacks(this));
         _editorInitialized = await _module.InvokeAsync<bool>(
             "initEditor", _editorRoot, _callbacks);
@@ -2309,9 +2312,8 @@ else
         if (EzpxTextProperties.IsTextBoxType(shape.TypeName) && WindowsSideways(shape.WindowsDirection) != WindowsSideways(direction))
             (shape.Width, shape.Height) = (shape.Height, shape.Width);
         shape.WindowsDirection = direction;
-        // UC_Base.RotationMove_Text держит видимый левый верхний угол, переставляя
-        // точку привязки надписи при смене направления. Рамка GDI и так привязана к этому углу.
-        await RefreshDataPreviewAsync(shape, keepRasterOrigin: shape.TypeName is "WindowText" or "WindowTextBox");
+        // Сервер держит центр видимого растра при смене направления (пересчёт якоря X/Y).
+        await RefreshDataPreviewAsync(shape, forRotation: true);
     }
 
     private Task SetWindowsAngleAsync(double angle) => SetTextPropertyAsync(Selected, shape =>
@@ -2800,7 +2802,7 @@ else
 
     private (double Width, double Height) BboxMm(TemplateEditorShapeDto shape)
     {
-        if (shape.TypeName == "BarCode" || shape.IsRaster && shape.TypeName is not ("Image" or "Ellipse"))
+        if (shape.TypeName == "BarCode" || shape.IsRaster && shape.TypeName is not ("Image" or "Ellipse" or "Text"))
         {
             return (shape.RasterWidthDots / Model!.DotsPerMm, shape.RasterHeightDots / Model!.DotsPerMm);
         }
@@ -2911,7 +2913,7 @@ else
             var frameX = shape.TypeName == "Text"
                 ? shape.TextAlign switch { "Center" => x - w / 2, "Right" => x - w, _ => x }
                 : x + shape.RasterOffsetXDots / dpm;
-            var frameY = y + shape.RasterOffsetYDots / dpm;
+            var frameY = shape.TypeName == "Text" ? y : y + shape.RasterOffsetYDots / dpm;
 
             // Группа с прозрачным «хитом» на всю площадь: рамки с fill=none сами мышь
             // не ловят, а JS-перетаскиванию (П12.4) нужен цельный клик по объекту.
@@ -2960,7 +2962,7 @@ else
                 continue;
             }
 
-            if (shape.IsRaster && shape.RasterPngBase64 != null)
+            if (shape.TypeName != "Text" && shape.IsRaster && shape.RasterPngBase64 != null)
             {
                 svg.Append($"<image href=\"data:image/png;base64,{shape.RasterPngBase64}\" x=\"{Fmt((float)frameX)}\" " +
                            $"y=\"{Fmt((float)frameY)}\" width=\"{Fmt((float)w)}\" height=\"{Fmt((float)h)}\" " +
@@ -2969,13 +2971,17 @@ else
                 continue;
             }
 
-            // П17: поворот векторных объектов (Direction 90/180/270 вокруг точки x,y — как шлёт
-            // команда EZPL). У растровых объектов поворот уже запечён в PNG (WindowText), поэтому
-            // их группу не вращаем — иначе поворот двоится.
+            // Поворот векторного «Текста» — вокруг центра видимой рамки блока (1.0.38), чтобы
+            // при смене угла центр блока оставался на месте. Остальные векторные — вокруг x,y.
+            // У растровых поворот запечён в PNG, а центр держит серверный пересчёт якоря X/Y.
             var rotation = shape.TypeName == "TableForm" ? 0 : shape.RotationDegrees;
             if (rotation != 0)
             {
-                svg.Append($"<g transform=\"rotate({rotation} {Fmt((float)x)} {Fmt((float)y)})\">");
+                var (pivotX, pivotY) = shape.TypeName == "Text" ? (frameX + w / 2, frameY + h / 2) : (x, y);
+                // У векторного «Текста» точный pivot ставит JS по getBBox() строки (data-text-rotate):
+                // рамка выделения (visualFrame) и fitFrames тоже берут getBBox(), а не оценку BboxMm.
+                var textRotateAttr = shape.TypeName == "Text" ? $" data-text-rotate=\"{rotation}\"" : "";
+                svg.Append($"<g{textRotateAttr} transform=\"rotate({rotation} {Fmt((float)pivotX)} {Fmt((float)pivotY)})\">");
             }
 
             switch (shape.TypeName)
@@ -3186,6 +3192,7 @@ else
                 TemplateId = Model.TemplateId,
                 Changes = changes,
                 ExpectedFileHash = Model.FileHash,
+                PreviewRecord = BarcodePreviewRecord(),
             });
             AdoptObjectModel(saved);
             SetupEdits = ToSetupEdits(Model.Setup);

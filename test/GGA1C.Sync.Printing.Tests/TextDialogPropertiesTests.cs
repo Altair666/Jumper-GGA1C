@@ -275,7 +275,11 @@ public sealed class TextDialogPropertiesTests
         foreach (var kind in new[] { EzpxShapeKind.Text, EzpxShapeKind.WindowText })
         {
             var shape = ShapeOf(kind);
-            var rendered = LabelPreview.RenderShapePng(shape, 203f, resolvedData: shape.Data);
+            // На холсте «Текст» принтера векторный (null); в окне текста — растр для превью.
+            if (shape is EzpxText)
+                LabelPreview.RenderShapePng(shape, 203f, resolvedData: shape.Data).ShouldBeNull();
+            var rendered = LabelPreview.RenderShapePng(shape, 203f, resolvedData: shape.Data,
+                includePrinterText: shape is EzpxText);
             rendered.ShouldNotBeNull();
             rendered!.Value.Png.Length.ShouldBeGreaterThan(0);
         }

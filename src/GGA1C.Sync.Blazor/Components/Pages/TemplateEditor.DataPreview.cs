@@ -30,21 +30,27 @@ public partial class TemplateEditor
         shape.Data = data;
         // Векторный текст меняется сразу при рендере Razor. Растр нужен также для штрихкода,
         // который сейчас показывался заглушкой (пустые/некодируемые данные).
-        if (CanRefreshDataPreview(shape)) await RefreshDataPreviewAsync(shape, debounce: true,
-            keepRasterOrigin: shape.BarcodeSettings is { Rotation: not 0 });
+        if (CanRefreshDataPreview(shape)) await RefreshDataPreviewAsync(shape, debounce: true);
     }
 
-    private TemplateEditorShapeChangeDto BuildDataPreviewChange(TemplateEditorShapeDto shape)
+    private TemplateEditorShapeChangeDto BuildDataPreviewChange(TemplateEditorShapeDto shape, bool forRotation = false)
     {
         var before = _savedShapes[shape.Index];
         var textProperties = ChangedTextProperties(shape, before);
+        // Серверный предпросмотр стартует с сохранённого файла. При повороте отправляем целевое
+        // направление явно (даже если совпало с сохранённым) и не шлём X/Y от прошлого центрирования:
+        // сервер сам выставит центрированные X/Y под этот угол и вернёт их в Positions.
+        if (forRotation && EzpxTextProperties.IsWindowsText(shape.TypeName) && shape.WindowsDirection is { } rotDir)
+        {
+            textProperties["WindowsDirection"] = rotDir;
+        }
         var twoDProperties = TwoDBarcode.IsTwoD(shape.TypeName) ? ChangedTwoDProperties(shape, before) : new Dictionary<string, string>();
         var scale = _fontScales.GetValueOrDefault(shape.Index, 1f);
         return new TemplateEditorShapeChangeDto
         {
             Index = shape.Index, Data = shape.HasLinkedData ? null : DisplayData(shape),
-            X = EzpxTextProperties.IsWindowsText(shape.TypeName) && shape.X != before.X ? shape.X : null,
-            Y = EzpxTextProperties.IsWindowsText(shape.TypeName) && shape.Y != before.Y ? shape.Y : null,
+            X = EzpxTextProperties.IsWindowsText(shape.TypeName) && !forRotation && shape.X != before.X ? shape.X : null,
+            Y = EzpxTextProperties.IsWindowsText(shape.TypeName) && !forRotation && shape.Y != before.Y ? shape.Y : null,
             Width = shape.Width != before.Width ? shape.Width : null,
             Height = shape.Height != before.Height ? shape.Height : null,
             BarcodeNarrowDots = shape.BarcodeNarrowDots != before.BarcodeNarrowDots ? shape.BarcodeNarrowDots : null,
@@ -57,8 +63,7 @@ public partial class TemplateEditor
         };
     }
 
-    private async Task RefreshDataPreviewAsync(TemplateEditorShapeDto shape, bool debounce = false,
-        bool keepRasterOrigin = false)
+    private async Task RefreshDataPreviewAsync(TemplateEditorShapeDto shape, bool debounce = false, bool forRotation = false)
     {
         if (Model is not { } model) return;
         var index = shape.Index;
@@ -72,11 +77,9 @@ public partial class TemplateEditor
             if (debounce) await Task.Delay(150);
             if (!IsCurrent()) return;
             var shownData = DisplayData(shape);
-            var change = BuildDataPreviewChange(shape);
+            var change = BuildDataPreviewChange(shape, forRotation);
             var x = shape.X;
             var y = shape.Y;
-            var oldOffsetX = shape.RasterOffsetXDots;
-            var oldOffsetY = shape.RasterOffsetYDots;
             var width = shape.Width;
             var height = shape.Height;
             var narrow = shape.BarcodeNarrowDots;
@@ -94,11 +97,6 @@ public partial class TemplateEditor
                 || scale != _fontScales.GetValueOrDefault(index, 1f)
                 || change.X.HasValue && x != shape.X || change.Y.HasValue && y != shape.Y) return;
             ApplyDataPreview(shape, index, preview);
-            if (keepRasterOrigin && shape.RasterPngBase64 != null && x == shape.X && y == shape.Y)
-            {
-                shape.X = (float)Math.Clamp(Math.Ceiling(Math.Max(0, x + oldOffsetX) - shape.RasterOffsetXDots), 0, MaximumPosition(true));
-                shape.Y = (float)Math.Clamp(Math.Ceiling(Math.Max(0, y + oldOffsetY) - shape.RasterOffsetYDots), 0, MaximumPosition(false));
-            }
             await InvokeAsync(StateHasChanged);
         }
         catch (Exception ex)
@@ -122,6 +120,11 @@ public partial class TemplateEditor
         }
         shape.RasterOffsetXDots = preview.RasterOffsets.TryGetValue(index, out var offset) ? offset[0] : 0;
         shape.RasterOffsetYDots = offset?[1] ?? 0;
+        if (preview.Positions.TryGetValue(index, out var pos) && pos.Length >= 2)
+        {
+            shape.X = pos[0];
+            shape.Y = pos[1];
+        }
         if (preview.TextFrames.TryGetValue(index, out var frame))
         {
             shape.TextFrameWidthDots = frame;

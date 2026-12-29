@@ -430,6 +430,7 @@ export function initEditor(root, dotnetRef) {
             dirty = false;
         }
         drawPointer(matrix, view, width, height);
+        fitTextRotation();
         fitFrames();
         refreshSelection(matrix);
     }
@@ -437,6 +438,22 @@ export function initEditor(root, dotnetRef) {
     // П17 (замечание пользователя: «рамки длиннее текста, пустое место»): рамка текста
     // подгоняется по фактическому bbox текста в локальных координатах группы — точно обнимает
     // и повёрнутые блоки, при любом шрифте из хранилища. Растры не трогаем: их рамка точна.
+    // Поворот векторного «Текста» — вокруг фактического центра строки (getBBox): оценка ширины
+    // в C# (BboxMm) расходится с реальным шрифтом, а рамка выделения (visualFrame) и fitFrames
+    // считаются от getBBox() — иначе центр блока уплывает при смене угла.
+    function fitTextRotation() {
+        for (const g of artwork.querySelectorAll('g.sync-shape[data-resize="text"]')) {
+            const frame = g.querySelector(':scope > g[data-text-rotate]');
+            const text = frame?.querySelector('text');
+            if (!frame || !text) continue;
+            let b;
+            try { b = text.getBBox(); } catch { continue; }
+            if (!b || !Number.isFinite(b.width) || b.width <= 0 || !Number.isFinite(b.height) || b.height <= 0) continue;
+            const angle = Number(frame.dataset.textRotate) || 0;
+            frame.setAttribute('transform', `rotate(${angle} ${(b.x + b.width / 2).toFixed(5)} ${(b.y + b.height / 2).toFixed(5)})`);
+        }
+    }
+
     function fitFrames() {
         for (const g of artwork.querySelectorAll('g.sync-shape[data-resize="text"]')) {
             const hit = g.querySelector('rect.sync-shape-hit');

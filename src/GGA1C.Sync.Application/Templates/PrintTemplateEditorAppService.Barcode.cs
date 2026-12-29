@@ -23,13 +23,15 @@ public partial class PrintTemplateEditorAppService
         return PreviewBarcode(editor, barcode, input.PreviewRecord);
     }
 
-    public async Task<TemplateEditorDto> UpdateBarcodeAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorNewBarcodeDto draft)
+    public async Task<TemplateEditorDto> UpdateBarcodeAsync(TemplateEditorBarcodeTargetDto target, TemplateEditorNewBarcodeDto draft, string?[]? previewRecord = null)
     {
         var (template, editor, file, barcode) = await LoadBarcodeAsync(target);
+        var rotationSnapshot = RotationSnapshot.Capture(barcode, editor.Template, previewRecord);
         ApplyBarcodeEdit(editor, target.Index, barcode, draft);
         if (editor.HasXmlChanges)
         {
             AdjustNewShapeBounds(editor, target.Index);
+            rotationSnapshot?.ApplyIfRotated(barcode, editor.Template, previewRecord);
             return await SaveNewVersionAsync(template, editor);
         }
         var unchanged = ToDto(template, editor, file);

@@ -59,7 +59,7 @@ public partial class TemplateEditor
             };
             var draft = await ShowLinearBarcodeDialogAsync(model, target: target, initialDraft: initial);
             if (draft == null || Model != model) return;
-            var saved = await EditorService.UpdateBarcodeAsync(target, draft.Draft);
+            var saved = await EditorService.UpdateBarcodeAsync(target, draft.Draft, BarcodePreviewRecord());
             if (Model != model) return;
             if (saved.FileHash == model.FileHash)
             {
@@ -114,7 +114,7 @@ public partial class TemplateEditor
         if (value == Math.Round(previous * BarcodeUnitsPerDot, 3)) return;
         SetBarcodeDots(shape, dimension, (float)(value / BarcodeUnitsPerDot));
         if (BarcodeDots(shape, dimension) != previous)
-            await RefreshDataPreviewAsync(shape, keepRasterOrigin: shape.BarcodeSettings is { Rotation: not 0 });
+            await RefreshDataPreviewAsync(shape);
     }
 
     private static (double Min, double Max) BarcodeResizeBounds(TemplateEditorShapeDto shape)
@@ -189,7 +189,7 @@ public partial class TemplateEditor
     {
         if (Selected != shape || Busy || shape.Locked || shape.BarcodeSettings is not { } before || before == value) return;
         shape.BarcodeSettings = value;
-        await RefreshDataPreviewAsync(shape, keepRasterOrigin: before.Rotation != 0 || value.Rotation != 0);
+        await RefreshDataPreviewAsync(shape);
     }
 
     private Task SetBarcodeOffsetAsync(TemplateEditorShapeDto shape, double value)

@@ -86,9 +86,10 @@ public static class LabelPreview
     /// Растр одного объекта тем же кодом, что печать — для веб-редактора: растровые объекты
     /// (текст Windows, текстовые поля, логотипы, штрихкоды-картинки, эллипсы) вставляются в
     /// векторную канву картинками. Векторные (текст принтера, рамки, линии) — null: их рисует
-    /// браузер. Растровые размеры — в точках принтера.
+    /// браузер (текст принтера возвращается только при includePrinterText: true — превью окна текста).
+    /// Растровые размеры — в точках принтера.
     /// </summary>
-    public static (byte[] Png, int WidthDots, int HeightDots, double OffsetXDots, double OffsetYDots, Size SourceSize)? RenderShapePng(EzpxShape shape, float dpi, EzpxTemplate? template = null, IReadOnlyList<object?>? record = null, string? resolvedData = null, bool usePrintingPipeline = false)
+    public static (byte[] Png, int WidthDots, int HeightDots, double OffsetXDots, double OffsetYDots, Size SourceSize)? RenderShapePng(EzpxShape shape, float dpi, EzpxTemplate? template = null, IReadOnlyList<object?>? record = null, string? resolvedData = null, bool usePrintingPipeline = false, bool includePrinterText = false)
     {
         string data = resolvedData ?? PreviewData(shape);
         if (resolvedData == null && usePrintingPipeline && template != null && shape is EzpxGraphic pipelineText)
@@ -125,7 +126,7 @@ public static class LabelPreview
         Size sourceSize = default;
         switch (shape)
         {
-            case EzpxText printerText:
+            case EzpxText printerText when includePrinterText:
                 bitmap = PrinterTextBitmap(printerText, data, dpi);
                 break;
             case EzpxRasterShape { TypeName: "WindowText" } text:

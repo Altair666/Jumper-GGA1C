@@ -102,7 +102,7 @@
 }
 /* Code39: две пары размеров и два режима шрифта без уменьшения текста. */
 .sync-barcode-pair { margin-block-end: 4px; }
-.sync-barcode-alignment, .sync-barcode-flags { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.sync-barcode-alignment { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 .sync-barcode-alignment .mud-select .mud-input-slot { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sync-barcode-font-mode { container: sync-barcode-radio / inline-size; }
 .sync-editor-side .sync-barcode-font-mode .sync-barcode-font-options .mud-input-control-input-container > .mud-radio-group,
@@ -674,9 +674,11 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
     border: 1px solid var(--barcode-line);
 }
 .sync-linear-barcode-dialog .linear-barcode-tree .linear-barcode-root { font-weight: 600; }
-.linear-barcode-tree ul { margin: 0 0 0 10px; padding-left: 13px; list-style: none; border-left: 1px dotted var(--barcode-line); }
-.linear-barcode-tree li { position: relative; }
+.linear-barcode-tree ul { margin: 0 0 0 10px; padding-left: 13px; list-style: none; }
+.linear-barcode-tree li { position: relative; margin: 0; }
 .linear-barcode-tree li::before { content: ''; position: absolute; width: 12px; left: -13px; top: 50%; border-top: 1px dotted var(--barcode-line); }
+.linear-barcode-tree li::after { content: ''; position: absolute; left: -13px; top: 0; bottom: 0; border-left: 1px dotted var(--barcode-line); pointer-events: none; }
+.linear-barcode-tree li:last-child::after { bottom: 50%; }
 .sync-linear-barcode-dialog .linear-barcode-tree button {
     display: flex;
     align-items: center;
