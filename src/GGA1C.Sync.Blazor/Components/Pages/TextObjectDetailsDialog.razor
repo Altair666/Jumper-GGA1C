@@ -550,7 +550,6 @@
                             @Tool("down", "Переместить вниз", _selected >= 0 && _selected < _parts.Count - 1, () => MoveAsync(1))
                             @Tool("pencil", "Изменить", SelectedPart is { Kind: >= 1 and <= 7 }, EditPartAsync)
                             @Tool("delete", "Удалить", SelectedPart != null, DeleteAsync)
-                            @Tool("icons_qlabel_undo", "Назад", SelectedPart != null, BackToTabsAsync)
                         </div>
                     </div>
                     <div class="linear-barcode-insert" role="group" aria-label="Добавить часть данных">
@@ -673,7 +672,7 @@
         }
     </div>;
 
-    private RenderFragment PartEditor(TemplateBarcodeDataPartDto part) => @<fieldset class="twod-part-editor">
+    private RenderFragment PartEditor(TemplateBarcodeDataPartDto part) => @<fieldset class="twod-part-editor linear-part-editor">
         <legend>@PartTitle(part.Kind)</legend>
         @switch (part.Kind)
         {

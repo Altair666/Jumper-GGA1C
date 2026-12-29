@@ -48,7 +48,7 @@
                     else if (_tab == "dl")
                     {
                         <fieldset class="twod-dl-fieldset">
-                            <legend>Digital Link</legend>
+                            <legend>Цифровая ссылка</legend>
                             <fieldset class="twod-dl-main" disabled="@(!IsDigitalLink)">
                                 <div class="twod-dl-block">
                                     <label for="twod-dl-resolver">GS1 Resolver</label>
@@ -126,11 +126,20 @@
                         </fieldset>
                         @if (TypeName is "GS1DataBar" or "GS1Composite")
                         {
-                            <fieldset>
+                            <fieldset data-twod-font-mode="true">
                                 <legend>Настройка шрифта</legend>
-                                <div class="linear-barcode-buttons" role="group" aria-label="Тип шрифта подписи">
-                                    <label class="linear-barcode-check"><input type="radio" name="twod-font-mode" checked="@IsBuiltinFont" @onchange="OnBuiltinFontRadio" />Встроенный шрифт</label>
-                                    <label class="linear-barcode-check"><input type="radio" name="twod-font-mode" checked="@(!IsBuiltinFont)" @onchange="OnSystemFontRadio" />Системный шрифт</label>
+                                <div class="twod-font-switches" role="group" aria-label="Тип шрифта подписи">
+                                    <MudSwitch T="bool" Class="twod-switch" Label="Встроенный шрифт" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                               Value="@IsBuiltinFont" ValueChanged="OnBuiltinFontSwitch" data-font-builtin-switch="true" />
+                                    <MudSwitch T="bool" Class="twod-switch" Label="Системный шрифт" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                               Value="@(!IsBuiltinFont)" ValueChanged="OnSystemFontSwitch" data-font-system-switch="true" />
+                                </div>
+                            </fieldset>
+                            <fieldset data-twod-system-font="true">
+                                <legend>Выбор системного шрифта</legend>
+                                <div class="@(IsBuiltinFont ? "twod-font-picker-wrap is-disabled" : "twod-font-picker-wrap")">
+                                    <BarcodeCaptionFontPicker @key="CaptionFontPickerKey" Original="@CaptionFontDraft"
+                                                              Disabled="@IsBuiltinFont" Changed="OnCaptionFontPickerChanged" />
                                 </div>
                             </fieldset>
                         }
@@ -198,7 +207,6 @@
                             @Tool("down", "Переместить вниз", _selected >= 0 && _selected < _parts.Count - 1, () => MoveAsync(1))
                             @Tool("pencil", "Изменить", SelectedPart is { Kind: >= 1 and <= 7 }, EditPartAsync)
                             @Tool("delete", "Удалить", SelectedPart != null, DeleteAsync)
-                            @Tool("icons_qlabel_undo", "Назад", SelectedPart != null, BackToTabsAsync)
                         </div>
                     </div>
                     <div class="linear-barcode-insert" role="group" aria-label="Добавить часть данных">
@@ -261,7 +269,6 @@
     private string LogoSrc => "data:image/png;base64," + _logo;
 
     private Task EditPartAsync() { EditPart(); return Task.CompletedTask; }
-    private Task BackToTabsAsync() { LeavePart(); return Task.CompletedTask; }
     private void CancelDialog() => Dialog.Cancel();
 
     private static string? DlInputClass(bool valid) => valid ? null : "twod-dl-invalid";
@@ -319,7 +326,7 @@
                 break;
             case "logo":
                 <fieldset class="twod-logo-group">
-                    <legend>Logo</legend>
+                    <legend>Логотип</legend>
                     <div class="twod-logo-inner">
                         <div class="twod-logo-pic">
                             @if (_logo != null)
@@ -329,11 +336,11 @@
                         </div>
                         <div class="twod-logo-buttons">
                             <label class="twod-logo-btn" title="Выбрать файл логотипа">
-                                Select Logo
+                                Выбрать логотип
                                 <InputFile OnChange="OnLogoFileAsync" class="twod-logo-file"
                                            accept=".png,.jpg,.jpeg,.bmp,.gif,image/png,image/jpeg,image/bmp,image/gif" />
                             </label>
-                            <button type="button" class="twod-logo-btn" disabled="@(_logo == null)" @onclick="RemoveLogo">Clear Logo</button>
+                            <button type="button" class="twod-logo-btn" disabled="@(_logo == null)" @onclick="RemoveLogo">Очистить логотип</button>
                         </div>
                         <div class="twod-logo-desc">PNG, JPG, BMP или GIF до 2 МБ. Логотип выводится в центре QR-кода; с логотипом печать идёт растром Q.</div>
                     </div>
@@ -374,7 +381,7 @@
         }
     </div>;
 
-    private RenderFragment PartEditor(TemplateBarcodeDataPartDto part) => @<fieldset class="twod-part-editor">
+    private RenderFragment PartEditor(TemplateBarcodeDataPartDto part) => @<fieldset class="twod-part-editor linear-part-editor">
         <legend>@PartTitle(part.Kind)</legend>
         @switch (part.Kind)
         {
@@ -502,9 +509,6 @@
                 </label>
                 break;
         }
-        <div class="linear-barcode-buttons" style="margin-top:8px;">
-            <button type="button" @onclick="BackToTabsAsync">Назад к настройкам</button>
-        </div>
     </fieldset>;
 
     private void SelectFieldPart(TemplateBarcodeDataPartDto part, string field) => _ = UpdateSelectedAsync(part with { Value = field });

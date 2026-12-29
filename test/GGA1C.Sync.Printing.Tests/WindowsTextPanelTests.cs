@@ -96,7 +96,7 @@ public sealed class WindowsTextPanelTests
     }
 
     [Theory]
-    [InlineData("WindowText", "Alignment", "Left")]
+    [InlineData("WindowText", "Alignment", "Distributed")]
     [InlineData("WindowText", "Bounding", "Bottom")]
     [InlineData("GdiWindowTextBox", "Angle", "30")]
     [InlineData("GdiWindowTextBox", "WindowsDirection", "Angle90_Vertical")]

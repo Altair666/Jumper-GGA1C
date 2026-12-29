@@ -89,12 +89,12 @@
                                 </div>
                             }
                         </fieldset>
-                        @if (!_settings.BuiltinFont)
-                        {
-                            <fieldset><legend>Выбор системного шрифта</legend>
-                                <BarcodeCaptionFontPicker Original="@_settings" Changed="SetFontAsync" />
-                            </fieldset>
-                        }
+                        <fieldset data-linear-system-font="true">
+                            <legend>Выбор системного шрифта</legend>
+                            <BarcodeCaptionFontPicker Original="@_settings"
+                                                      Disabled="@(_settings.BuiltinFont || !EzpxBarcodeProperties.HasFontMode(Type))"
+                                                      Changed="SetFontAsync" />
+                        </fieldset>
                     }
                     else
                     {
@@ -155,7 +155,6 @@
                             @Tool("down", "Переместить вниз", _selected >= 0 && _selected < _parts.Count - 1, () => MoveAsync(1))
                             @Tool("pencil", "Изменить", SelectedPart is { Kind: >= 1 and <= 7 }, EditPart)
                             @Tool("delete", "Удалить", SelectedPart != null, DeleteAsync)
-                            @Tool("icons_qlabel_undo", "Назад", SelectedPart != null, () => { LeavePart(); return Task.CompletedTask; })
                         </div>
                     </div>
                     <div class="linear-barcode-insert" role="group" aria-label="Добавить часть данных">
@@ -300,13 +299,13 @@
             <img src="@($"images/golabel-data/{image}.png")" alt="" />
         </button>;
 
-    private RenderFragment PartEditor(TemplateBarcodeDataPartDto part) => @<fieldset>
+    private RenderFragment PartEditor(TemplateBarcodeDataPartDto part) => @<fieldset class="twod-part-editor linear-part-editor">
         <legend>@PartTitle(part.Kind)</legend>
         @switch (part.Kind)
         {
             case 1:
                 <label for="linear-part-text">Текст</label>
-                <textarea @ref="_partInput" id="linear-part-text" rows="5" maxlength="4096" value="@part.Value"
+                <textarea @ref="_partInput" id="linear-part-text" class="twod-full-input" rows="5" maxlength="4096" value="@part.Value"
                           @oninput="e => UpdatePartAsync(part with { Value = Text(e) })" />
                 @if (EzpxBarcodeText.UsesControlTokens(Type))
                 {

@@ -7,12 +7,12 @@
 @using System.IO
 @using System.Runtime.Versioning
 
-<div class="sync-font-grid">
+<div class="@(Disabled ? "sync-font-grid sync-font-grid-disabled" : "sync-font-grid")">
     <div class="sync-font-column">
         <label for="@($"{_id}-family-search")">Шрифт</label>
-        <input id="@($"{_id}-family-search")" type="search" placeholder="@_draft.FontFamily"
+        <input id="@($"{_id}-family-search")" type="search" disabled="@Disabled" placeholder="@_draft.FontFamily"
                @bind="_familyQuery" @bind:event="oninput" autocomplete="off" />
-        <select size="7" aria-label="Список шрифтов" value="@_draft.FontFamily" @onchange="SelectFamily">
+        <select size="7" aria-label="Список шрифтов" disabled="@Disabled" value="@_draft.FontFamily" @onchange="SelectFamily">
             @foreach (var family in AvailableFamilies.Where(f => Matches(f, _familyQuery)))
             {
                 <option @key="family" value="@family">@family</option>
@@ -21,10 +21,10 @@
     </div>
     <div class="sync-font-column">
         <label for="@($"{_id}-style-search")">Стиль шрифта</label>
-        <input id="@($"{_id}-style-search")" type="search" placeholder="@StyleNames[_draft.FontStyle & 3]"
+        <input id="@($"{_id}-style-search")" type="search" disabled="@Disabled" placeholder="@StyleNames[_draft.FontStyle & 3]"
                @bind="_styleQuery" @bind:event="oninput" autocomplete="off" />
         <div class="sync-font-styles">
-            <select size="4" aria-label="Список стилей шрифта" value="@(_draft.FontStyle & 3)" @onchange="SelectStyle">
+            <select size="4" aria-label="Список стилей шрифта" disabled="@Disabled" value="@(_draft.FontStyle & 3)" @onchange="SelectStyle">
                 @for (int i = 0; i < StyleNames.Length; i++)
                 {
                     if (HasFamilyStyle(i) && Matches(StyleNames[i], _styleQuery))
@@ -34,18 +34,18 @@
                 }
             </select>
             <div class="sync-font-effects">
-                <MudSwitch T="bool" Value="@HasStyle(FontStyle.Strikeout)" ValueChanged="v => SetEffect(FontStyle.Strikeout, v)"
+                <MudSwitch T="bool" Disabled="@Disabled" Value="@HasStyle(FontStyle.Strikeout)" ValueChanged="v => SetEffect(FontStyle.Strikeout, v)"
                            Color="MudBlazor.Color.Primary" Dense="true" Size="MudBlazor.Size.Small">Зачёркнутый</MudSwitch>
-                <MudSwitch T="bool" Value="@HasStyle(FontStyle.Underline)" ValueChanged="v => SetEffect(FontStyle.Underline, v)"
+                <MudSwitch T="bool" Disabled="@Disabled" Value="@HasStyle(FontStyle.Underline)" ValueChanged="v => SetEffect(FontStyle.Underline, v)"
                            Color="MudBlazor.Color.Primary" Dense="true" Size="MudBlazor.Size.Small">Подчёркнутый</MudSwitch>
             </div>
         </div>
     </div>
     <div class="sync-font-column">
         <label for="@($"{_id}-size-input")">Размер</label>
-        <input id="@($"{_id}-size-input")" type="text" inputmode="decimal" value="@_sizeText" @oninput="SetSize"
+        <input id="@($"{_id}-size-input")" type="text" inputmode="decimal" disabled="@Disabled" value="@_sizeText" @oninput="SetSize"
                aria-invalid="@(!_sizeValid ? "true" : null)" autocomplete="off" />
-        <select size="7" aria-label="Список размеров шрифта" value="@ListSize" @onchange="SetSize">
+        <select size="7" aria-label="Список размеров шрифта" disabled="@Disabled" value="@ListSize" @onchange="SetSize">
             @foreach (int points in FontSizes)
             {
                 <option value="@points">@points</option>
@@ -68,6 +68,7 @@
     [Parameter, EditorRequired] public TemplateEditorBarcodeSettingsDto Original { get; set; } = null!;
 
     [Parameter] public EventCallback<TemplateEditorBarcodeSettingsDto?> Changed { get; set; }
+    [Parameter] public bool Disabled { get; set; }
     private readonly string _id = "barcode-font-" + Guid.NewGuid().ToString("N");
 
     private const string Sample = "AaBbYyZz";

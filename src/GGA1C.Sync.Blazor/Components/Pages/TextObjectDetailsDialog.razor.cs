@@ -655,7 +655,6 @@ public partial class TextObjectDetailsDialog : IDisposable
     private void EditPart() => _focusPart = SelectedPart is { Kind: >= 1 and <= 7 };
 
     private Task EditPartAsync() { EditPart(); return Task.CompletedTask; }
-    private Task BackToTabsAsync() { LeavePart(); return Task.CompletedTask; }
     private void CancelDialog() => Dialog.Cancel();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

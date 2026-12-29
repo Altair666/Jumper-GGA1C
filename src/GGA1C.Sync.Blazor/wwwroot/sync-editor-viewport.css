@@ -790,8 +790,8 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 .twod-logo-pic { width: 56px; height: calc(2 * var(--twod-logo-btn-h) + var(--twod-logo-btn-gap)); display: grid; place-items: center; background: #fff; border: 1px solid var(--barcode-line); box-sizing: border-box; overflow: hidden; }
 .twod-logo-pic img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .twod-logo-buttons { display: flex; flex-direction: column; justify-content: space-between; gap: var(--twod-logo-btn-gap); margin: 0; padding: 0; }
-.twod-logo-btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; margin: 0; height: var(--twod-logo-btn-h); width: 98px; min-height: 0; padding: 0 8px; font-size: 12px; line-height: 1; color: var(--barcode-ink); background: var(--barcode-paper); border: 1px solid var(--barcode-line); border-radius: 2px; cursor: pointer; text-align: center; white-space: nowrap; text-decoration: none; }
-.sync-linear-barcode-dialog .twod-logo-group .twod-logo-btn { height: var(--twod-logo-btn-h); width: 98px; min-height: 0; padding: 0 8px; background: var(--barcode-paper); border: 1px solid var(--barcode-line); border-radius: 2px; color: var(--barcode-ink); font-size: 12px; line-height: 1; }
+.twod-logo-btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; margin: 0; height: var(--twod-logo-btn-h); min-width: 126px; width: auto; min-height: 0; padding: 0 8px; font-size: 12px; line-height: 1; color: var(--barcode-ink); background: var(--barcode-paper); border: 1px solid var(--barcode-line); border-radius: 2px; cursor: pointer; text-align: center; white-space: nowrap; text-decoration: none; }
+.sync-linear-barcode-dialog .twod-logo-group .twod-logo-btn { height: var(--twod-logo-btn-h); min-width: 126px; width: auto; min-height: 0; padding: 0 8px; background: var(--barcode-paper); border: 1px solid var(--barcode-line); border-radius: 2px; color: var(--barcode-ink); font-size: 12px; line-height: 1; }
 .sync-linear-barcode-dialog .twod-logo-group .twod-logo-btn:is(:hover, :focus-visible) { background: var(--barcode-active); outline: none; }
 .sync-linear-barcode-dialog .twod-logo-group button.twod-logo-btn:disabled { opacity: .56; cursor: default; }
 .twod-logo-btn .twod-logo-file { display: none; }
@@ -881,3 +881,15 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 .text-replace-buttons { margin-top: 6px; }
 .text-replace-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 140px; overflow: auto; border: 1px solid var(--barcode-line); }
 .sync-linear-barcode-dialog .text-replace-list button { width: 100%; text-align: left; border: 0; display: block; overflow-wrap: anywhere; border-bottom: 1px solid var(--barcode-line); }
+/* 1.0.46: поля шрифта Windows-текста, фиксированное «Данные» и одиночные переключатели без переноса. */
+.linear-part-editor { width: 100%; box-sizing: border-box; }
+.linear-part-editor textarea, .sync-linear-barcode-dialog .linear-part-editor textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
+.twod-full-input { box-sizing: border-box; }
+.sync-prop-row-single { grid-template-columns: minmax(0, 1fr); }
+.sync-editor-side [data-dotcode-builtin-row] .mud-switch .mud-typography { white-space: nowrap !important; }
+.sync-editor-side [data-dotcode-builtin-row] .mud-switch { display: flex; flex-wrap: nowrap; align-items: center; }
+.gs1-font-switch .mud-typography { white-space: nowrap; }
+.sync-barcode-font-switches { align-items: center; }
+.sync-barcode-font-switches .mud-switch .mud-typography { white-space: nowrap; }
+.sync-font-grid-disabled { opacity: .56; }
+.twod-font-switches { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }

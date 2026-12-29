@@ -677,7 +677,8 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
                 ResizeMode = ResizeModeOf(s),
                 Data = s is EzpxGraphic g ? g.Data : "",
                 IsPrint = s.IsPrint,
-                FontHeightPoints = s is EzpxText text ? text.FontHeight : 1f,
+                FontHeightPoints = s is EzpxText text ? text.FontHeight
+                    : EzpxTextProperties.IsWindowsText(s.TypeName) ? EzpxTextProperties.WindowsFontSizePoints(s) : 1f,
                 FontFamily = s switch
                 {
                     EzpxText { FontType: FontSource.TrueType_Font } ttf => ttf.FontFamily,
@@ -687,10 +688,12 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
                 PrinterFontType = s is EzpxText font ? EzpxTextProperties.PrinterFontType(font) : null,
                 FontIsTrueType = s is EzpxText tt && tt.FontType == FontSource.TrueType_Font,
                 FontIsBuiltIn = s is EzpxText bi && bi.FontType == FontSource.BuiltIn_Bitmap_Font,
-                TextAlign = s is EzpxText ta ? ta.TextAlign.ToString() : "",
-                Bold = s is EzpxText tb && tb.Bold,
-                Italic = s is EzpxText ti && ti.Italic,
-                Underline = s is EzpxText tu && tu.Underline,
+                TextAlign = s is EzpxText ta ? ta.TextAlign.ToString()
+                    : EzpxTextProperties.IsWindowsText(s.TypeName) && s.Alignment is TextAlignment.Center or TextAlignment.Right
+                        ? s.Alignment.ToString() : s is EzpxText || EzpxTextProperties.IsWindowsText(s.TypeName) ? "Left" : "",
+                Bold = s is EzpxText tb ? tb.Bold : EzpxTextProperties.IsWindowsText(s.TypeName) && EzpxTextProperties.WindowsFontStyleFlags(s).Bold,
+                Italic = s is EzpxText ti ? ti.Italic : EzpxTextProperties.IsWindowsText(s.TypeName) && EzpxTextProperties.WindowsFontStyleFlags(s).Italic,
+                Underline = s is EzpxText tu ? tu.Underline : EzpxTextProperties.IsWindowsText(s.TypeName) && EzpxTextProperties.WindowsFontStyleFlags(s).Underline,
                 RotationDegrees = s.Direction switch
                 {
                     Orientation.Angle90 or Orientation.Angle90_Vertical => 90,

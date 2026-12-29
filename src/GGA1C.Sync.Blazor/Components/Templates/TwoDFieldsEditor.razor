@@ -205,16 +205,14 @@ else
             case "gs1FontMode":
                 {
                     bool builtin = Values.TryGetValue("bBuiltinFont", out var bf) ? bf == "true" : true;
-                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px;">
-                        <MudSwitch T="bool" Label="Встроенный шрифт" Color="Color.Primary" Size="Size.Small"
+                    <div data-gs1-font-mode="true" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px;">
+                        <MudSwitch T="bool" Class="gs1-font-switch" Label="Встроенный шрифт" Color="Color.Primary" Size="Size.Small"
                                    Disabled="@Disabled" Value="@builtin" ValueChanged="OnBuiltinFontSwitchAsync" />
-                        <MudSwitch T="bool" Label="Системный" Color="Color.Primary" Size="Size.Small"
+                        <MudSwitch T="bool" Class="gs1-font-switch" Label="Системный шрифт" Color="Color.Primary" Size="Size.Small"
                                    Disabled="@Disabled" Value="@(!builtin)" ValueChanged="OnSystemFontSwitchAsync" />
-                        @if (!builtin)
-                        {
-                            <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@Disabled"
-                                       Style="margin-left:auto;" OnClick="() => Gs1FontPick.InvokeAsync()">Шрифт</MudButton>
-                        }
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(Disabled || builtin)"
+                                   data-gs1-font-button="true" Style="margin-left:auto;"
+                                   OnClick="() => Gs1FontPick.InvokeAsync()">Шрифт</MudButton>
                     </div>
                     break;
                 }

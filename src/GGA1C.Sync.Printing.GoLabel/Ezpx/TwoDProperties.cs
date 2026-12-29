@@ -149,13 +149,13 @@ public static class TwoDProperties
 
     /// <summary>Порядок вкладок как в GoLabel2 после BaseForm_Shown (MoveBasicSettingsToLast):
     /// сначала «Символика»/«Символика штрих-кода» (выбрана при открытии), у QR и DataMatrix далее
-    /// «Digital Link» (Tab_DigitalLink), для DataBar/Composite — «Текст», последней — «Основные настройки».</summary>
+    /// «Цифровая ссылка» (Tab_DigitalLink), для DataBar/Composite — «Текст», последней — «Основные настройки».</summary>
     public static IReadOnlyList<TwoDDialogTab> DialogTabs(string typeName)
     {
         string symTitle = typeName is "DataMatrix" or "Pdf417" or "MaxiCode" or "GS1DataBar"
             ? "Символика штрих-кода" : "Символика";
         var tabs = new List<TwoDDialogTab> { new("sym", symTitle) };
-        if (typeName is "QRCode" or "DataMatrix") tabs.Add(new("dl", "Digital Link"));
+        if (typeName is "QRCode" or "DataMatrix") tabs.Add(new("dl", "Цифровая ссылка"));
         if (typeName is "GS1DataBar" or "GS1Composite") tabs.Add(new("cap", "Текст"));
         tabs.Add(new("base", "Основные настройки"));
         return tabs;
@@ -194,9 +194,9 @@ public static class TwoDProperties
             R("Multiple", "Увеличение"),
             R("AztecEccMode", "Режим коррекции ошибок"),
             R("AztecEccValue", "Значение ECC"),
+            R("CodePage", "Кодировка текста"),
             new TwoDLayoutRow("check", ["bECIC"], "Данные содержат ECIC"),
             new TwoDLayoutRow("check", ["bMenu"], "Установить как символ меню"),
-            R("CodePage", "Кодировка текста"),
         ]),
         "Pdf417" => new("Настройки символов", false,
         [

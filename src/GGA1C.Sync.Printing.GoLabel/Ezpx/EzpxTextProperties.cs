@@ -62,6 +62,40 @@ public static class EzpxTextProperties
     public static string WindowsFontFamily(EzpxShape shape) =>
         ((string?)shape.Element?.Attribute("FontCmd") ?? "Microsoft Sans Serif,24").Split(',', 2)[0];
 
+    /// <summary>Кегль Windows-текста в пунктах: второе поле FontCmd («семейство,кегль,стиль»),
+    /// а не атрибут FontHeight (у Windows-текста это нейтральный множитель 1000).</summary>
+    public static float WindowsFontSizePoints(EzpxShape shape)
+    {
+        string[] parts = ((string?)shape.Element?.Attribute("FontCmd") ?? "Microsoft Sans Serif,24")
+            .TrimEnd('\r', '\n').Split(',');
+        return parts.Length > 1 && float.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var s)
+            && float.IsFinite(s) && s > 0 ? s : 24f;
+    }
+
+    /// <summary>Флаги начертания Windows-текста из третьего поля FontCmd (B/I/U/S).</summary>
+    public static (bool Bold, bool Italic, bool Underline) WindowsFontStyleFlags(EzpxShape shape)
+    {
+        string[] parts = ((string?)shape.Element?.Attribute("FontCmd") ?? "").TrimEnd('\r', '\n').Split(',');
+        string style = parts.Length > 2 ? parts[2].Trim() : "";
+        return (style.Contains('B'), style.Contains('I'), style.Contains('U'));
+    }
+
+    private static void SetWindowsFontCmd(XElement e, string? family = null, string? size = null,
+        bool? bold = null, bool? italic = null, bool? ul = null, bool? strike = null)
+    {
+        string[] parts = ((string?)e.Attribute("FontCmd") ?? "Microsoft Sans Serif,24")
+            .TrimEnd('\r', '\n').Split(',');
+        string fam = (family ?? parts[0]).Trim();
+        if (fam.Length == 0) fam = "Microsoft Sans Serif";
+        string sz = size ?? (parts.Length > 1 ? parts[1].Trim() : "24");
+        string curStyle = parts.Length > 2 ? parts[2].Trim() : "";
+        string flags = ((bold ?? curStyle.Contains('B')) ? "B" : "")
+            + ((italic ?? curStyle.Contains('I')) ? "I" : "")
+            + ((ul ?? curStyle.Contains('U')) ? "U" : "")
+            + ((strike ?? curStyle.Contains('S')) ? "S" : "");
+        SetAttr(e, "FontCmd", $"{fam},{sz},{flags}");
+    }
+
     public static bool IsInverse(EzpxShape shape) => shape is EzpxText text ? text.IsInverse
         : shape.TypeName is "WindowText" or "GdiWindowTextBox" && ReadBool(shape, "IsInverse", childFirst: true);
 
@@ -134,7 +168,7 @@ public static class EzpxTextProperties
                     e.SetElementValue("Angle", XmlConvert.ToString(angle));
                     break;
                 case "Alignment":
-                    if (!IsTextBox(shape) || !(raw is "Left" or "Center" or "Right"
+                    if ((!IsTextBox(shape) && shape.TypeName != "WindowText") || !(raw is "Left" or "Center" or "Right"
                         || raw == "Distributed" && shape.TypeName == "GdiWindowTextBox"))
                         throw new InvalidOperationException("Недопустимое выравнивание текстового поля.");
                     shape.Alignment = Enum.Parse<TextAlignment>(raw);
@@ -149,6 +183,29 @@ public static class EzpxTextProperties
                     var inverse = XmlConvert.ToString(bool.Parse(raw));
                     e.SetElementValue("IsInverse", inverse);
                     if (e.Attribute("IsInverse") is not null) SetAttr(e, "IsInverse", inverse);
+                    break;
+                case "FontFamily" when IsWindowsText(shape.TypeName):
+                    if (string.IsNullOrWhiteSpace(raw) || raw.Trim().IndexOfAny([',', '\r', '\n']) >= 0)
+                        throw new InvalidOperationException("Недопустимое имя шрифта Windows.");
+                    SetWindowsFontCmd(e, family: raw);
+                    break;
+                case "FontSize" when IsWindowsText(shape.TypeName):
+                    var fsize = float.Parse(raw, CultureInfo.InvariantCulture);
+                    if (!float.IsFinite(fsize) || fsize is < 1f or > 500f)
+                        throw new InvalidOperationException("Размер шрифта: допустимо значение от 1 до 500 пт.");
+                    SetWindowsFontCmd(e, size: EzpxXml.Num(fsize));
+                    break;
+                case "Bold" when IsWindowsText(shape.TypeName):
+                    SetWindowsFontCmd(e, bold: bool.Parse(raw));
+                    break;
+                case "Italic" when IsWindowsText(shape.TypeName):
+                    SetWindowsFontCmd(e, italic: bool.Parse(raw));
+                    break;
+                case "Underline" when IsWindowsText(shape.TypeName):
+                    SetWindowsFontCmd(e, ul: bool.Parse(raw));
+                    break;
+                case "Strikeout" when IsWindowsText(shape.TypeName):
+                    SetWindowsFontCmd(e, strike: bool.Parse(raw));
                     break;
                 case "FontWidth":
                     if (shape is not EzpxText text)

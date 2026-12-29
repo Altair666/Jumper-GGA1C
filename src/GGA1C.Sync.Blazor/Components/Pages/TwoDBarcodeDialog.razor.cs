@@ -160,9 +160,33 @@ public partial class TwoDBarcodeDialog : IDisposable
 
     private void OnNoPrintChanged(bool value) { _print = !value; }
 
-    private void OnBuiltinFontRadio(ChangeEventArgs e) => _ = SetFieldAsync("bBuiltinFont", "true");
+    private Task OnBuiltinFontSwitch(bool value) => SetFieldAsync("bBuiltinFont", value ? "true" : "false");
 
-    private void OnSystemFontRadio(ChangeEventArgs e) => _ = SetFieldAsync("bBuiltinFont", "false");
+    private Task OnSystemFontSwitch(bool value) => SetFieldAsync("bBuiltinFont", value ? "false" : "true");
+
+    private TemplateEditorBarcodeSettingsDto CaptionFontDraft
+    {
+        get
+        {
+            var (family, points, style) = TwoDProps.CaptionFontValues(_props.GetValueOrDefault("CaptionFontCmd"));
+            return new TemplateEditorBarcodeSettingsDto(0, "BottomAndLeft", false, 0f, family, points, style);
+        }
+    }
+
+    private string CaptionFontPickerKey
+    {
+        get
+        {
+            var d = CaptionFontDraft;
+            return $"{d.FontFamily}|{d.FontPoints}|{d.FontStyle}";
+        }
+    }
+
+    private async Task OnCaptionFontPickerChanged(TemplateEditorBarcodeSettingsDto? settings)
+    {
+        if (settings == null || IsBuiltinFont) return;
+        await SetFieldAsync("CaptionFontCmd", TwoDProps.MakeCaptionFontCmd(settings.FontFamily, settings.FontPoints, settings.FontStyle));
+    }
 
     private Task OnFieldBool(TwoDFieldSpec f, ChangeEventArgs e) =>
         SetFieldAsync(f.Key, e.Value is true ? "true" : "false");

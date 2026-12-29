@@ -54,7 +54,7 @@ public class TwoDDialogLayoutTests
             if (typeName is "QRCode" or "DataMatrix")
             {
                 tabs.Count.ShouldBe(3);
-                tabs[1].ShouldBe(new TwoDDialogTab("dl", "Digital Link"));
+                tabs[1].ShouldBe(new TwoDDialogTab("dl", "Цифровая ссылка"));
             }
             else if (typeName is "GS1DataBar" or "GS1Composite")
             {
