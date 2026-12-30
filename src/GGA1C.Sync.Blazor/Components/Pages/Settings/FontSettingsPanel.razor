@@ -25,17 +25,17 @@
     [Parameter, EditorRequired] public TemplateEditorBarcodeSettingsDto Original { get; set; } = null!;
     [Parameter] public EventCallback<TemplateEditorBarcodeSettingsDto?> Changed { get; set; }
 
-    private bool EffectiveBuiltin => CanUseBuiltin && BuiltinFont;
+    private bool EffectiveBuiltin => CanUseBuiltin && (BuiltinFont || !CanUseSystem);
     private bool PickerDisabled => EffectiveBuiltin || !CanUseSystem;
 
     private async Task OnBuiltinSwitchAsync(bool value)
     {
-        if (CanUseBuiltin && !BuiltinFont) await BuiltinFontChanged.InvokeAsync(true);
+        if (value && CanUseBuiltin && CanUseSystem && !EffectiveBuiltin) await BuiltinFontChanged.InvokeAsync(true);
     }
 
     private async Task OnSystemSwitchAsync(bool value)
     {
-        if (CanUseBuiltin && CanUseSystem && BuiltinFont) await BuiltinFontChanged.InvokeAsync(false);
+        if (value && EffectiveBuiltin && CanUseSystem) await BuiltinFontChanged.InvokeAsync(false);
     }
 
     private Task OnFontChangedAsync(TemplateEditorBarcodeSettingsDto? settings) => Changed.InvokeAsync(settings);

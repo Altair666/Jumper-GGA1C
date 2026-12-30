@@ -306,6 +306,34 @@ public abstract class PrintTemplatesTests<TStartupModule> : SyncApplicationTestB
     }
 
     [Fact]
+    public async Task CaptionedBarcodeCanvasDtoIsSupersampledRasterInLogicalBounds()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var template = await UploadEditableLabelAsync();
+        var before = await _editor.OpenAsync(template.Id);
+        var settings = new TemplateEditorBarcodeSettingsDto(90, "BottomAndJustify", true, 1,
+            "Microsoft Sans Serif", 17, 0, "EAN13", CustomGuardBar: true, GuardHeight: 8);
+        var input = new TemplateEditorAddShapeDto
+        {
+            TemplateId = template.Id, ExpectedFileHash = before.FileHash, Kind = "barcode", XMm = 40, YMm = 10,
+            BarcodeDraft = new(settings, "123456789000", 72, 3, 5),
+        };
+        var added = await _editor.AddShapeAsync(input);
+        var code = added.Shapes[0];
+
+        // С подписью — супермасштабированный PNG без векторной трассировки пикселей, но с логическими размерами/смещениями.
+        code.VectorPath.ShouldBeNull();
+        code.IsRaster.ShouldBeTrue();
+        code.RasterPngBase64.ShouldNotBeNullOrEmpty();
+        using var stream = new MemoryStream(Convert.FromBase64String(code.RasterPngBase64!));
+        using var png = System.Drawing.Image.FromStream(stream);
+        png.Width.ShouldBeGreaterThan(code.RasterWidthDots * 2);
+        png.Height.ShouldBeGreaterThan(code.RasterHeightDots);
+        code.RasterWidthDots.ShouldBeInRange(100, 600);
+        code.RasterHeightDots.ShouldBeInRange(100, 600);
+    }
+
+    [Fact]
     public async Task ComposedBarcodeUsesTemplateSourcesAndSavesNativeParts()
     {
         if (!OperatingSystem.IsWindows()) return;

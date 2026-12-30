@@ -283,27 +283,22 @@
                     }
                     else if (_tab == "fmt")
                     {
-                        <fieldset class="text-fmt-radios">
+                        <fieldset class="text-fmt-radios text-fmt-switches">
                             @foreach (var (value, caption) in TextDialogProperties.FormatTypes)
                             {
-                                <label class="text-fmt-radio" @key="value">
-                                    <input type="radio" name="text-format-type" checked='@FmtIs(value)' @onchange='() => _ = SetFormatTypeAsync(value)' />
-                                    <span>@caption</span>
-                                </label>
+                                <MudSwitch T="bool" @key="value" Class="twod-switch" Label="@caption" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                           Value="@FmtIs(value)" Disabled="@FmtIs(value)" ValueChanged="v => OnFormatTypeSwitchAsync(value, v)"
+                                           data-format-type-switch="@value" />
                             }
                         </fieldset>
                         <fieldset class="text-fmt-sub">
                             <legend>Числовые данные</legend>
-                            <label class="linear-barcode-check">
-                                <input type="checkbox" checked='@(V("P1") == "1")' disabled='@(!FmtIs("Numeric"))'
-                                       aria-label="Тысячный символ" @onchange='e => _ = SetValAsync("P1", e.Value is true ? "1" : "")' />
-                                <span>Тысячный символ</span>
-                            </label>
-                            <label class="linear-barcode-check">
-                                <input type="checkbox" checked='@(V("P2") == "1")' disabled='@(!FmtIs("Numeric"))'
-                                       aria-label="Абсолютная величина" @onchange='e => _ = SetValAsync("P2", e.Value is true ? "1" : "")' />
-                                <span>Абсолютная величина</span>
-                            </label>
+                            <MudSwitch T="bool" Class="twod-switch" Label="Тысячный символ" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                       Value='@(V("P1") == "1")' Disabled='@(!FmtIs("Numeric"))'
+                                       ValueChanged='v => SetValAsync("P1", v ? "1" : "")' data-fmt-switch="numeric-thousand" />
+                            <MudSwitch T="bool" Class="twod-switch" Label="Абсолютная величина" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                       Value='@(V("P2") == "1")' Disabled='@(!FmtIs("Numeric"))'
+                                       ValueChanged='v => SetValAsync("P2", v ? "1" : "")' data-fmt-switch="numeric-abs" />
                             <div class="twod-row">
                                 <span class="twod-row-label">Десятичные разряды</span>
                                 <input type="number" min="0" max="10" step="1" value='@V("P3")' disabled='@(!FmtIs("Numeric"))'
@@ -340,11 +335,9 @@
                                     </select>
                                 </div>
                             </div>
-                            <label class="linear-barcode-check">
-                                <input type="checkbox" checked='@(P2Parts.B == "1")' disabled='@(!FmtIs("InsertStr"))'
-                                       aria-label="Добавить в начале и в конце строки" @onchange="SetInsertEndAsync" />
-                                <span>Добавить в начале и в конце строки</span>
-                            </label>
+                            <MudSwitch T="bool" Class="twod-switch" Label="Добавить в начале и в конце строки" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                       Value='@(P2Parts.B == "1")' Disabled='@(!FmtIs("InsertStr"))'
+                                       ValueChanged="OnInsertEndSwitchAsync" data-fmt-switch="insert-end" />
                             <div class="twod-rows">
                                 <div class="twod-row">
                                     <span class="twod-row-label">Вставлять символ каждые несколько</span>
@@ -357,17 +350,13 @@
                                            aria-label="Макс. Номер символа" @onchange="SetInsertLimitAsync" />
                                 </div>
                             </div>
-                            <div class="text-checks-inline">
-                                <label class="linear-barcode-check">
-                                    <input type="radio" name="text-insert-hex" checked='@(P4Parts.B != "1")' disabled='@(!FmtIs("InsertStr"))'
-                                           @onchange='() => _ = SetInsertHexAsync("0")' />
-                                    <span>Никто</span>
-                                </label>
-                                <label class="linear-barcode-check">
-                                    <input type="radio" name="text-insert-hex" checked='@(P4Parts.B == "1")' disabled='@(!FmtIs("InsertStr"))'
-                                           @onchange='() => _ = SetInsertHexAsync("1")' />
-                                    <span>Hex в Int</span>
-                                </label>
+                            <div class="text-checks-inline text-fmt-hex-switches">
+                                <MudSwitch T="bool" Class="twod-switch" Label="Никто" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                           Value='@(P4Parts.B != "1")' Disabled='@(!FmtIs("InsertStr") || P4Parts.B != "1")'
+                                           ValueChanged='v => OnInsertHexSwitchAsync("0", v)' data-fmt-switch="insert-hex-none" />
+                                <MudSwitch T="bool" Class="twod-switch" Label="Hex в Int" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                           Value='@(P4Parts.B == "1")' Disabled='@(!FmtIs("InsertStr") || P4Parts.B == "1")'
+                                           ValueChanged='v => OnInsertHexSwitchAsync("1", v)' data-fmt-switch="insert-hex-int" />
                             </div>
                         </fieldset>
                         <fieldset class="text-fmt-sub">

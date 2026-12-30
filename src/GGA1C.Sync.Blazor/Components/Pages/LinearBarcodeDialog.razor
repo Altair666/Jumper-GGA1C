@@ -137,7 +137,7 @@
         {
             <fieldset class="linear-inline-switch-fieldset">
                 <legend>Защитные полосы</legend>
-                <div class="linear-inline-switch-row">
+                <div class="linear-inline-switch-row linear-guard-inline-row">
                     <MudSwitch T="bool" Class="twod-switch" Label="Настроить высоту" Color="Color.Primary" Size="MudBlazor.Size.Small"
                                Value="@(_settings.CustomGuardBar == true)" ValueChanged="v => ChangeAsync(_settings with { CustomGuardBar = v })"
                                data-guard-custom-switch="true" />
@@ -190,7 +190,7 @@
         {
             <fieldset class="linear-inline-switch-fieldset">
                 <legend>ISBT</legend>
-                <div class="linear-inline-switch-row">
+                <div class="linear-inline-switch-row linear-isbt-inline-row">
                     <MudSwitch T="bool" Class="twod-switch" Label="Автоматическая контрольная сумма" Color="Color.Primary" Size="MudBlazor.Size.Small"
                                Value="@(_settings.IsbtAutoChecksum == true)" ValueChanged="v => ChangeAsync(_settings with { IsbtAutoChecksum = v })"
                                data-isbt-checksum-switch="true" />

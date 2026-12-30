@@ -114,9 +114,16 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
 
             if (LabelPreview.RenderShapePng(shape, editor.Template.Setup.Dpi, editor.Template, input.PreviewRecord) is { } raster)
             {
-                var vectorPath = IsVectorBarcode(shape) ? VectorPathTrace.FromPng(raster.Png) : null;
+                // У 1D с подписью текст сглажен: трассировка точечного растра даёт «пиксельные» буквы на канве.
+                // Отдаём PNG с супермасштабом в прежних логических размерах/смещениях (мм-геометрия канвы не меняется).
+                bool canvasCaption = shape is EzpxBarCode cb && HasCanvasCaption(cb);
+                byte[] canvasPng = raster.Png;
+                if (canvasCaption && LabelPreview.RenderShapePng(shape, editor.Template.Setup.Dpi, editor.Template,
+                        input.PreviewRecord, barcodeRenderScale: -1f, transparentWhite: true) is { } hi)
+                    canvasPng = hi.Png;
+                var vectorPath = !canvasCaption && IsVectorBarcode(shape) ? VectorPathTrace.FromPng(raster.Png) : null;
                 if (vectorPath != null) vectorPaths[index] = vectorPath;
-                else rasters[index] = Convert.ToBase64String(raster.Png);
+                else rasters[index] = Convert.ToBase64String(canvasPng);
                 sizes[index] = [raster.WidthDots, raster.HeightDots];
                 offsets[index] = [raster.OffsetXDots, raster.OffsetYDots];
             }
@@ -803,10 +810,15 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
             }
             if (LabelPreview.RenderShapePng(s, dpi, parsed) is { } raster)
             {
-                var vectorPath = IsVectorBarcode(s) ? VectorPathTrace.FromPng(raster.Png) : null;
+                bool canvasCaption = s is EzpxBarCode cb && HasCanvasCaption(cb);
+                byte[] canvasPng = raster.Png;
+                if (canvasCaption && LabelPreview.RenderShapePng(s, dpi, parsed,
+                        barcodeRenderScale: -1f, transparentWhite: true) is { } hi)
+                    canvasPng = hi.Png;
+                var vectorPath = !canvasCaption && IsVectorBarcode(s) ? VectorPathTrace.FromPng(raster.Png) : null;
                 dto.VectorPath = vectorPath;
                 dto.IsRaster = vectorPath == null;
-                dto.RasterPngBase64 = vectorPath == null ? Convert.ToBase64String(raster.Png) : null;
+                dto.RasterPngBase64 = vectorPath == null ? Convert.ToBase64String(canvasPng) : null;
                 dto.RasterWidthDots = raster.WidthDots;
                 dto.RasterHeightDots = raster.HeightDots;
                 dto.RasterOffsetXDots = raster.OffsetXDots;
@@ -912,6 +924,16 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
 
     private static bool IsVectorBarcode(EzpxShape shape) =>
         shape is EzpxBarCode || shape is EzpxRasterShape r && TwoDBarcode.IsTwoD(r.TypeName);
+
+    // Тот же критерий наличия подписи, что в BarcodeRaster.Render (для почтовых сверху подпись сдвигается).
+    private static bool HasCanvasCaption(EzpxBarCode b)
+    {
+        var alignment = b.CaptionAlignment;
+        if (b.Symbology is BarCodeType.PostNet or BarCodeType.Planet
+            && alignment is CaptionType.TopAndLeft or CaptionType.TopAndCenter or CaptionType.TopAndRight or CaptionType.TopAndJustify)
+            alignment -= 1;
+        return alignment != CaptionType.None && b.Symbology != BarCodeType.FIM;
+    }
 
     /// <summary>Блок текста с фиксированной высотой строки: GoLabel сам не растягивает ^V-блок
     /// (ToolPointer.ResizeObjectProcedure пропускает GetVariableBlockInfo_From_Data). Квадратики

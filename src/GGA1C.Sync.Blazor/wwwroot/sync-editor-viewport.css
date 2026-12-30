@@ -647,7 +647,7 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 }
 .sync-linear-barcode-dialog button { background: var(--barcode-bg); }
 .sync-linear-barcode-dialog button:not(:disabled):is(:hover, [aria-pressed=true]) { background: var(--barcode-active); }
-.sync-linear-barcode-dialog :disabled { opacity: .56; }
+.sync-linear-barcode-dialog :is(button, select, textarea, fieldset):disabled, .sync-linear-barcode-dialog input:not([type=checkbox]):not([type=radio]):not(.mud-switch-input):not(.mud-checkbox-input):not(.mud-radio-input):disabled { opacity: .56; }
 .sync-linear-barcode-dialog :focus-visible { outline: 2px solid var(--barcode-accent); outline-offset: -2px; }
 .sync-linear-barcode-dialog fieldset { border: 1px solid var(--barcode-line); margin: 0 0 8px; padding: 6px 8px 8px; min-width: 0; }
 .sync-linear-barcode-dialog legend { padding: 0 4px; }
@@ -958,12 +958,10 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 .linear-bearer-fields > label { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; margin: 0; }
 .linear-bearer-fields select { display: block; width: 100%; box-sizing: border-box; }
 
-.linear-inline-switch-row { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
-.linear-inline-switch-row > .mud-switch { margin: 0; flex: 0 1 auto; min-width: 0; }
+.linear-inline-switch-row { display: grid; grid-template-columns: calc((100% - 8px) / 2) minmax(0, 1fr); column-gap: 8px; row-gap: 0; align-items: center; width: 100%; }
+.linear-inline-switch-row > .mud-switch { margin: 0; min-width: 0; justify-self: start; }
 .linear-inline-switch-row > .mud-switch .mud-typography { white-space: nowrap; }
-.linear-inline-switch-row > label { display: flex; flex-direction: column; align-items: stretch; gap: 3px; flex: 0 0 auto; margin: 0; white-space: nowrap; }
-.linear-inline-switch-row .linear-barcode-number { display: inline-flex; align-items: center; }
-.linear-inline-switch-row .linear-barcode-number input { width: 88px; }
+.linear-inline-switch-row .linear-barcode-number { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; }
 
 /* Всплывающие уведомления (Notify → MudSnackbar): слева, прямо над строкой версии, шириной с боковое меню (300px). */
 body .mud-snackbar-location-bottom-right,
@@ -991,3 +989,47 @@ body .mud-snackbar-location-bottom-left .mud-snackbar {
 }
 body .mud-snackbar-location-bottom-right .mud-snackbar-content-message,
 body .mud-snackbar-location-bottom-left .mud-snackbar-content-message { overflow-wrap: anywhere; }
+
+/* 1.0.52: переключатели MudBlazor — скрытый нативный input никогда не должен получать непрозрачность
+   (иначе при :disabled поверх трека рисуется серый нативный квадрат с галочкой). */
+input.mud-switch-input, input.mud-checkbox-input, input.mud-radio-input { opacity: 0 !important; }
+
+/* 1.0.52: защитные полосы — подпись+поле в одну строку на оси свитча, левый край блока = колонке «Узкая линия». */
+.sync-linear-barcode-dialog .linear-guard-inline-row > label {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-self: start;
+    gap: 4px;
+    margin: 0;
+    min-height: 24px;
+    line-height: normal;
+    white-space: nowrap;
+}
+.linear-guard-inline-row .linear-barcode-number input { width: 120px; flex: 0 0 120px; height: 24px; min-height: 24px; margin-right: 0; box-sizing: border-box; }
+
+/* 1.0.52: ISBT — одна строка с осью поля ввода, поле ближе к центру под блоком «Узкая линия». */
+.sync-linear-barcode-dialog .linear-isbt-inline-row { display: flex; flex-direction: row; flex-wrap: nowrap; justify-content: flex-start; align-items: center; column-gap: 10px; }
+.linear-isbt-inline-row > .mud-switch { flex: 0 0 auto; }
+.sync-linear-barcode-dialog .linear-isbt-inline-row > label {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    min-height: 24px;
+    line-height: normal;
+    white-space: nowrap;
+}
+.linear-isbt-inline-row .linear-barcode-number input { width: 84px; flex: 0 0 84px; height: 24px; min-height: 24px; margin-right: 0; box-sizing: border-box; }
+
+/* 1.0.52: «Основные настройки» — подпись над полем, поля начинаются слева вровень с переключателями. */
+.settings-basic-fieldset .twod-row { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
+.settings-basic-fieldset .twod-row > label { margin: 0; }
+.settings-basic-fieldset .twod-row > input,
+.settings-basic-fieldset .twod-row > select { width: 100%; max-width: 100%; box-sizing: border-box; margin: 0; }
+
+/* 1.0.52: «Форматировать настройки вывода» — зависимые переключатели и переключатели вместо чекбоксов. */
+.sync-linear-barcode-dialog .text-fmt-switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; align-items: center; }
+.text-fmt-sub .mud-switch { margin: 2px 14px 2px 0; }
+.text-fmt-hex-switches { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }

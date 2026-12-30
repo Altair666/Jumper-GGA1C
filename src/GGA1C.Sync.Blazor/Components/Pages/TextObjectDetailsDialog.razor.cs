@@ -513,12 +513,19 @@ public partial class TextObjectDetailsDialog : IDisposable
         return PreviewAsync();
     }
 
-    private Task SetInsertEndAsync(ChangeEventArgs e)
+    private Task SetInsertEndAsync(ChangeEventArgs e) => SetInsertEndValueAsync(e.Value is true);
+
+    private Task OnInsertEndSwitchAsync(bool value) => SetInsertEndValueAsync(value);
+
+    private Task SetInsertEndValueAsync(bool on)
     {
-        string end = e.Value is true ? "1" : "0";
-        _values["P2"] = $"{P2Parts.A},{end}";
+        _values["P2"] = $"{P2Parts.A},{(on ? "1" : "0")}";
         return PreviewAsync();
     }
+
+    private Task OnInsertHexSwitchAsync(string hex, bool value) => value ? SetInsertHexAsync(hex) : Task.CompletedTask;
+
+    private Task OnFormatTypeSwitchAsync(string type, bool value) => value && !FmtIs(type) ? SetFormatTypeAsync(type) : Task.CompletedTask;
 
     private Task SetInsertLimitAsync(ChangeEventArgs e)
     {
