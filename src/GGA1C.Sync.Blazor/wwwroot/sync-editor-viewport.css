@@ -930,36 +930,45 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
    «Доп. команды» — отдельный блок-рамка фиксированной высоты со своей вертикальной прокруткой, порядок по столбцам. */
 .settings-shell-grid { height: 525px; }
 .settings-shell-leftbody { overflow-y: auto; }
-/* 1.0.58: вкладка настроек с кнопками вкладок (есть .settings-shell-tabcontent и сами кнопки).
-   Сохранено выравнивание 1.0.56: верхняя грань кнопок вкладок вровень с верхней гранью «Содержимого данных» (обе 275.9).
-   Но вместо опускания кнопок на 38px вниз (что давало пустое поле между названием окна и блоками) «Содержимое данных»
-   поднято вверх на линию кнопок: rightbody закреплён через grid-row: 1 / 3 с margin-top: 0 и dataFs с margin-top: 0,
-   поэтому между названием окна и кнопками/блоками НЕТ пустой полосы, кнопки стоят на y=275.9 сразу под заголовком.
-   leftbody остаётся во строке 2 под реальной высотой кнопок: y=305.9 (зазор 6px под кнопками), а при переносе кнопок
-   на 2 строки — автоматически ниже второй строки с тем же зазором 6px (наложений нет). rightbody при этом тянется
-   от 275.9 до низа сетки 800.9 независимо от высоты строки 1, поэтому «Содержимое данных» не сдвигается переносом вкладок.
-   В редакторе частей данных (Panel.SelectedPart != null, есть .settings-part-editor, нет .settings-shell-tabcontent)
-   кнопки разделов (.settings-shell-tabs: «Символика / Текст / Основные настройки») НЕ показываются (display: none).
-   Строка 1 сетки при этом сохраняет высоту 30px благодаря .settings-shell-tabspacer (min-height: 30px), поэтому сам редактор
-   части и выравнивание с «Содержимым данных» НЕ сдвигаются: partFs на 305.9 (видимая линия рамки 314.0), dataFs на 313.9 (линия 314.0).
-   Случай вкладок настроек БЕЗ кнопок вкладок тоже не затрагивается правилами 1.0.58: там leftbody 305.9, dataFs 313.9. */
+/* 1.0.59: неподвижная правая часть во ВСЕХ режимах + верх кнопок вровень с «Содержимым данных» без пустого поля сверху.
+   Правая колонка (.settings-shell-rightbody) жёстко закреплена через grid-row: 1 / 3 от верха сетки (275.9, сразу под заголовком)
+   до низа сетки (800.9): у неё обычный margin-top: 0, а у .settings-data-fieldset остаётся штатный margin-top: 8px, поэтому
+   «Содержимое данных» ВСЕГДА стоит на y = 283.9, а превью на 505.9..800.9 — независимо от режима (вкладки настроек или редактор
+   части данных), от числа кнопок и от переноса вкладок на 2 строки. Правая часть не двигается ни на пиксель при переходах.
+   Кнопки вкладок (когда показаны, т. е. во вкладках настроек с кнопками) имеют margin-top: 8px: их верх на 283.9 — РОВНО вровень
+   с верхом «Содержимого данных» (283.9, разница 0.0px — выравнивание 1.0.56, а не 1.0.55, где была ступенька 38px), при этом
+   между заголовком окна (низ 275.9) и блоками только обычный зазор 8px, а не пустое поле 38px из 1.0.56.
+   Поля идут сразу под кнопками с прежним зазором 6px: на одну строку кнопок leftbody на 313.9 (низ кнопок 307.9 + 6), на две
+   строки — автоматически на 341.9 (низ последнего ряда 335.9 + 6, наложений нет), а правая часть от этого не смещается.
+   В редакторе части данных (.settings-part-editor есть, .settings-shell-tabcontent нет) кнопки разделов (.settings-shell-tabs)
+   СКРЫТЫ (display: none) — их там быть не должно. Спейсер строки 1 в этом режиме схлопнут до 0 (padding-bottom: 0, чтобы не было
+   6px высоты), поэтому легенда «Текст» редактора части начинается сразу под заголовком (275.9, без наложения на текст заголовка),
+   а видимая верхняя линия рамки редактора части (275.9 + 8.1 = 284.0) совпадает с верхней линией «Содержимого данных» (283.9).
+   Скоуп — только меню двойного клика (.sync-linear-barcode-dialog). */
+.sync-linear-barcode-dialog .settings-shell-grid > .settings-shell-rightbody {
+    grid-row: 1 / 3; margin-top: 0; min-height: 0;
+}
+.sync-linear-barcode-dialog .settings-shell-grid:has(.settings-shell-tabs button) > .settings-shell-tabs {
+    margin-top: 8px;
+}
 .sync-linear-barcode-dialog .settings-shell-grid:has(.settings-part-editor) > .settings-shell-tabs {
     display: none;
 }
-.sync-linear-barcode-dialog .settings-shell-grid:has(.settings-shell-tabcontent):has(.settings-shell-tabs button) > .settings-shell-rightbody {
-    grid-row: 1 / 3; margin-top: 0; min-height: 0;
-}
-.sync-linear-barcode-dialog .settings-shell-grid:has(.settings-shell-tabcontent):has(.settings-shell-tabs button) > .settings-shell-rightbody > .settings-data-fieldset {
-    margin-top: 0;
+.sync-linear-barcode-dialog .settings-shell-grid:has(.settings-part-editor) > .settings-shell-tabspacer {
+    min-height: 0; height: 0; padding-bottom: 0;
 }
 @media (max-width: 700px) {
-    .sync-linear-barcode-dialog .settings-shell-grid:has(.settings-shell-tabcontent):has(.settings-shell-tabs button) > .settings-shell-rightbody {
+    .sync-linear-barcode-dialog .settings-shell-grid > .settings-shell-rightbody {
         grid-row: auto; margin-top: 0;
     }
-    .sync-linear-barcode-dialog .settings-shell-grid:has(.settings-shell-tabcontent):has(.settings-shell-tabs button) > .settings-shell-rightbody > .settings-data-fieldset {
-        margin-top: 8px;
+    .sync-linear-barcode-dialog .settings-shell-grid:has(.settings-shell-tabs button) > .settings-shell-tabs {
+        margin-top: 0;
     }
-}.settings-part-editor textarea.settings-part-textarea,
+    .sync-linear-barcode-dialog .settings-shell-grid:has(.settings-part-editor) > .settings-shell-tabspacer {
+        display: none;
+    }
+}
+.settings-part-editor textarea.settings-part-textarea,
 .settings-part-editor.settings-part-has-tokens textarea.settings-part-textarea { flex: 1 1 0; height: 0; min-height: 0; }
 .sync-linear-barcode-dialog .linear-subcode-fieldset { flex: 0 0 auto; height: 210px; min-height: 0; margin: 6px 0 0 !important; padding: 4px 8px 6px; display: flex; flex-direction: column; box-sizing: border-box; }
 .linear-subcode-area { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
