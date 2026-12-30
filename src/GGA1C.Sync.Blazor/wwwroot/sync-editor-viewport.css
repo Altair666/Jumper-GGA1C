@@ -922,13 +922,20 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 .settings-basic-fieldset .twod-switch-item { display: flex; }
 @media (max-width: 700px) {
     .settings-shell-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; min-height: 0; }
+    .settings-shell-grid { height: auto; }
     .settings-shell-tabs, .settings-shell-leftbody, .settings-shell-rightbody { grid-column: 1; grid-row: auto; }
     .settings-shell-tabspacer { display: none; }
 }
-/* 1.0.53: «Доп. команды» — пары «кнопка + описание (0xNN)» в 2 колонки, без дублирования токена и мусора. */
-.settings-part-editor.settings-part-has-tokens textarea.settings-part-textarea { flex: 0 0 auto; height: 215px; min-height: 0; }
-.linear-subcode-area { flex: 1 1 auto; min-height: 0; margin-top: 6px; overflow: hidden; display: flex; flex-direction: column; }
-.linear-subcode-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; row-gap: 3px; align-content: start; padding-right: 4px; box-sizing: border-box; }
+/* 1.0.54: фиксированная исходная высота окна (сетка 525px = исходные 524.9px, высота окна 621.8px), не растягивается.
+   «Доп. команды» — отдельный блок-рамка фиксированной высоты со своей вертикальной прокруткой, порядок по столбцам. */
+.settings-shell-grid { height: 525px; }
+.settings-shell-leftbody { overflow-y: auto; }
+.settings-part-editor textarea.settings-part-textarea,
+.settings-part-editor.settings-part-has-tokens textarea.settings-part-textarea { flex: 1 1 0; height: 0; min-height: 0; }
+.sync-linear-barcode-dialog .linear-subcode-fieldset { flex: 0 0 auto; height: 210px; min-height: 0; margin: 6px 0 0 !important; padding: 4px 8px 6px; display: flex; flex-direction: column; box-sizing: border-box; }
+.linear-subcode-area { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.linear-subcode-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; grid-auto-flow: column; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; row-gap: 3px; align-content: start; box-sizing: border-box; }
+.linear-subcode-grid { scrollbar-width: auto; scrollbar-color: #8a8b93 #e6e6ea; scrollbar-gutter: stable; }
 .linear-subcode-item { display: flex; flex-direction: row; align-items: center; gap: 6px; min-width: 0; min-height: 24px; }
 .linear-subcode-item > button { flex: 0 0 58px; width: 58px; margin: 0; padding: 1px 4px; font-size: 11px; line-height: 16px; white-space: nowrap; text-align: center; box-sizing: border-box; }
 .linear-subcode-item > .linear-subcode-label { flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 16px; color: var(--mud-palette-text-primary, #232329); white-space: nowrap; }
@@ -1075,9 +1082,9 @@ input.mud-switch-input, input.mud-checkbox-input, input.mud-radio-input { opacit
     opacity: .42 !important;
 }
 
-/* Заблокированный включённый свитч — тот же синий, но поверх него серая полупрозрачная пелена:
-   видно, что он включён, и видно, что его положение менять нельзя. */
-.sync-linear-barcode-dialog .mud-switch.mud-disabled:has(.mud-switch-base.mud-checked) .mud-switch-span::after {
+/* Серая пелена ТОЛЬКО на переключателях с data-switch-locked-permanent="true" — тех, чьё положение вообще не может
+   измениться (нет доступного режима-альтернативы). На рабочих переключателях пелены нет — они чисто синие. */
+.sync-linear-barcode-dialog .mud-switch.mud-disabled:has(.mud-switch-input[data-switch-locked-permanent="true"]):has(.mud-switch-base.mud-checked) .mud-switch-span::after {
     content: "";
     position: absolute;
     inset: 20% 8% 20% 12%;

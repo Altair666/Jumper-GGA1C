@@ -5,9 +5,11 @@
     <legend>Настройка шрифта</legend>
     <div class="twod-font-switches" role="group" aria-label="Тип шрифта">
         <MudSwitch T="bool" Class="twod-switch" Label="Встроенный шрифт" Color="Color.Primary" Size="MudBlazor.Size.Small"
-                   Value="@EffectiveBuiltin" ValueChanged="OnBuiltinSwitchAsync" Disabled="@(EffectiveBuiltin || !CanUseBuiltin)" data-font-builtin-switch="true" />
+                   Value="@EffectiveBuiltin" ValueChanged="OnBuiltinSwitchAsync" Disabled="@(EffectiveBuiltin || !CanUseBuiltin)" data-font-builtin-switch="true"
+                   data-switch-locked-permanent="@(BuiltinPermanentLocked ? "true" : null)" />
         <MudSwitch T="bool" Class="twod-switch" Label="Системный шрифт" Color="Color.Primary" Size="MudBlazor.Size.Small"
-                   Value="@(!EffectiveBuiltin)" ValueChanged="OnSystemSwitchAsync" Disabled="@(!EffectiveBuiltin || !CanUseSystem)" data-font-system-switch="true" />
+                   Value="@(!EffectiveBuiltin)" ValueChanged="OnSystemSwitchAsync" Disabled="@(!EffectiveBuiltin || !CanUseSystem)" data-font-system-switch="true"
+                   data-switch-locked-permanent="@(SystemPermanentLocked ? "true" : null)" />
     </div>
 </fieldset>
 <fieldset data-twod-system-font="true" class="settings-system-font-fieldset">
@@ -26,6 +28,9 @@
     [Parameter] public EventCallback<TemplateEditorBarcodeSettingsDto?> Changed { get; set; }
 
     private bool EffectiveBuiltin => CanUseBuiltin && (BuiltinFont || !CanUseSystem);
+    // Пелена только для переключателя, положение которого вообще не может измениться (нет доступного второго режима).
+    private bool BuiltinPermanentLocked => EffectiveBuiltin && !CanUseSystem;
+    private bool SystemPermanentLocked => !EffectiveBuiltin && !CanUseBuiltin;
     private bool PickerDisabled => EffectiveBuiltin || !CanUseSystem;
 
     private async Task OnBuiltinSwitchAsync(bool value)

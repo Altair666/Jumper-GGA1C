@@ -12,22 +12,6 @@
             <label for="@TextInputId">Текст</label>
             <textarea @ref="_inputRef" id="@TextInputId" class="twod-full-input settings-part-textarea" rows="5" maxlength="4096"
                       value="@Part.Value" @oninput="e => UpdateValueAsync(e)"></textarea>
-            @if (ShowControlTokens)
-            {
-                <div class="linear-subcode-area" aria-label="Управляющие знаки">
-                    <div class="linear-subcode-grid" role="group" aria-label="Дополнительные команды">
-                        @foreach (var token in ControlTokens)
-                        {
-                            <div class="linear-subcode-item" data-subcode-token="@token">
-                                <button type="button" title="@EzpxBarcodeText.CommandToolTip(token)"
-                                        aria-label="@token: @EzpxBarcodeText.CommandLabel(token)"
-                                        @onclick="() => RunAsync(() => Panel.UpdateSelectedAsync(Part with { Value = Part.Value + token }))">@token</button>
-                                <span class="linear-subcode-label">@EzpxBarcodeText.CommandLabel(token)</span>
-                            </div>
-                        }
-                    </div>
-                </div>
-            }
             @if (ShowCompositePipeHint)
             {
                 <small class="twod-muted">Два кода разделяются вертикальной чертой «|»: основной код|данные составного кода.</small>
@@ -149,6 +133,25 @@
             break;
     }
 </fieldset>
+@if (Part.Kind == 1 && ShowControlTokens)
+{
+    <fieldset class="linear-subcode-fieldset">
+        <legend>Доп. команды</legend>
+        <div class="linear-subcode-area" aria-label="Управляющие знаки">
+            <div class="linear-subcode-grid" role="group" aria-label="Дополнительные команды" style="grid-template-rows: repeat(@CommandRows, 24px)">
+                @foreach (var token in ControlTokens)
+                {
+                    <div class="linear-subcode-item" data-subcode-token="@token">
+                        <button type="button" title="@EzpxBarcodeText.CommandToolTip(token)"
+                                aria-label="@token: @EzpxBarcodeText.CommandLabel(token)"
+                                @onclick="() => RunAsync(() => Panel.UpdateSelectedAsync(Part with { Value = Part.Value + token }))">@token</button>
+                        <span class="linear-subcode-label">@EzpxBarcodeText.CommandLabel(token)</span>
+                    </div>
+                }
+            </div>
+        </div>
+    </fieldset>
+}
 
 @code {
     private readonly string _uid = "part-input-" + Guid.NewGuid().ToString("N")[..8];
@@ -157,6 +160,7 @@
     [Parameter, EditorRequired] public SettingsDataPanel Panel { get; set; } = null!;
     [Parameter, EditorRequired] public TemplateBarcodeDataPartDto Part { get; set; } = null!;
     [Parameter] public bool ShowControlTokens { get; set; }
+    private int CommandRows => Math.Max(1, (ControlTokens.Count + 1) / 2);
     [Parameter] public IReadOnlyList<string> ControlTokens { get; set; } = [];
     [Parameter] public bool ShowCompositePipeHint { get; set; }
     [Parameter] public EventCallback PanelChanged { get; set; }
