@@ -912,13 +912,13 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 .settings-part-editor { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; margin-bottom: 0 !important; width: 100%; box-sizing: border-box; }
 .settings-part-editor > label { flex: 0 0 auto; }
 .settings-part-editor textarea.settings-part-textarea { flex: 1 1 0; width: 100%; max-width: 100%; min-height: 0; height: 0; box-sizing: border-box; resize: none !important; overflow: auto; }
-.settings-basic-fieldset { display: flex; flex-direction: column; gap: 6px; }
-.settings-basic-fieldset > .twod-rows { gap: 6px; margin: 0; }
-.settings-basic-fieldset .twod-basic-checks { gap: 6px; margin: 0; margin-left: 0; align-items: flex-start; }
+.settings-basic-fieldset { display: flex; flex-direction: column; gap: 9px; }
+.settings-basic-fieldset .twod-rows { gap: 9px; margin: 0; }
+.settings-basic-fieldset .twod-basic-checks { gap: 9px; margin: 0; margin-left: 0; align-items: flex-start; }
 .settings-basic-fieldset .settings-basic-extra-checks,
 .settings-basic-fieldset .settings-basic-extra-rows { margin: 0; margin-top: 0; }
-.settings-basic-fieldset .settings-basic-extra-checks > div { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.settings-basic-fieldset .twod-switches-inline { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 6px; margin: 0; }
+.settings-basic-fieldset .settings-basic-extra-checks > div { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; }
+.settings-basic-fieldset .twod-switches-inline { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 9px; margin: 0; }
 .settings-basic-fieldset .twod-switch-item { display: flex; }
 @media (max-width: 700px) {
     .settings-shell-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; min-height: 0; }
@@ -1028,11 +1028,12 @@ input.mud-switch-input, input.mud-checkbox-input, input.mud-radio-input { opacit
 }
 .linear-isbt-inline-row .linear-barcode-number input { width: 120px; flex: 0 0 120px; height: 24px; min-height: 24px; margin-right: 0; box-sizing: border-box; }
 
-/* 1.0.52: «Основные настройки» — подпись над полем, поля начинаются слева вровень с переключателями. */
-.settings-basic-fieldset .twod-row { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
-.settings-basic-fieldset .twod-row > label { margin: 0; }
+/* 1.0.55: «Основные настройки» — как строки «Символики» (образец DotCode «Настройки символов»):
+   подпись СЛЕВА от поля (колонка 175px, левый край вровень с переключателями ниже), поле справа (305×24px, зазор 8px). */
+.settings-basic-fieldset .twod-row { display: grid; grid-template-columns: minmax(128px, 175px) minmax(0, 1fr); align-items: center; column-gap: 8px; row-gap: 0; margin: 0; }
+.settings-basic-fieldset .twod-row > label.twod-row-label { display: block; margin: 0; line-height: 1.25; }
 .settings-basic-fieldset .twod-row > input,
-.settings-basic-fieldset .twod-row > select { width: 100%; max-width: 100%; box-sizing: border-box; margin: 0; }
+.settings-basic-fieldset .twod-row > select { width: 100%; max-width: 100%; height: 24px; min-height: 24px; box-sizing: border-box; margin: 0; }
 
 /* 1.0.52: «Форматировать настройки вывода» — зависимые переключатели и переключатели вместо чекбоксов. */
 .sync-linear-barcode-dialog .text-fmt-switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; align-items: center; }
