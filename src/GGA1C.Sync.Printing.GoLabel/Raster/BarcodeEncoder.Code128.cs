@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
 
 namespace GGA1C.Sync.Printing.GoLabel.Raster;
@@ -33,7 +34,7 @@ internal static partial class BarcodeEncoder
             case BarCodeType.Code128Auto:
             case BarCodeType.Code128Subset:
             case BarCodeType.Code128CheckDigit:
-                data = ReplaceClockPreview(data).Replace("&S(13)", "\r", StringComparison.Ordinal).Replace("&S(10)", "\n", StringComparison.Ordinal);
+                data = DecodeSpecialControlEscapes(ReplaceClockPreview(data));
                 data = data.Replace("&G", Fnc1.ToString(), StringComparison.Ordinal).Replace("&B", Fnc2.ToString(), StringComparison.Ordinal)
                     .Replace("&A", Fnc3.ToString(), StringComparison.Ordinal).Replace("&F", Fnc4.ToString(), StringComparison.Ordinal);
                 if (type == BarCodeType.Code128CheckDigit) data = AddCheckDigit(b, data);
@@ -92,6 +93,11 @@ internal static partial class BarcodeEncoder
         p.Runs(Code128Patterns[checksum]);
         p.Runs(Code128Patterns[106]);
     }
+
+    private static string DecodeSpecialControlEscapes(string data) =>
+        Regex.Replace(data, @"&S\(([0-9]{1,3})\)", match =>
+            int.TryParse(match.Groups[1].Value, NumberStyles.Number, CultureInfo.InvariantCulture, out int code)
+            && code is >= 1 and <= 31 ? ((char)code).ToString() : match.Value, RegexOptions.CultureInvariant);
 
     private static string ReplaceClockPreview(string data) => data.Replace("^SW", "000000", StringComparison.Ordinal)
         .Replace("^SP", "000000", StringComparison.Ordinal);

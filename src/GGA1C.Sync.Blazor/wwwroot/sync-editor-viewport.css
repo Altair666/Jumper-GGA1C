@@ -925,18 +925,14 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
     .settings-shell-tabs, .settings-shell-leftbody, .settings-shell-rightbody { grid-column: 1; grid-row: auto; }
     .settings-shell-tabspacer { display: none; }
 }
-/* 1.0.51: окно настроек — сабкоды, набор Code 128, соотношение, рамка DUN-14, защитные полосы/ISBT, уведомления */
-.settings-part-editor.settings-part-has-tokens textarea.settings-part-textarea {
-    flex: 0 0 auto;
-    height: 215px;
-    min-height: 0;
-}
-.linear-subcode-area { flex: 0 0 auto; display: flex; flex-direction: row; align-items: flex-start; gap: 14px; margin-top: 8px; }
-.linear-subcode-buttons { flex: 0 0 184px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; }
-.linear-subcode-buttons > button { width: 100%; margin: 0; padding: 1px 6px; white-space: nowrap; }
-.linear-subcode-descriptions { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.3; }
-.linear-subcode-desc { white-space: normal; overflow-wrap: anywhere; }
-.linear-subcode-desc code { font-weight: 600; font-size: 12px; }
+/* 1.0.53: «Доп. команды» — пары «кнопка + описание (0xNN)» в 2 колонки, без дублирования токена и мусора. */
+.settings-part-editor.settings-part-has-tokens textarea.settings-part-textarea { flex: 0 0 auto; height: 215px; min-height: 0; }
+.linear-subcode-area { flex: 1 1 auto; min-height: 0; margin-top: 6px; overflow: hidden; display: flex; flex-direction: column; }
+.linear-subcode-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; row-gap: 3px; align-content: start; padding-right: 4px; box-sizing: border-box; }
+.linear-subcode-item { display: flex; flex-direction: row; align-items: center; gap: 6px; min-width: 0; min-height: 24px; }
+.linear-subcode-item > button { flex: 0 0 58px; width: 58px; margin: 0; padding: 1px 4px; font-size: 11px; line-height: 16px; white-space: nowrap; text-align: center; box-sizing: border-box; }
+.linear-subcode-item > .linear-subcode-label { flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 16px; color: var(--mud-palette-text-primary, #232329); white-space: nowrap; }
+
 
 .linear-subset-switches { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 32px; }
 .linear-subset-switches .mud-switch { margin: 0; flex: 0 0 auto; }
@@ -958,7 +954,7 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 .linear-bearer-fields > label { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; margin: 0; }
 .linear-bearer-fields select { display: block; width: 100%; box-sizing: border-box; }
 
-.linear-inline-switch-row { display: grid; grid-template-columns: calc((100% - 8px) / 2) minmax(0, 1fr); column-gap: 8px; row-gap: 0; align-items: center; width: 100%; }
+.linear-inline-switch-row { display: grid; grid-template-columns: calc((100% - 8px) / 2) minmax(0, 1fr); column-gap: 8px; row-gap: 0; align-items: end; width: 100%; }
 .linear-inline-switch-row > .mud-switch { margin: 0; min-width: 0; justify-self: start; }
 .linear-inline-switch-row > .mud-switch .mud-typography { white-space: nowrap; }
 .linear-inline-switch-row .linear-barcode-number { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; }
@@ -994,34 +990,36 @@ body .mud-snackbar-location-bottom-left .mud-snackbar-content-message { overflow
    (иначе при :disabled поверх трека рисуется серый нативный квадрат с галочкой). */
 input.mud-switch-input, input.mud-checkbox-input, input.mud-radio-input { opacity: 0 !important; }
 
-/* 1.0.52: защитные полосы — подпись+поле в одну строку на оси свитча, левый край блока = колонке «Узкая линия». */
+/* 1.0.53: «Защитные полосы» — «Высота» над полем, левый край поля ровно под кнопку «Соотношение» (колонка 2),
+   свитч опущен на высоту заголовка и стоит на оси поля ввода (align-items: end), не пересекая нижнюю рамку fieldset. */
+.sync-linear-barcode-dialog .linear-guard-inline-row { align-items: end; }
 .sync-linear-barcode-dialog .linear-guard-inline-row > label {
     display: flex;
-    flex-direction: row;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-start;
     justify-self: start;
-    gap: 4px;
+    gap: 3px;
     margin: 0;
-    min-height: 24px;
+    min-height: 0;
     line-height: normal;
     white-space: nowrap;
 }
 .linear-guard-inline-row .linear-barcode-number input { width: 120px; flex: 0 0 120px; height: 24px; min-height: 24px; margin-right: 0; box-sizing: border-box; }
 
-/* 1.0.52: ISBT — одна строка с осью поля ввода, поле ближе к центру под блоком «Узкая линия». */
-.sync-linear-barcode-dialog .linear-isbt-inline-row { display: flex; flex-direction: row; flex-wrap: nowrap; justify-content: flex-start; align-items: center; column-gap: 10px; }
+/* 1.0.53: ISBT — «Толщина рамки» над полем, ширина поля как у «Узкой линии» (120px), ось свитча = ось поля ввода. */
+.sync-linear-barcode-dialog .linear-isbt-inline-row { display: flex; flex-direction: row; flex-wrap: nowrap; justify-content: flex-start; align-items: flex-end; column-gap: 10px; }
 .linear-isbt-inline-row > .mud-switch { flex: 0 0 auto; }
 .sync-linear-barcode-dialog .linear-isbt-inline-row > label {
     display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 4px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
     margin: 0;
-    min-height: 24px;
+    min-height: 0;
     line-height: normal;
     white-space: nowrap;
 }
-.linear-isbt-inline-row .linear-barcode-number input { width: 84px; flex: 0 0 84px; height: 24px; min-height: 24px; margin-right: 0; box-sizing: border-box; }
+.linear-isbt-inline-row .linear-barcode-number input { width: 120px; flex: 0 0 120px; height: 24px; min-height: 24px; margin-right: 0; box-sizing: border-box; }
 
 /* 1.0.52: «Основные настройки» — подпись над полем, поля начинаются слева вровень с переключателями. */
 .settings-basic-fieldset .twod-row { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
@@ -1033,3 +1031,58 @@ input.mud-switch-input, input.mud-checkbox-input, input.mud-radio-input { opacit
 .sync-linear-barcode-dialog .text-fmt-switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; align-items: center; }
 .text-fmt-sub .mud-switch { margin: 2px 14px 2px 0; }
 .text-fmt-hex-switches { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+
+/* 1.0.53: единый стиль подсветки переключателей в окнах настроек по двойному клику.
+   Цвет подсветки всех свитчей задаётся одной переменной --sync-switch-on (по умолчанию — цвет темы --mud-palette-primary). */
+.sync-linear-barcode-dialog { --sync-switch-on: var(--mud-palette-primary); }
+.sync-linear-barcode-dialog .mud-switch .mud-switch-base,
+.sync-linear-barcode-dialog .mud-switch .mud-switch-base:hover,
+.sync-linear-barcode-dialog .mud-switch .mud-switch-base:active,
+.sync-linear-barcode-dialog .mud-switch .mud-switch-base:focus-visible {
+    /* Критично: у блокируемых при включении свитчей MudBlazor на ~1 с добавляет узел .mud-ripple-effect
+       и снимает класс .mud-ripple, из-за чего стоковое :not(.mud-ripple):has(> .mud-ripple-effect) делало кнопку
+       position: relative (круг 14px обрезался overflow:hidden в прямоугольник 12x10, дорожка сжималась до 6px). */
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    overflow: visible !important;
+    background-color: transparent !important;
+    transition: transform 120ms cubic-bezier(.4, 0, .2, 1), left 120ms cubic-bezier(.4, 0, .2, 1) !important;
+}
+.sync-linear-barcode-dialog .mud-switch .mud-ripple-effect { display: none !important; }
+.sync-linear-barcode-dialog .mud-switch .mud-switch-track { transition: opacity 120ms linear !important; }
+.sync-linear-barcode-dialog .mud-switch .mud-switch-thumb-small,
+.sync-linear-barcode-dialog .mud-switch .mud-switch-thumb-medium,
+.sync-linear-barcode-dialog .mud-switch .mud-switch-thumb-large {
+    border-radius: 50% !important;
+    transition: none !important;
+}
+.sync-linear-barcode-dialog .mud-switch input.mud-switch-input:focus-visible { outline: none !important; }
+.sync-linear-barcode-dialog .mud-switch .mud-switch-base:has(.mud-switch-input:focus-visible) {
+    outline: 2px solid var(--sync-switch-on);
+    outline-offset: -2px;
+    border-radius: 50% !important;
+}
+
+/* Включённый переключатель (и обычный, и заблокированный) — круглый ползунок и трек одного цвета подсветки. */
+.sync-linear-barcode-dialog .mud-switch .mud-switch-base.mud-checked,
+.sync-linear-barcode-dialog .mud-switch .mud-switch-base.mud-switch-disabled.mud-checked {
+    color: var(--sync-switch-on) !important;
+}
+.sync-linear-barcode-dialog .mud-switch .mud-switch-base.mud-checked + .mud-switch-track,
+.sync-linear-barcode-dialog .mud-switch .mud-switch-base.mud-switch-disabled.mud-checked + .mud-switch-track {
+    background-color: var(--sync-switch-on) !important;
+    opacity: .42 !important;
+}
+
+/* Заблокированный включённый свитч — тот же синий, но поверх него серая полупрозрачная пелена:
+   видно, что он включён, и видно, что его положение менять нельзя. */
+.sync-linear-barcode-dialog .mud-switch.mud-disabled:has(.mud-switch-base.mud-checked) .mud-switch-span::after {
+    content: "";
+    position: absolute;
+    inset: 20% 8% 20% 12%;
+    border-radius: 999px;
+    background: rgba(115, 115, 115, .34);
+    pointer-events: none;
+    z-index: 3;
+}

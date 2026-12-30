@@ -1,6 +1,7 @@
 @namespace GGA1C.Sync.Blazor.Components.Pages
 @using GGA1C.Sync.Templates
 @using System.Globalization
+@using GGA1C.Sync.Printing.GoLabel.Ezpx
 @using Microsoft.JSInterop
 
 <fieldset class="twod-part-editor linear-part-editor settings-part-editor @(Part.Kind == 1 && ShowControlTokens ? "settings-part-has-tokens" : "")" data-part-kind="@Part.Kind">
@@ -14,17 +15,15 @@
             @if (ShowControlTokens)
             {
                 <div class="linear-subcode-area" aria-label="Управляющие знаки">
-                    <div class="linear-subcode-buttons">
+                    <div class="linear-subcode-grid" role="group" aria-label="Дополнительные команды">
                         @foreach (var token in ControlTokens)
                         {
-                            <button type="button" title="@TokenDescription(token)" aria-label="@token — @TokenDescription(token)"
-                                    @onclick="() => RunAsync(() => Panel.UpdateSelectedAsync(Part with { Value = Part.Value + token }))">@token</button>
-                        }
-                    </div>
-                    <div class="linear-subcode-descriptions">
-                        @foreach (var token in ControlTokens)
-                        {
-                            <div class="linear-subcode-desc"><code>@token</code> — @TokenDescription(token)</div>
+                            <div class="linear-subcode-item" data-subcode-token="@token">
+                                <button type="button" title="@EzpxBarcodeText.CommandToolTip(token)"
+                                        aria-label="@token: @EzpxBarcodeText.CommandLabel(token)"
+                                        @onclick="() => RunAsync(() => Panel.UpdateSelectedAsync(Part with { Value = Part.Value + token }))">@token</button>
+                                <span class="linear-subcode-label">@EzpxBarcodeText.CommandLabel(token)</span>
+                            </div>
                         }
                     </div>
                 </div>
@@ -178,17 +177,6 @@
         catch (JSDisconnectedException) { }
         catch (InvalidOperationException) { }
     }
-
-    private static string TokenDescription(string token) => token switch
-    {
-        "<CR>" => "Возврат каретки (CR, код 13)",
-        "<LF>" => "Перевод строки (LF, код 10)",
-        "<FNC1>" => "Знак функции 1 (разделитель кодов GS1)",
-        "<FNC2>" => "Знак функции 2 (FNC2)",
-        "<FNC3>" => "Знак функции 3 (FNC3)",
-        "<FNC4>" => "Знак функции 4 (расширенный набор символов)",
-        _ => "Управляющий знак",
-    };
 
     private static string Text(ChangeEventArgs e) => e.Value as string ?? "";
     private static int? Integer(ChangeEventArgs e) =>
