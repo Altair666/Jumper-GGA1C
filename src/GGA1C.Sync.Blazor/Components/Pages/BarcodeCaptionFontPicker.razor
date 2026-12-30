@@ -35,15 +35,16 @@
             </select>
             <div class="sync-font-effects">
                 <MudSwitch T="bool" Disabled="@Disabled" Value="@HasStyle(FontStyle.Strikeout)" ValueChanged="v => SetEffect(FontStyle.Strikeout, v)"
-                           Color="MudBlazor.Color.Primary" Dense="true" Size="MudBlazor.Size.Small">Зачёркнутый</MudSwitch>
+                           Color="MudBlazor.Color.Primary" Dense="true" Size="MudBlazor.Size.Small">Зачеркнутый</MudSwitch>
                 <MudSwitch T="bool" Disabled="@Disabled" Value="@HasStyle(FontStyle.Underline)" ValueChanged="v => SetEffect(FontStyle.Underline, v)"
-                           Color="MudBlazor.Color.Primary" Dense="true" Size="MudBlazor.Size.Small">Подчёркнутый</MudSwitch>
+                           Color="MudBlazor.Color.Primary" Dense="true" Size="MudBlazor.Size.Small">Подчеркнутый</MudSwitch>
             </div>
         </div>
     </div>
     <div class="sync-font-column">
         <label for="@($"{_id}-size-input")">Размер</label>
         <input id="@($"{_id}-size-input")" type="text" inputmode="decimal" disabled="@Disabled" value="@_sizeText" @oninput="SetSize"
+               @onfocus="OnSizeFocus" @onblur="OnSizeBlur"
                aria-invalid="@(!_sizeValid ? "true" : null)" autocomplete="off" />
         <select size="7" aria-label="Список размеров шрифта" disabled="@Disabled" value="@ListSize" @onchange="SetSize">
             @foreach (int points in FontSizes)
@@ -86,6 +87,7 @@
     {
         _draft = Original;
         _sizeText = Original.FontPoints.ToString(CultureInfo.CurrentCulture);
+        _appliedOriginal = Original;
         if (OperatingSystem.IsWindows())
         {
             foreach (var family in FontFamily.Families)
@@ -112,6 +114,45 @@
     private string ListSize => _sizeValid ? _draft.FontPoints.ToString(CultureInfo.InvariantCulture) : "";
     private static bool Matches(string value, string query) => value.Contains(query.Trim(), StringComparison.CurrentCultureIgnoreCase);
     private bool HasStyle(FontStyle style) => (_draft.FontStyle & (int)style) != 0;
+
+    private TemplateEditorBarcodeSettingsDto? _appliedOriginal;
+
+    protected override void OnParametersSet()
+    {
+        // Внешняя смена Original (переключение режима, откат) обновляет черновик;
+        // собственное эхо от Changed (равное Original по значению record) не трогает поле ввода размера, чтобы не терять ввод при наборе.
+        if (_draft == null || Equals(Original, _appliedOriginal)) return;
+        _appliedOriginal = Original;
+        if (_sizeFocused)
+        {
+            // Пока кегль набирается в поле, не переписываем его текст пришедшим значением
+            // (владелец может ограничивать диапазон, например подпись 2D — 4..200, и резать промежуточный ввод).
+            _draft = Original with { FontPoints = _draft.FontPoints };
+            return;
+        }
+        SyncDraftFromOriginal();
+    }
+
+    private bool _sizeFocused;
+
+    private void OnSizeFocus() => _sizeFocused = true;
+
+    private void OnSizeBlur()
+    {
+        _sizeFocused = false;
+        bool wasInvalid = !_sizeValid;
+        SyncDraftFromOriginal();
+        if (wasInvalid) _ = Changed.InvokeAsync(Original);
+    }
+
+    private void SyncDraftFromOriginal()
+    {
+        _draft = Original;
+        _sizeText = Original.FontPoints.ToString(CultureInfo.CurrentCulture);
+        _sizeValid = true;
+        _familyQuery = _styleQuery = "";
+        UpdatePreview();
+    }
 
     private Task SelectFamily(ChangeEventArgs args)
     {
@@ -144,7 +185,8 @@
         _sizeValid = (float.TryParse(_sizeText, NumberStyles.Float, CultureInfo.CurrentCulture, out var value)
             || float.TryParse(_sizeText, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
             && float.IsFinite(value) && value is > 0 and <= EzpxBarcodeProperties.MaximumFontPoints;
-        return _sizeValid ? ChangeDraft(_draft with { FontPoints = value }) : Changed.InvokeAsync(null);
+        if (!_sizeValid) { _appliedOriginal = Original; return Changed.InvokeAsync(null); }
+        return ChangeDraft(_draft with { FontPoints = value });
     }
 
     private Task ChangeDraft(TemplateEditorBarcodeSettingsDto draft)
@@ -154,7 +196,9 @@
             _draft = draft;
             UpdatePreview();
         }
-        return Changed.InvokeAsync(CanApply ? _draft : null);
+        var emit = CanApply ? _draft : null;
+        if (emit != null) _appliedOriginal = emit;
+        return Changed.InvokeAsync(emit);
     }
 
     private void UpdatePreview()

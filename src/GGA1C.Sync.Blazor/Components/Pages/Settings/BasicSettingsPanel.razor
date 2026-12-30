@@ -1,0 +1,72 @@
+@namespace GGA1C.Sync.Blazor.Components.Pages
+
+<fieldset class="twod-basic settings-basic-fieldset" data-basic-settings="true">
+    <div class="twod-rows">
+        <div class="twod-row">
+            <label class="twod-row-label" for="@($"{_id}-name")">Имя объекта</label>
+            <input id="@($"{_id}-name")" type="text" maxlength="128" placeholder="@NamePlaceholder"
+                   value="@ObjectName" @oninput="OnNameInput" />
+        </div>
+        <div class="twod-row">
+            <label class="twod-row-label" for="@($"{_id}-rotate")">Повернуть</label>
+            <select id="@($"{_id}-rotate")" value="@Rotation" @onchange="OnRotateChange">
+                @foreach (var option in RotationOptions)
+                {
+                    <option value="@option.Value">@option.Caption</option>
+                }
+            </select>
+        </div>
+    </div>
+    <div class="twod-basic-checks">
+        <MudSwitch T="bool" Class="twod-switch" Label="Заблокировать объект" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                   Value="@Locked" ValueChanged="v => LockedChanged.InvokeAsync(v)" data-basic-locked="true" />
+        <MudSwitch T="bool" Class="twod-switch" Label="Не печатать объект" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                   Value="@(!Print)" ValueChanged="v => PrintChanged.InvokeAsync(!v)" data-basic-no-print="true" />
+        @if (ShowCenterOnPrint)
+        {
+            <MudSwitch T="bool" Class="twod-switch" Label="Центр при печати" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                       Value="@CenterOnPrint" ValueChanged="v => CenterOnPrintChanged.InvokeAsync(v)" data-basic-center="true" />
+        }
+        @if (ShowRemovePadding)
+        {
+            <MudSwitch T="bool" Class="twod-switch" Label="@RemovePaddingLabel" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                       Value="@RemovePadding" ValueChanged="v => RemovePaddingChanged.InvokeAsync(v)" data-basic-remove-padding="true" />
+        }
+    </div>
+    @if (ExtraRows is not null)
+    {
+        <div class="twod-rows settings-basic-extra-rows">@ExtraRows</div>
+    }
+    @if (ExtraChecks is not null)
+    {
+        <div class="twod-basic-checks settings-basic-extra-checks">@ExtraChecks</div>
+    }
+</fieldset>
+
+@code {
+    public const string RemovePaddingLabel = "Удалять пробелы и 0 перед серийным номером";
+
+    private readonly string _id = "basic-" + Guid.NewGuid().ToString("N")[..8];
+
+    private Task OnNameInput(ChangeEventArgs e) => ObjectNameChanged.InvokeAsync(e.Value?.ToString() ?? "");
+    private Task OnRotateChange(ChangeEventArgs e) => RotationChanged.InvokeAsync(e.Value?.ToString() ?? "");
+
+    [Parameter] public string ObjectName { get; set; } = "";
+    [Parameter] public string NamePlaceholder { get; set; } = "Имя объекта";
+    [Parameter] public EventCallback<string> ObjectNameChanged { get; set; }
+    [Parameter] public string Rotation { get; set; } = "0";
+    [Parameter] public IReadOnlyList<(string Value, string Caption)> RotationOptions { get; set; } = [];
+    [Parameter] public EventCallback<string> RotationChanged { get; set; }
+    [Parameter] public bool Locked { get; set; }
+    [Parameter] public EventCallback<bool> LockedChanged { get; set; }
+    [Parameter] public bool Print { get; set; } = true;
+    [Parameter] public EventCallback<bool> PrintChanged { get; set; }
+    [Parameter] public bool ShowCenterOnPrint { get; set; }
+    [Parameter] public bool CenterOnPrint { get; set; }
+    [Parameter] public EventCallback<bool> CenterOnPrintChanged { get; set; }
+    [Parameter] public bool ShowRemovePadding { get; set; } = true;
+    [Parameter] public bool RemovePadding { get; set; }
+    [Parameter] public EventCallback<bool> RemovePaddingChanged { get; set; }
+    [Parameter] public RenderFragment? ExtraRows { get; set; }
+    [Parameter] public RenderFragment? ExtraChecks { get; set; }
+}

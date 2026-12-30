@@ -18,7 +18,7 @@ public partial class TemplateEditor
         TemplateEditorAddShapeDto? location = null, TemplateEditorBarcodeTargetDto? target = null,
         TemplateEditorNewBarcodeDto? initialDraft = null)
     {
-        var dialog = await DialogService.ShowAsync<LinearBarcodeDialog>(target == null ? "Штрихкод" : "Редактор штрихкода",
+        var dialog = await DialogService.ShowAsync<LinearBarcodeDialog>("Настройки 1D штрихкода",
             new DialogParameters<LinearBarcodeDialog>
             {
                 { d => d.Template, model }, { d => d.Location, location }, { d => d.Target, target },

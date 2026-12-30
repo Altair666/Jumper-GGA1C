@@ -893,3 +893,27 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
 .sync-barcode-font-switches .mud-switch .mud-typography { white-space: nowrap; }
 .sync-font-grid-disabled { opacity: .56; }
 .twod-font-switches { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+
+/* Единая оболочка окон настроек объектов (1.0.47): вкладки слева, общий блок «Содержимое данных» справа. */
+.settings-shell-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 356px); grid-template-rows: auto minmax(0, 1fr); column-gap: 14px; align-items: stretch; min-height: 500px; }
+.settings-shell-grid > * { min-width: 0; }
+.settings-shell-tabs { grid-column: 1; grid-row: 1; align-self: start; }
+.settings-shell-tabspacer { grid-column: 2; grid-row: 1; height: 100%; min-height: 30px; box-sizing: border-box; padding-bottom: 6px; }
+.settings-shell-tabs { box-sizing: border-box; padding-bottom: 6px; margin-bottom: 0; }
+.settings-shell-leftbody { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.settings-shell-tabcontent { flex: 0 0 auto; min-width: 0; }
+.settings-shell-rightbody { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.settings-shell-rightbody .settings-data-fieldset { flex: 0 0 auto; margin-bottom: 8px; }
+.settings-preview-fieldset { display: flex; flex-direction: column; flex: 0 0 auto; margin-bottom: 0 !important; }
+.settings-preview-fieldset .linear-barcode-preview { position: relative; flex: 0 0 233px; width: 100%; height: 233px; min-height: 233px; max-height: 233px; box-sizing: border-box; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.settings-preview-fieldset .linear-barcode-preview img { position: absolute; inset: 0; margin: auto; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
+.settings-preview-fieldset .linear-barcode-message { flex: 0 0 34px; height: 34px; min-height: 34px; max-height: 34px; padding-top: 2px; line-height: 16px; overflow: hidden; box-sizing: border-box; }
+.settings-part-editor { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; margin-bottom: 0 !important; width: 100%; box-sizing: border-box; }
+.settings-part-editor > label { flex: 0 0 auto; }
+.settings-part-editor textarea.settings-part-textarea { flex: 1 1 0; width: 100%; max-width: 100%; min-height: 0; height: 0; box-sizing: border-box; resize: none !important; overflow: auto; }
+.settings-basic-extra-rows { margin-top: 8px; }
+@media (max-width: 700px) {
+    .settings-shell-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; min-height: 0; }
+    .settings-shell-tabs, .settings-shell-leftbody, .settings-shell-rightbody { grid-column: 1; grid-row: auto; }
+    .settings-shell-tabspacer { display: none; }
+}

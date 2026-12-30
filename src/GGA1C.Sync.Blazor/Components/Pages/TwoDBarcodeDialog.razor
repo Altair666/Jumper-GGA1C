@@ -5,278 +5,187 @@
 
 <MudDialog Class="sync-linear-barcode-dialog twod-barcode-dialog">
     <DialogContent>
-        <div class="linear-barcode-layout" @onclick="CloseSourceMenu">
-            <section aria-label="Настройки 2D штрихкода">
-                @if (SelectedPart is { } part)
+        <ObjectSettingsShell Panel="@_data" LeftAriaLabel="Настройки 2D штрихкода" Tabs="@ShellTabs"
+                             ActiveTabId="@_tab" ActiveTabChanged="SelectTab"
+                             ShowCompositePipeHint="@(TypeName == "GS1Composite")"
+                             PreviewPng="@_png" PreviewChecking="@_checking" PreviewEmptyText="Нет растрового предпросмотра"
+                             PreviewAlt="Предпросмотр 2D штрихкода" PreviewMessage="@_message"
+                             PreviewMessageColor="@(_isError ? ErrorColor : InfoColor)"
+                             PanelChanged="OnDataPanelChanged">
+            @if (_tab == "sym")
+            {
+                var symPage = TwoDProps.SymbologyPage(TypeName);
+                if (symPage.SampleAndSymbologyAbove)
                 {
-                    @PartEditor(part)
+                    <div class="linear-barcode-sample">
+                        <button class="linear-barcode-example" type="button"
+                                title="Щелчок — скопировать пример, двойной щелчок — подставить в данные"
+                                @onclick="CopySampleAsync" @ondblclick="UseSample">Sample Data: @_sample</button>
+                        <span class="linear-barcode-copy-status" aria-live="polite">@_clipboardStatus</span>
+                    </div>
                 }
-                else
+                @if (HasSymbologyList)
                 {
-                    <div class="linear-barcode-tabs" role="group" aria-label="Разделы настроек">
-                        @foreach (var tab in Tabs)
+                    <SymbologyPanel Options="@SymbologyListOptions" SelectedValue="@Raw(ByKey("Symbology"))"
+                                    SelectedValueChanged="OnSymbologyListChanged" />
+                }
+                <fieldset>
+                    <legend>@symPage.GroupCaption</legend>
+                    <div class="twod-rows">
+                        @foreach (var row in symPage.Rows.Where(r => !(HasSymbologyList && r.Keys.Contains("Symbology"))))
                         {
-                            var tabId = tab.Id;
-                            <button type="button" aria-pressed="@AriaBool(_tab == tabId)" @onclick="() => SelectTab(tabId)">@tab.Title</button>
+                            @SymbologyRow(row)
                         }
                     </div>
-                    @if (_tab == "sym")
-                    {
-                        var symPage = TwoDProps.SymbologyPage(TypeName);
-                        if (symPage.SampleAndSymbologyAbove)
-                        {
-                            <div class="linear-barcode-sample">
-                                <button class="linear-barcode-example" type="button"
-                                        title="Щелчок — скопировать пример, двойной щелчок — подставить в данные"
-                                        @onclick="CopySampleAsync" @ondblclick="UseSample">Sample Data: @_sample</button>
-                                <span class="linear-barcode-copy-status" aria-live="polite">@_clipboardStatus</span>
-                            </div>
-                            <div class="twod-top-select">
-                                @FieldControl(ByKey("Symbology"), "Символика")
-                            </div>
-                        }
-                        <fieldset>
-                            <legend>@symPage.GroupCaption</legend>
-                            <div class="twod-rows">
-                                @foreach (var row in symPage.Rows)
+                </fieldset>
+            }
+            else if (_tab == "dl")
+            {
+                <fieldset class="twod-dl-fieldset">
+                    <legend>Цифровая ссылка</legend>
+                    <fieldset class="twod-dl-main" disabled="@(!IsDigitalLink)">
+                        <div class="twod-dl-block">
+                            <label for="twod-dl-resolver">GS1 Resolver</label>
+                            <input id="twod-dl-resolver" type="text" maxlength="512" class="@DlInputClass(DigitalLinkBuilder.IsResolverValid(_dlResolver))"
+                                   value="@_dlResolver" @onchange="OnDlResolverChange" />
+                        </div>
+                        <div class="twod-dl-block">
+                            <label for="twod-dl-ai">Primary Identification Key</label>
+                            <select id="twod-dl-ai" value="@_dlAi" @onchange="OnDlAiChange">
+                                @foreach (var item in DigitalLinkBuilder.PrimaryKeys)
                                 {
-                                    @SymbologyRow(row)
+                                    <option value="@item.Code">@item.Caption</option>
                                 }
-                            </div>
-                        </fieldset>
-                    }
-                    else if (_tab == "dl")
-                    {
-                        <fieldset class="twod-dl-fieldset">
-                            <legend>Цифровая ссылка</legend>
-                            <fieldset class="twod-dl-main" disabled="@(!IsDigitalLink)">
-                                <div class="twod-dl-block">
-                                    <label for="twod-dl-resolver">GS1 Resolver</label>
-                                    <input id="twod-dl-resolver" type="text" maxlength="512" class="@DlInputClass(DigitalLinkBuilder.IsResolverValid(_dlResolver))"
-                                           value="@_dlResolver" @onchange="OnDlResolverChange" />
-                                </div>
-                                <div class="twod-dl-block">
-                                    <label for="twod-dl-ai">Primary Identification Key</label>
-                                    <select id="twod-dl-ai" value="@_dlAi" @onchange="OnDlAiChange">
-                                        @foreach (var item in DigitalLinkBuilder.PrimaryKeys)
-                                        {
-                                            <option value="@item.Code">@item.Caption</option>
-                                        }
-                                    </select>
-                                    <input type="text" aria-label="Значение первичного ключа" maxlength="@DigitalLinkBuilder.MaxLengthOf(_dlAi)"
-                                           class="@DlInputClass(DigitalLinkBuilder.IsLengthValid(_dlAi, _dlPrimary))"
-                                           value="@_dlPrimary" @onchange="OnDlPrimaryChange" />
-                                </div>
-                                @if (DigitalLinkBuilder.HasKeyQualifiers(_dlAi))
+                            </select>
+                            <input type="text" aria-label="Значение первичного ключа" maxlength="@DigitalLinkBuilder.MaxLengthOf(_dlAi)"
+                                   class="@DlInputClass(DigitalLinkBuilder.IsLengthValid(_dlAi, _dlPrimary))"
+                                   value="@_dlPrimary" @onchange="OnDlPrimaryChange" />
+                        </div>
+                        @if (DigitalLinkBuilder.HasKeyQualifiers(_dlAi))
+                        {
+                            <div class="twod-dl-section">
+                                <div class="twod-dl-section-title">Key Qualifiers</div>
+                                @if (_dlAi == "01")
                                 {
-                                    <div class="twod-dl-section">
-                                        <div class="twod-dl-section-title">Key Qualifiers</div>
-                                        @if (_dlAi == "01")
-                                        {
-                                            <div class="twod-dl-block">
-                                                <label for="twod-dl-ai22">(22) Consumer product variant</label>
-                                                <input id="twod-dl-ai22" type="text" maxlength="@Ai22MaxLength" value="@_dlAi22" @onchange="OnDl22Change" />
-                                            </div>
-                                            <div class="twod-dl-block">
-                                                <label for="twod-dl-ai10">(10) Batch or lot number</label>
-                                                <input id="twod-dl-ai10" type="text" maxlength="@Ai10MaxLength" value="@_dlAi10" @onchange="OnDl10Change" />
-                                            </div>
-                                            <div class="twod-dl-block">
-                                                <label for="twod-dl-ai21">(21) Serial number</label>
-                                                <input id="twod-dl-ai21" type="text" maxlength="@Ai21MaxLength" value="@_dlAi21" @onchange="OnDl21Change" />
-                                            </div>
-                                        }
-                                        else if (_dlAi == "414")
-                                        {
-                                            <div class="twod-dl-block">
-                                                <label for="twod-dl-ai254">(254) Global Location Number (GLN) extension component</label>
-                                                <input id="twod-dl-ai254" type="text" maxlength="@Ai254MaxLength" value="@_dlAi254" @onchange="OnDl254Change" />
-                                            </div>
-                                        }
+                                    <div class="twod-dl-block">
+                                        <label for="twod-dl-ai22">(22) Consumer product variant</label>
+                                        <input id="twod-dl-ai22" type="text" maxlength="@Ai22MaxLength" value="@_dlAi22" @onchange="OnDl22Change" />
+                                    </div>
+                                    <div class="twod-dl-block">
+                                        <label for="twod-dl-ai10">(10) Batch or lot number</label>
+                                        <input id="twod-dl-ai10" type="text" maxlength="@Ai10MaxLength" value="@_dlAi10" @onchange="OnDl10Change" />
+                                    </div>
+                                    <div class="twod-dl-block">
+                                        <label for="twod-dl-ai21">(21) Serial number</label>
+                                        <input id="twod-dl-ai21" type="text" maxlength="@Ai21MaxLength" value="@_dlAi21" @onchange="OnDl21Change" />
                                     </div>
                                 }
-                                <div class="twod-dl-section">
-                                    <div class="twod-dl-section-title">Data Attributes</div>
-                                    <div class="twod-dl-attr-head" aria-hidden="true"><span>Key</span><span>Value</span></div>
-                                    @for (var i = 0; i < DigitalLinkBuilder.MaxAttrRows; i++)
-                                    {
-                                        var position = i;
-                                        var pair = _dlAttrs[position];
-                                        @if (DigitalLinkBuilder.IsAttrRowEnabled(position, _dlAttrs))
-                                        {
-                                            <div class="twod-dl-attr-row" @key="position">
-                                                <input type="text" aria-label="@($"Data Attributes Key {position + 1}")" maxlength="20"
-                                                       value="@pair.Key" @onchange="e => OnDlAttrKeyChange(position, e)" />
-                                                <input type="text" aria-label="@($"Data Attributes Value {position + 1}")" maxlength="200"
-                                                       value="@pair.Value" @onchange="e => OnDlAttrValueChange(position, e)" />
-                                            </div>
-                                        }
-                                    }
-                                </div>
-                            </fieldset>
-                        </fieldset>
-                    }
-                    else if (_tab == "cap")
-                    {
-                        <fieldset>
-                            <legend>Выравнивание</legend>
-                            <div class="twod-rows">
-                                @FieldRow(ByKey("CaptionAlignment"), "Выравнивание")
+                                else if (_dlAi == "414")
+                                {
+                                    <div class="twod-dl-block">
+                                        <label for="twod-dl-ai254">(254) Global Location Number (GLN) extension component</label>
+                                        <input id="twod-dl-ai254" type="text" maxlength="@Ai254MaxLength" value="@_dlAi254" @onchange="OnDl254Change" />
+                                    </div>
+                                }
                             </div>
-                        </fieldset>
-                        @if (TypeName is "GS1DataBar" or "GS1Composite")
-                        {
-                            <fieldset data-twod-font-mode="true">
-                                <legend>Настройка шрифта</legend>
-                                <div class="twod-font-switches" role="group" aria-label="Тип шрифта подписи">
-                                    <MudSwitch T="bool" Class="twod-switch" Label="Встроенный шрифт" Color="Color.Primary" Size="MudBlazor.Size.Small"
-                                               Value="@IsBuiltinFont" ValueChanged="OnBuiltinFontSwitch" data-font-builtin-switch="true" />
-                                    <MudSwitch T="bool" Class="twod-switch" Label="Системный шрифт" Color="Color.Primary" Size="MudBlazor.Size.Small"
-                                               Value="@(!IsBuiltinFont)" ValueChanged="OnSystemFontSwitch" data-font-system-switch="true" />
-                                </div>
-                            </fieldset>
-                            <fieldset data-twod-system-font="true">
-                                <legend>Выбор системного шрифта</legend>
-                                <div class="@(IsBuiltinFont ? "twod-font-picker-wrap is-disabled" : "twod-font-picker-wrap")">
-                                    <BarcodeCaptionFontPicker @key="CaptionFontPickerKey" Original="@CaptionFontDraft"
-                                                              Disabled="@IsBuiltinFont" Changed="OnCaptionFontPickerChanged" />
-                                </div>
-                            </fieldset>
                         }
-                    }
-                    else
-                    {
-                        <fieldset class="twod-basic">
-                            <div class="twod-rows">
-                                <div class="twod-row">
-                                    <label class="twod-row-label" for="twod-obj-name">Имя объекта</label>
-                                    <input id="twod-obj-name" type="text" value="@_label" maxlength="128" @oninput="OnLabelInput" />
-                                </div>
-                                <div class="twod-row">
-                                    <label class="twod-row-label" for="twod-rotate">Повернуть</label>
-                                    <select id="twod-rotate" value="@_rotation.ToString(CultureInfo.InvariantCulture)" @onchange="OnRotationChanged">
-                                        <option value="0">0°</option>
-                                        <option value="90">90°</option>
-                                        <option value="180">180°</option>
-                                        <option value="270">270°</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="twod-basic-checks">
-                                <MudSwitch T="bool" Class="twod-switch" Label="Заблокировать объект" Color="Color.Primary" Size="MudBlazor.Size.Small"
-                                           Value="@_locked" ValueChanged="OnLockedChanged" />
-                                <MudSwitch T="bool" Class="twod-switch" Label="Не печатать объект" Color="Color.Primary" Size="MudBlazor.Size.Small"
-                                           Value="@(!_print)" ValueChanged="OnNoPrintChanged" />
-                                @SwitchControl(ByKey("bRemovePreZeroAndEmpty"), null)
-                                @if (TwoDProps.FieldsFor(TypeName).Any(f => f.Key == "CenterOnPrint"))
+                        <div class="twod-dl-section">
+                            <div class="twod-dl-section-title">Data Attributes</div>
+                            <div class="twod-dl-attr-head" aria-hidden="true"><span>Key</span><span>Value</span></div>
+                            @for (var i = 0; i < DigitalLinkBuilder.MaxAttrRows; i++)
+                            {
+                                var position = i;
+                                var pair = _dlAttrs[position];
+                                @if (DigitalLinkBuilder.IsAttrRowEnabled(position, _dlAttrs))
                                 {
-                                    @SwitchControl(ByKey("CenterOnPrint"), null)
+                                    <div class="twod-dl-attr-row" @key="position">
+                                        <input type="text" aria-label="@($"Data Attributes Key {position + 1}")" maxlength="20"
+                                               value="@pair.Key" @onchange="e => OnDlAttrKeyChange(position, e)" />
+                                        <input type="text" aria-label="@($"Data Attributes Value {position + 1}")" maxlength="200"
+                                               value="@pair.Value" @onchange="e => OnDlAttrValueChange(position, e)" />
+                                    </div>
                                 }
-                                @if (HasToAscii)
-                                {
-                                    @SwitchControl(ByKey("bReplaceSpecialCharFromDB"), null)
-                                }
-                            </div>
-                        </fieldset>
-                    }
-                }
-            </section>
-            <section aria-label="Данные и предпросмотр">
+                            }
+                        </div>
+                    </fieldset>
+                </fieldset>
+            }
+            else if (_tab == "cap")
+            {
                 <fieldset>
-                    <div class="linear-barcode-data">
-                        <div class="linear-barcode-tree" @onclick="LeavePart">
-                            <button type="button" class="linear-barcode-root" title="Показать настройки штрихкода">
-                                <img src="images/golabel-data/node-datasource.png" alt="" />Содержание данных
-                            </button>
-                            <ul aria-label="Части данных">
-                                @for (var index = 0; index < _parts.Count; index++)
-                                {
-                                    var position = index;
-                                    var item = _parts[position];
-                                    var caption = PartCaption(position);
-                                    <li><button type="button" aria-pressed="@AriaBool(_selected == position)"
-                                                title="@($"{PartTitle(item.Kind)}: {caption}")" @onclick="() => OpenPartAsync(position)" @onclick:stopPropagation @ondblclick="EditPart">
-                                        <img src="@($"images/golabel-data/node-{PartIcon(item.Kind)}.png")" alt="" />
-                                        <span>@caption</span>
-                                    </button></li>
-                                }
-                            </ul>
-                        </div>
-                        <div class="linear-barcode-actions" role="group" aria-label="Управление частями данных">
-                            @Tool("up", "Переместить вверх", _selected > 0, () => MoveAsync(-1))
-                            @Tool("down", "Переместить вниз", _selected >= 0 && _selected < _parts.Count - 1, () => MoveAsync(1))
-                            @Tool("pencil", "Изменить", SelectedPart is { Kind: >= 1 and <= 7 }, EditPartAsync)
-                            @Tool("delete", "Удалить", SelectedPart != null, DeleteAsync)
-                        </div>
-                    </div>
-                    <div class="linear-barcode-insert" role="group" aria-label="Добавить часть данных">
-                        @foreach (var kind in InsertOrder)
-                        {
-                            <div class="linear-barcode-tool">
-                                @Tool(PartIcon(kind), PartTitle(kind), CanAdd(kind) || kind == 3 && CanAdd(5),
-                                      () => AddAsync(kind == 3 && !CanAdd(3) ? 5 : kind))
-                                @if (kind is 2 or 3)
-                                {
-                                    <button type="button" class="linear-barcode-arrow" aria-label="@($"Меню: {PartTitle(kind)}")"
-                                            aria-expanded="@AriaBool(_sourceMenu == kind)" @onclick:stopPropagation
-                                            @onclick="() => _sourceMenu = _sourceMenu == kind ? 0 : kind"></button>
-                                    @if (_sourceMenu == kind)
-                                    {
-                                        <div class="linear-barcode-menu" role="group" aria-label="@PartTitle(kind)">
-                                            <button type="button" disabled="@(!CanAdd(kind))" @onclick="() => AddAsync(kind)">Вставить</button>
-                                            @if (kind == 3)
-                                            {
-                                                <button type="button" disabled="@(!CanAdd(5))" @onclick="() => AddAsync(5)">Поле буфера…</button>
-                                            }
-                                        </div>
-                                    }
-                                }
-                            </div>
-                        }
+                    <legend>Выравнивание</legend>
+                    <div class="twod-rows">
+                        @FieldRow(ByKey("CaptionAlignment"), "Выравнивание")
                     </div>
                 </fieldset>
-                <fieldset>
-                    <legend>Предпросмотр</legend>
-                    <div class="linear-barcode-preview" aria-busy="@AriaBool(_checking)">
-                        @if (_png is not null)
-                        {
-                            <img src="@("data:image/png;base64," + _png)" alt="Предпросмотр 2D штрихкода" />
-                        }
-                        else if (!_checking)
-                        {
-                            <span>Нет растрового предпросмотра</span>
-                        }
-                    </div>
-                    <div class="linear-barcode-message" role="status"
-                         style="color:@(_isError ? ErrorColor : InfoColor);">
-                        @_message
-                    </div>
-                </fieldset>
-            </section>
-        </div>
+                <FontSettingsPanel BuiltinFont="@IsBuiltinFont" CanUseBuiltin="true" CanUseSystem="true"
+                                   BuiltinFontChanged="OnBasicBuiltinFontChanged" Original="@CaptionFontDraft"
+                                   Changed="OnCaptionFontPickerChanged" />
+            }
+            else
+            {
+                <BasicSettingsPanel ObjectName="@_label" ObjectNameChanged="v => _label = v"
+                                    Rotation="@_rotation.ToString(CultureInfo.InvariantCulture)" RotationOptions="@DegreeOptions"
+                                    RotationChanged="OnBasicRotation" Locked="@_locked" LockedChanged="v => _locked = v"
+                                    Print="@_print" PrintChanged="v => _print = v"
+                                    ShowCenterOnPrint="@HasProp("CenterOnPrint")" CenterOnPrint="@PropBool("CenterOnPrint")"
+                                    CenterOnPrintChanged="OnCenterOnPrintBasic"
+                                    ShowRemovePadding="@HasProp("bRemovePreZeroAndEmpty")"
+                                    RemovePadding="@PropBool("bRemovePreZeroAndEmpty")"
+                                    RemovePaddingChanged="OnRemovePaddingBasic"
+                                    ExtraChecks="@BaseExtraChecks" />
+            }
+        </ObjectSettingsShell>
     </DialogContent>
     <DialogActions>
         <button type="button" disabled="@(!CanApply)" @onclick="Accept">ОК</button>
-        <button type="button" @onclick="CancelDialog">Отмена</button>
+        <button type="button" @onclick="() => Dialog.Cancel()">Отмена</button>
     </DialogActions>
 </MudDialog>
 
 @code {
+    private void OnDataPanelChanged() { }
     private const string ErrorColor = "var(--barcode-error)";
     private const string InfoColor = "var(--barcode-ink)";
+
+    private static readonly IReadOnlyList<(string Value, string Caption)> DegreeOptions =
+        [("0", "0°"), ("90", "90°"), ("180", "180°"), ("270", "270°")];
+
+    private IReadOnlyList<(string Id, string Title)> ShellTabs =>
+        Tabs.Select(t => (t.Id, t.Title)).ToArray();
+
+    private bool HasSymbologyList => TypeName is "GS1DataBar" or "GS1Composite" or "Pdf417";
+
+    private IReadOnlyList<SymbologyItem> SymbologyListOptions =>
+        SelectOptions(ByKey("Symbology")).Select(o => new SymbologyItem(o.Value, o.Caption)).ToArray();
+
+    private Task OnSymbologyListChanged(string value) => SetFieldAsync("Symbology", value);
+
+    private Task OnBasicBuiltinFontChanged(bool builtin) => SetFieldAsync("bBuiltinFont", builtin ? "true" : "false");
+
+    private Task OnCenterOnPrintBasic(bool v) => SetFieldAsync("CenterOnPrint", v ? "true" : "false");
+    private Task OnRemovePaddingBasic(bool v) => SetFieldAsync("bRemovePreZeroAndEmpty", v ? "true" : "false");
+
+    private bool HasProp(string key) => TwoDProps.FieldsFor(TypeName).Any(f => f.Key == key);
+    private bool PropBool(string key) => HasProp(key) && Raw(ByKey(key)) == "true";
+
+    private Task OnBasicRotation(string value) => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var degrees)
+        && degrees is 0 or 90 or 180 or 270 ? SetRotationAsync(degrees) : Task.CompletedTask;
+
+    private Task SetRotationAsync(int degrees)
+    {
+        _rotation = degrees;
+        return PreviewAsync();
+    }
+
+    private RenderFragment? BaseExtraChecks => HasToAscii
+        ? @<div class="twod-switches-inline">@SwitchControl(ByKey("bReplaceSpecialCharFromDB"), null)</div>
+        : null;
+
     private bool IsBuiltinFont => _props.GetValueOrDefault("bBuiltinFont") == "true";
-    private string ClockPattern(int kind) => (kind == 6 ? _dateFormat : _timeFormat) ?? "";
     private string LogoSrc => "data:image/png;base64," + _logo;
 
-    private Task EditPartAsync() { EditPart(); return Task.CompletedTask; }
-    private void CancelDialog() => Dialog.Cancel();
-
     private static string? DlInputClass(bool valid) => valid ? null : "twod-dl-invalid";
-
-    private RenderFragment Tool(string image, string caption, bool enabled, Func<Task> action) =>
-        @<button type="button" class="linear-barcode-icon" title="@caption" aria-label="@caption" disabled="@(!enabled)" @onclick="action">
-            <img src="@($"images/golabel-data/{image}.png")" alt="" />
-        </button>;
 
     private RenderFragment FieldRow(TwoDFieldSpec f, string? label) => @<div class="twod-row" @key="f.Key">
         <span class="twod-row-label" title="@f.Hint">@(label ?? f.Label)</span>
@@ -304,7 +213,6 @@
                 }
             case "check":
                 {
-                    // Переключалки (MudSwitch общего стиля twod-switch) вместо чекбоксов — 1.0.44.
                     var cf = ByKey(row.Keys[0]);
                     if (cf.IsVisible(_props))
                     {
@@ -380,141 +288,4 @@
                 break;
         }
     </div>;
-
-    private RenderFragment PartEditor(TemplateBarcodeDataPartDto part) => @<fieldset class="twod-part-editor linear-part-editor">
-        <legend>@PartTitle(part.Kind)</legend>
-        @switch (part.Kind)
-        {
-            case 1:
-                <label for="twod-part-text">Текст</label>
-                <textarea @ref="_partInput" id="twod-part-text" rows="6" maxlength="4096" class="twod-full-input"
-                          value="@part.Value" @oninput="e => OnPartTextInput(part, e)"></textarea>
-                @if (TypeName == "GS1Composite")
-                {
-                    <small class="twod-muted">Два кода разделяются вертикальной чертой «|»: основной код|данные составного кода.</small>
-                }
-                break;
-            case 2:
-            case 3:
-                <label>@PartTitle(part.Kind)
-                    <select @ref="_partInput" class="twod-full-input" value="@part.Value" @onchange="e => OnPartSelectChange(part, e)">
-                        @foreach (var option in SourceSelectOptions(part))
-                        {
-                            <option value="@option.Value">@option.Name</option>
-                        }
-                    </select>
-                </label>
-                break;
-            case 4:
-                <label class="linear-barcode-check">
-                    <input type="checkbox" checked="@_useDisplayedValue" @onchange="OnUseDisplayedChange" />
-                    <span>Использовать отображаемое значение</span>
-                </label>
-                <label>Объект
-                    <select @ref="_partInput" class="twod-full-input" value="@part.LinkItemLabel" @onchange="e => SetObjectAsync(Text(e))">
-                        @foreach (var item in ObjectOptions(part))
-                        {
-                            <option value="@item.Value">@item.Name</option>
-                        }
-                    </select>
-                </label>
-                break;
-            case 5:
-                @if (CurrentBuffer is { } current && _record != null)
-                {
-                    <div class="linear-barcode-fields linear-barcode-record">
-                        <label>Буфер
-                            <select @ref="_partInput" value="@_bufferId" @onchange="ChangeBuffer">
-                                @foreach (var buffer in Sources)
-                                {
-                                    <option value="@buffer.ClientId">@buffer.Name</option>
-                                }
-                            </select>
-                        </label>
-                        <label>Запись
-                            <select value="@_recordIndex" @onchange="ChangeRecord">
-                                @for (var i = 0; i < current.Rows.Count; i++)
-                                {
-                                    var row = current.Rows[i];
-                                    <option value="@i">@(i + 1) · @row.Article @row.Name</option>
-                                }
-                            </select>
-                        </label>
-                    </div>
-                    <div class="linear-barcode-columns">
-                        <table aria-label="Поля выбранной записи">
-                            <thead><tr><th>Поле</th><th>Столбец</th><th>Значение</th></tr></thead>
-                            <tbody>
-                                @for (var i = 0; i < TestPrintRowDto.Columns.Count; i++)
-                                {
-                                    var field = $"^F{i:D2}";
-                                    var value = _record![i];
-                                    <tr>
-                                        <td colspan="3">
-                                            <button type="button" aria-pressed="@AriaBool(field == part.Value)"
-                                                    @onclick="() => SelectFieldPart(part, field)">
-                                                <span>[@field[1..]]</span><span>@TestPrintRowDto.Columns[i]</span><span title="@value">@value</span>
-                                            </button>
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-                @if (_record == null || Template.HasRecordSource && FieldIndex(part.Value) >= TestPrintRowDto.Columns.Count)
-                {
-                    @if (_record == null)
-                    {
-                        <p>Нет доступной записи буфера. В шаблоне сохранится только номер поля.</p>
-                    }
-                    <label>Номер поля базы (с 0)
-                        <input @ref="_partInput" type="number" min="0" max="@MaxField" value="@(part.Value.Length > 2 ? part.Value[2..] : "")"
-                               @onchange="e => SetFieldNumberAsync(part, e)" />
-                    </label>
-                }
-                break;
-            case 6:
-            case 7:
-                <label>Формат
-                    <select @ref="_partInput" value="@ClockPattern(part.Kind)" @onchange="e => SetClockPatternAsync(part.Kind, Text(e))">
-                        <option value="">По настройкам этикетки</option>
-                        @if (part.Kind == 6)
-                        {
-                            <option value="y4-mn-dd">ГГГГ-ММ-ДД</option>
-                            <option value="y2/mn/dd">ГГ/ММ/ДД</option>
-                            <option value="y2.mn.dd">ГГ.ММ.ДД</option>
-                            <option value="y4-m1-dd">ГГГГ-Мес-ДД</option>
-                        }
-                        else
-                        {
-                            <option value="h:m:s">24 часа, чч:мм:сс</option>
-                            <option value="h.m.s">24 часа, чч.мм.сс</option>
-                            <option value="h:m:s+">12 часов, чч:мм:сс AM/PM</option>
-                        }
-                    </select>
-                </label>
-                <label>Представление
-                    <select value="@ClockFormat(part)" @onchange="e => SetClockAsync(part, Text(e), ClockOffset(part))">
-                        <option value="">По настройкам этикетки</option>
-                        @foreach (var option in ClockOptions(part.Kind))
-                        {
-                            <option value="@option.Value">@option.Name</option>
-                        }
-                    </select>
-                </label>
-                <label>@(part.Kind == 6 ? "Смещение, дней" : "Смещение, минут")
-                    <input type="number" min="@(part.Kind == 6 ? -9999 : -59999)" max="@(part.Kind == 6 ? 9999 : 59999)"
-                           value="@ClockOffset(part)" @onchange="e => SetClockAsync(part, ClockFormat(part), Integer(e) ?? 0)" />
-                </label>
-                break;
-        }
-    </fieldset>;
-
-    private void SelectFieldPart(TemplateBarcodeDataPartDto part, string field) => _ = UpdateSelectedAsync(part with { Value = field });
-    private void OnUseDisplayedChange(ChangeEventArgs e)
-    {
-        _useDisplayedValue = e.Value is true;
-        _ = PreviewAsync();
-    }
 }

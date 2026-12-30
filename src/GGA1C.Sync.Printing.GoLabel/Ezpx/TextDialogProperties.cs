@@ -31,7 +31,7 @@ public static class TextDialogProperties
         "WindowTextBox" or "GdiWindowTextBox" =>
         [
             new("box", "Настройки текстового поля"),
-            new("para", "Шрифт / абзац"),
+            new("para", "Текст"),
             new("fmt", "Форматировать настройки вывода"),
             new("filter", "Filter and Replace"),
             new("trunc", "Truncate"),
@@ -42,11 +42,10 @@ public static class TextDialogProperties
 
     public static string FormTitle(string typeName) => typeName switch
     {
-        "Text" => "Текст шрифтами принтера",
-        "WindowText" => "Оконный текст",
-        "WindowTextBox" => "Word Wrap Text",
-        "GdiWindowTextBox" => "Текстовое поле",
-        _ => "Текст",
+        "Text" => "Настройки текста шрифтами принтера",
+        "WindowText" => "Настройки текста шрифтами Windows",
+        "WindowTextBox" or "GdiWindowTextBox" => "Настройки текстового поля Windows",
+        _ => "Настройки текста",
     };
 
     // ── Видимость специальных пунктов «Основные настройки» (проверено живым дампом и BaseObjectForm) ──

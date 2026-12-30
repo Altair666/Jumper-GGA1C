@@ -56,14 +56,14 @@ public sealed class TextDialogPropertiesTests
         foreach (string box in new[] { "WindowTextBox", "GdiWindowTextBox" })
         {
             TextDialogProperties.DialogTabs(box).Select(t => t.Title).ShouldBe([
-                "Настройки текстового поля", "Шрифт / абзац", "Форматировать настройки вывода",
+                "Настройки текстового поля", "Текст", "Форматировать настройки вывода",
                 "Filter and Replace", "Truncate", "Основные настройки"]);
         }
 
-        TextDialogProperties.FormTitle("Text").ShouldBe("Текст шрифтами принтера");
-        TextDialogProperties.FormTitle("WindowText").ShouldBe("Оконный текст");
-        TextDialogProperties.FormTitle("WindowTextBox").ShouldBe("Word Wrap Text");
-        TextDialogProperties.FormTitle("GdiWindowTextBox").ShouldBe("Текстовое поле");
+        TextDialogProperties.FormTitle("Text").ShouldBe("Настройки текста шрифтами принтера");
+        TextDialogProperties.FormTitle("WindowText").ShouldBe("Настройки текста шрифтами Windows");
+        TextDialogProperties.FormTitle("WindowTextBox").ShouldBe("Настройки текстового поля Windows");
+        TextDialogProperties.FormTitle("GdiWindowTextBox").ShouldBe("Настройки текстового поля Windows");
     }
 
     [Fact]
@@ -290,7 +290,7 @@ public sealed class TextDialogPropertiesTests
     {
         var editor = OpenBox("WindowTextBox");
         var shape = (EzpxGraphic)editor.Template.Label.Shapes.Single();
-        TextDialogProperties.FormTitle("WindowTextBox").ShouldBe("Word Wrap Text");
+        TextDialogProperties.FormTitle("WindowTextBox").ShouldBe("Настройки текстового поля Windows");
         TextDialogProperties.HasInverse("WindowTextBox").ShouldBeFalse();
 
         var values = TextDialogProperties.ReadValues(shape, 203);

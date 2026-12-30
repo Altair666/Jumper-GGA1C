@@ -1,0 +1,30 @@
+@namespace GGA1C.Sync.Blazor.Components.Pages
+
+<fieldset class="settings-symbology-fieldset">
+    <legend>Символика</legend>
+    <input type="search" placeholder="Поиск" aria-label="Поиск символики" @bind="_search" @bind:event="oninput" />
+    <select size="9" class="linear-barcode-symbols" aria-label="Символика" value="@SelectedValue"
+            @onchange="OnSelect">
+        @foreach (var option in Filtered)
+        {
+            <option @key="option.Value" value="@option.Value" selected="@(option.Value == SelectedValue)">@option.Caption</option>
+        }
+    </select>
+</fieldset>
+
+@code {
+    private string _search = "";
+
+    private Task OnSelect(ChangeEventArgs e) => SelectedValueChanged.InvokeAsync(e.Value?.ToString() ?? "");
+
+    [Parameter, EditorRequired] public IReadOnlyList<SymbologyItem> Options { get; set; } = [];
+    [Parameter] public string SelectedValue { get; set; } = "";
+    [Parameter] public EventCallback<string> SelectedValueChanged { get; set; }
+
+    private IEnumerable<SymbologyItem> Filtered => Options.Where(x =>
+        Normalize(x.Caption).Contains(Normalize(_search), StringComparison.OrdinalIgnoreCase)
+        || Normalize(x.Value).Contains(Normalize(_search), StringComparison.OrdinalIgnoreCase));
+
+    private static string Normalize(string s) =>
+        s.Replace("-", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal);
+}

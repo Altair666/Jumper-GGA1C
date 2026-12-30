@@ -1,0 +1,42 @@
+@namespace GGA1C.Sync.Blazor.Components.Pages
+@using GGA1C.Sync.Templates
+
+<fieldset data-twod-font-mode="true" class="settings-font-mode-fieldset">
+    <legend>Настройка шрифта</legend>
+    <div class="twod-font-switches" role="group" aria-label="Тип шрифта">
+        <MudSwitch T="bool" Class="twod-switch" Label="Встроенный шрифт" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                   Value="@EffectiveBuiltin" ValueChanged="OnBuiltinSwitchAsync" Disabled="@(!CanUseBuiltin)" data-font-builtin-switch="true" />
+        <MudSwitch T="bool" Class="twod-switch" Label="Системный шрифт" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                   Value="@(!EffectiveBuiltin)" ValueChanged="OnSystemSwitchAsync" Disabled="@(!CanUseBuiltin || !CanUseSystem)" data-font-system-switch="true" />
+    </div>
+</fieldset>
+<fieldset data-twod-system-font="true" class="settings-system-font-fieldset">
+    <legend>Выбор системного шрифта</legend>
+    <div class="@(PickerDisabled ? "twod-font-picker-wrap is-disabled" : "twod-font-picker-wrap")">
+        <BarcodeCaptionFontPicker Original="@Original" Disabled="@PickerDisabled" Changed="OnFontChangedAsync" />
+    </div>
+</fieldset>
+
+@code {
+    [Parameter] public bool BuiltinFont { get; set; }
+    [Parameter] public bool CanUseBuiltin { get; set; } = true;
+    [Parameter] public bool CanUseSystem { get; set; } = true;
+    [Parameter] public EventCallback<bool> BuiltinFontChanged { get; set; }
+    [Parameter, EditorRequired] public TemplateEditorBarcodeSettingsDto Original { get; set; } = null!;
+    [Parameter] public EventCallback<TemplateEditorBarcodeSettingsDto?> Changed { get; set; }
+
+    private bool EffectiveBuiltin => CanUseBuiltin && BuiltinFont;
+    private bool PickerDisabled => EffectiveBuiltin || !CanUseSystem;
+
+    private async Task OnBuiltinSwitchAsync(bool value)
+    {
+        if (CanUseBuiltin && !BuiltinFont) await BuiltinFontChanged.InvokeAsync(true);
+    }
+
+    private async Task OnSystemSwitchAsync(bool value)
+    {
+        if (CanUseBuiltin && CanUseSystem && BuiltinFont) await BuiltinFontChanged.InvokeAsync(false);
+    }
+
+    private Task OnFontChangedAsync(TemplateEditorBarcodeSettingsDto? settings) => Changed.InvokeAsync(settings);
+}

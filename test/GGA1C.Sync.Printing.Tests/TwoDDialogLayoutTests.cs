@@ -16,15 +16,15 @@ public class TwoDDialogLayoutTests
     private static readonly (string TypeName, EzpxShapeKind Kind, string SymTab)[] All =
     [
         ("QRCode", EzpxShapeKind.QrCode, "Символика"),
-        ("DataMatrix", EzpxShapeKind.DataMatrix, "Символика штрих-кода"),
+        ("DataMatrix", EzpxShapeKind.DataMatrix, "Символика"),
         ("Aztec", EzpxShapeKind.Aztec, "Символика"),
-        ("Pdf417", EzpxShapeKind.Pdf417, "Символика штрих-кода"),
+        ("Pdf417", EzpxShapeKind.Pdf417, "Символика"),
         ("MicroPdf417", EzpxShapeKind.MicroPdf417, "Символика"),
         ("CodaBlockF", EzpxShapeKind.CodaBlockF, "Символика"),
         ("DotCode", EzpxShapeKind.DotCode, "Символика"),
         ("HanXin", EzpxShapeKind.HanXin, "Символика"),
-        ("MaxiCode", EzpxShapeKind.MaxiCode, "Символика штрих-кода"),
-        ("GS1DataBar", EzpxShapeKind.Gs1DataBar, "Символика штрих-кода"),
+        ("MaxiCode", EzpxShapeKind.MaxiCode, "Символика"),
+        ("GS1DataBar", EzpxShapeKind.Gs1DataBar, "Символика"),
         ("GS1Composite", EzpxShapeKind.Gs1Composite, "Символика"),
     ];
 

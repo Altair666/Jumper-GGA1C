@@ -148,12 +148,11 @@ public static class TwoDProperties
         Bool("bReplaceSpecialCharFromDB", "Преобразование <XX> в базе данных в символы ASCII", GBase, false, false) with { AsElement = true };
 
     /// <summary>Порядок вкладок как в GoLabel2 после BaseForm_Shown (MoveBasicSettingsToLast):
-    /// сначала «Символика»/«Символика штрих-кода» (выбрана при открытии), у QR и DataMatrix далее
+    /// сначала «Символика» (выбрана при открытии), у QR и DataMatrix далее
     /// «Цифровая ссылка» (Tab_DigitalLink), для DataBar/Composite — «Текст», последней — «Основные настройки».</summary>
     public static IReadOnlyList<TwoDDialogTab> DialogTabs(string typeName)
     {
-        string symTitle = typeName is "DataMatrix" or "Pdf417" or "MaxiCode" or "GS1DataBar"
-            ? "Символика штрих-кода" : "Символика";
+        string symTitle = "Символика";
         var tabs = new List<TwoDDialogTab> { new("sym", symTitle) };
         if (typeName is "QRCode" or "DataMatrix") tabs.Add(new("dl", "Цифровая ссылка"));
         if (typeName is "GS1DataBar" or "GS1Composite") tabs.Add(new("cap", "Текст"));

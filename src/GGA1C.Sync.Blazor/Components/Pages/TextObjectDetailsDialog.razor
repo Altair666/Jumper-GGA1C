@@ -5,22 +5,12 @@
 
 <MudDialog Class="@DialogClass">
     <DialogContent>
-        <div class="linear-barcode-layout" @onclick="CloseSourceMenu">
-            <section aria-label='@TextDialogProperties.FormTitle(TypeName)'>
-                @if (SelectedPart is { } part)
-                {
-                    @PartEditor(part)
-                }
-                else
-                {
-                    <div class="linear-barcode-tabs" role="group" aria-label="Разделы настроек">
-                        @foreach (var tab in Tabs)
-                        {
-                            var tabId = tab.Id;
-                            <button type="button" aria-pressed='@AriaBool(_tab == tabId)' @onclick="() => SelectTab(tabId)">@tab.Title</button>
-                        }
-                    </div>
-
+        <ObjectSettingsShell Panel="@_data" LeftAriaLabel="@TextDialogProperties.FormTitle(TypeName)"
+                             Tabs="@ShellTabs" ActiveTabId="@_tab" ActiveTabChanged="SelectTab"
+                             PreviewPng="@_png" PreviewChecking="@_checking" PreviewEmptyText="Нет предпросмотра"
+                             PreviewAlt="Предпросмотр текста" PreviewMessage="@_message"
+                             PreviewMessageColor="@(_isError ? ErrorColor : InfoColor)"
+                             PanelChanged="OnDataPanelChanged">
                     @if (_tab == "fonts" && TypeName == "Text")
                     {
                         <div class="linear-barcode-tabs text-subtabs" role="group" aria-label="Тип шрифта">
@@ -163,7 +153,8 @@
                     }
                     else if (_tab == "text" && TypeName == "WindowText")
                     {
-                        @FontGroup()
+                        <FontSettingsPanel BuiltinFont="false" CanUseBuiltin="false" CanUseSystem="true"
+                                           Original="@TextFontDraft" Changed="OnWindowsFontPickerChanged" />
                         <fieldset>
                             <legend>Настройка текста</legend>
                             <div class="twod-rows">
@@ -249,7 +240,8 @@
                     }
                     else if (_tab == "para" && TextDialogProperties.IsBox(TypeName))
                     {
-                        @FontGroup()
+                        <FontSettingsPanel BuiltinFont="false" CanUseBuiltin="false" CanUseSystem="true"
+                                           Original="@TextFontDraft" Changed="OnWindowsFontPickerChanged" />
                         <fieldset>
                             <legend>Интервал между абзацами</legend>
                             <div class="twod-rows">
@@ -461,142 +453,14 @@
                     }
                     else if (_tab == "base")
                     {
-                        <fieldset class="twod-basic">
-                            <div class="twod-rows">
-                                <div class="twod-row">
-                                    <label class="twod-row-label" for="text-obj-name">Имя объекта</label>
-                                    <input id="text-obj-name" type="text" maxlength="128" value='@_label' @oninput='e => OnLabelInput(e)' />
-                                </div>
-                                <div class="twod-row">
-                                    <label class="twod-row-label" for="text-rotate">Повернуть</label>
-                                    <select id="text-rotate" value='@V("Direction")' @onchange='e => OnValChange("Direction", e)'>
-                                        @foreach (var (value, caption) in TextDialogProperties.DirectionOptions(TypeName))
-                                        {
-                                            <option value="@value">@caption</option>
-                                        }
-                                    </select>
-                                </div>
-                                @if (TextDialogProperties.HasDbAlignment(TypeName))
-                                {
-                                    <div class="twod-row">
-                                        <span class="twod-row-label">Alignment for Database</span>
-                                        <select value='@V("AlignmentDb")' aria-label="Alignment for Database" @onchange='e => OnValChange("AlignmentDb", e)'>
-                                            @foreach (var (value, caption) in TextDialogProperties.DbAlignOptions)
-                                            {
-                                                <option value="@value">@caption</option>
-                                            }
-                                        </select>
-                                    </div>
-                                }
-                            </div>
-                            <div class="twod-basic-checks">
-                                @if (TextDialogProperties.HasCheckDigit(TypeName))
-                                {
-                                    @SwitchField("IsCheckDigit", "Печать контрольной цифры (только цифры)")
-                                }
-                                <MudSwitch T="bool" Class="twod-switch" Label="Заблокировать объект" Color="Color.Primary" Size="MudBlazor.Size.Small"
-                                           Value="@_locked" ValueChanged="v => _locked = v" />
-                                <MudSwitch T="bool" Class="twod-switch" Label="Не печатать объект" Color="Color.Primary" Size="MudBlazor.Size.Small"
-                                           Value='@(!_print)' ValueChanged="v => _print = !v" />
-                                @if (TextDialogProperties.HasInverse(TypeName))
-                                {
-                                    @SwitchField("IsInverse", "Антибелая печать")
-                                }
-                                @if (TextDialogProperties.HasUtf8(TypeName))
-                                {
-                                    @SwitchField("IsUTF8", "Кодировка UTF8")
-                                }
-                                @if (TextDialogProperties.HasClock(TypeName))
-                                {
-                                    @SwitchField("UsePrinterClock", "Use Printer's Clock")
-                                }
-                                @SwitchField("RemoveEmpty", "без проб/0")
-                                @if (TextDialogProperties.HasWrap(TypeName))
-                                {
-                                    @SwitchField("WrapByChar", "Wrap according to \"character\"")
-                                }
-                                @if (TextDialogProperties.HasDlAi(TypeName))
-                                {
-                                    @SwitchField("GetAiFromDigitalLink", "Get AI Information from GS1 Digital Link")
-                                }
-                            </div>
-                        </fieldset>
+                        <BasicSettingsPanel ObjectName="@_label" ObjectNameChanged="v => _label = v"
+                                            Rotation='@V("Direction")' RotationOptions="@TextDialogProperties.DirectionOptions(TypeName)"
+                                            RotationChanged='v => SetValAsync("Direction", v)' Locked="@_locked" LockedChanged="v => _locked = v"
+                                            Print="@_print" PrintChanged="v => _print = v" ShowCenterOnPrint="false"
+                                            RemovePadding='@B("RemoveEmpty")' RemovePaddingChanged='v => OnBoolValChanged("RemoveEmpty", v)'
+                                            ExtraRows="@BaseExtraRows" ExtraChecks="@BaseExtraChecks" />
                     }
-                }
-            </section>
-            <section aria-label="Данные и предпросмотр">
-                <fieldset>
-                    <div class="linear-barcode-data">
-                        <div class="linear-barcode-tree" @onclick="LeavePart">
-                            <button type="button" class="linear-barcode-root" title="Показать настройки текста">
-                                <img src="images/golabel-data/node-datasource.png" alt="" />Содержание данных
-                            </button>
-                            <ul aria-label="Части данных">
-                                @for (var index = 0; index < _parts.Count; index++)
-                                {
-                                    var position = index;
-                                    var item = _parts[position];
-                                    var caption = PartCaption(position);
-                                    <li><button type="button" aria-pressed='@AriaBool(_selected == position)'
-                                                title='@($"{PartTitle(item.Kind)}: {caption}")' @onclick="() => OpenPartAsync(position)" @onclick:stopPropagation @ondblclick="EditPart">
-                                        <img src='@($"images/golabel-data/node-{PartIcon(item.Kind)}.png")' alt="" />
-                                        <span>@caption</span>
-                                    </button></li>
-                                }
-                            </ul>
-                        </div>
-                        <div class="linear-barcode-actions" role="group" aria-label="Управление частями данных">
-                            @Tool("up", "Переместить вверх", _selected > 0, () => MoveAsync(-1))
-                            @Tool("down", "Переместить вниз", _selected >= 0 && _selected < _parts.Count - 1, () => MoveAsync(1))
-                            @Tool("pencil", "Изменить", SelectedPart is { Kind: >= 1 and <= 7 }, EditPartAsync)
-                            @Tool("delete", "Удалить", SelectedPart != null, DeleteAsync)
-                        </div>
-                    </div>
-                    <div class="linear-barcode-insert" role="group" aria-label="Добавить часть данных">
-                        @foreach (var kind in InsertOrder)
-                        {
-                            <div class="linear-barcode-tool">
-                                @Tool(PartIcon(kind), PartTitle(kind), CanAdd(kind) || kind == 3 && CanAdd(5),
-                                      () => AddAsync(kind == 3 && !CanAdd(3) ? 5 : kind))
-                                @if (kind is 2 or 3)
-                                {
-                                    <button type="button" class="linear-barcode-arrow" aria-label='@($"Меню: {PartTitle(kind)}")'
-                                            aria-expanded='@AriaBool(_sourceMenu == kind)' @onclick:stopPropagation
-                                            @onclick="() => _sourceMenu = _sourceMenu == kind ? 0 : kind"></button>
-                                    @if (_sourceMenu == kind)
-                                    {
-                                        <div class="linear-barcode-menu" role="group" aria-label='@PartTitle(kind)'>
-                                            <button type="button" disabled='@(!CanAdd(kind))' @onclick="() => AddAsync(kind)">Вставить</button>
-                                            @if (kind == 3)
-                                            {
-                                                <button type="button" disabled='@(!CanAdd(5))' @onclick="() => AddAsync(5)">Поле буфера…</button>
-                                            }
-                                        </div>
-                                    }
-                                }
-                            </div>
-                        }
-                    </div>
-                </fieldset>
-                <fieldset>
-                    <legend>Предпросмотр</legend>
-                    <div class="linear-barcode-preview" aria-busy='@AriaBool(_checking)'>
-                        @if (_png is not null)
-                        {
-                            <img src='@("data:image/png;base64," + _png)' alt="Предпросмотр текста" />
-                        }
-                        else if (!_checking)
-                        {
-                            <span>Нет предпросмотра</span>
-                        }
-                    </div>
-                    <div class="linear-barcode-message" role="status"
-                         style='@($"color:{(_isError ? ErrorColor : InfoColor)};")'>
-                        @_message
-                    </div>
-                </fieldset>
-            </section>
-        </div>
+        </ObjectSettingsShell>
     </DialogContent>
     <DialogActions>
         <button type="button" disabled='@(!CanApply)' @onclick="Accept">ОК</button>
@@ -605,10 +469,9 @@
 </MudDialog>
 
 @code {
-    private RenderFragment Tool(string image, string caption, bool enabled, Func<Task> action) =>
-        @<button type="button" class="linear-barcode-icon" title="@caption" aria-label="@caption" disabled="@(!enabled)" @onclick="action">
-            <img src='@($"images/golabel-data/{image}.png")' alt="" />
-        </button>;
+    private void OnDataPanelChanged() { }
+    private IReadOnlyList<(string Id, string Title)> ShellTabs =>
+        Tabs.Select(t => (t.Id, t.Title)).ToArray();
 
     private RenderFragment SwitchField(string key, string label) => @<span class="twod-switch-item" @key="key">
         <MudSwitch T="bool" Class="twod-switch" Label="@label" Color="Color.Primary" Size="MudBlazor.Size.Small"
@@ -619,46 +482,6 @@
         <input type="checkbox" checked="@B(key)" disabled="@disabled" aria-label="@label" @onchange="e => OnBoolCheck(key, e)" />
         <span>@label</span>
     </label>;
-
-    private RenderFragment FontGroup() => @<fieldset>
-        <legend>Настройка шрифта</legend>
-        <div class="twod-rows">
-            <div class="twod-row">
-                <span class="twod-row-label">Шрифт</span>
-                <select value='@V("FontFamily")' aria-label="Шрифт" @onchange='e => OnValChange("FontFamily", e)'>
-                    @foreach (var family in FamilyOptions)
-                    {
-                        <option value="@family">@family</option>
-                    }
-                </select>
-            </div>
-            <div class="twod-row">
-                <span class="twod-row-label">Стиль шрифта</span>
-                <select value='@V("FontStyle")' aria-label="Стиль шрифта" @onchange="OnFontStyleChange">
-                    @foreach (var style in TextDialogProperties.FontStyles)
-                    {
-                        <option value="@style">@style</option>
-                    }
-                </select>
-            </div>
-            <div class="twod-row">
-                <span class="twod-row-label">Размер</span>
-                <select value='@V("FontSize")' aria-label="Размер" @onchange='e => OnValChange("FontSize", e)'>
-                    @foreach (var size in FontSizeOptions)
-                    {
-                        <option value="@size">@size</option>
-                    }
-                </select>
-            </div>
-        </div>
-        <fieldset class="text-inner-group">
-            <legend>Последствия</legend>
-            <div class="text-checks-inline">
-                @CheckField("Underline", "Подчеркивание")
-                @CheckField("Strikeout", "Вычеркнутый")
-            </div>
-        </fieldset>
-    </fieldset>;
 
     private RenderFragment TruncRow(string key, string label, string? numKey) => @<div class="text-trunc-row" @key="key">
         <label class="linear-barcode-check">
@@ -672,129 +495,33 @@
         }
     </div>;
 
-    private RenderFragment PartEditor(TemplateBarcodeDataPartDto part) => @<fieldset class="twod-part-editor linear-part-editor">
-        <legend>@PartTitle(part.Kind)</legend>
-        @switch (part.Kind)
+    private RenderFragment? BaseExtraRows => TextDialogProperties.HasDbAlignment(TypeName)
+        ? @<div class="twod-row">
+            <span class="twod-row-label">Alignment for Database</span>
+            <select value='@V("AlignmentDb")' aria-label="Alignment for Database" @onchange='e => OnValChange("AlignmentDb", e)'>
+                @foreach (var (value, caption) in TextDialogProperties.DbAlignOptions)
+                {
+                    <option value="@value">@caption</option>
+                }
+            </select>
+        </div>
+        : null;
+
+    private RenderFragment? BaseExtraChecks
+    {
+        get
         {
-            case 1:
-                <label for="text-part-text">Текст</label>
-                <textarea @ref="_partInput" id="text-part-text" rows="6" maxlength="4096" class="twod-full-input"
-                          value="@part.Value" @oninput="e => OnPartTextInput(part, e)"></textarea>
-                break;
-            case 2:
-            case 3:
-                <label>@PartTitle(part.Kind)
-                    <select @ref="_partInput" class="twod-full-input" value="@part.Value" @onchange="e => OnPartSelectChange(part, e)">
-                        @foreach (var option in SourceSelectOptions(part))
-                        {
-                            <option value="@option.Value">@option.Name</option>
-                        }
-                    </select>
-                </label>
-                break;
-            case 4:
-                <label class="linear-barcode-check">
-                    <input type="checkbox" checked="@_useDisplayedValue" @onchange="OnUseDisplayedChange" />
-                    <span>Использовать отображаемое значение</span>
-                </label>
-                <label>Объект
-                    <select @ref="_partInput" class="twod-full-input" value="@part.LinkItemLabel" @onchange="e => SetObjectAsync(Text(e))">
-                        @foreach (var item in ObjectOptions(part))
-                        {
-                            <option value="@item.Value">@item.Name</option>
-                        }
-                    </select>
-                </label>
-                break;
-            case 5:
-                @if (CurrentBuffer is { } current && _record != null)
-                {
-                    <div class="linear-barcode-fields linear-barcode-record">
-                        <label>Буфер
-                            <select @ref="_partInput" value="@_bufferId" @onchange="ChangeBuffer">
-                                @foreach (var buffer in Sources)
-                                {
-                                    <option value="@buffer.ClientId">@buffer.Name</option>
-                                }
-                            </select>
-                        </label>
-                        <label>Запись
-                            <select value="@_recordIndex" @onchange="ChangeRecord">
-                                @for (var i = 0; i < current.Rows.Count; i++)
-                                {
-                                    var row = current.Rows[i];
-                                    <option value="@i">@(i + 1) · @row.Article @row.Name</option>
-                                }
-                            </select>
-                        </label>
-                    </div>
-                    <div class="linear-barcode-columns">
-                        <table aria-label="Поля выбранной записи">
-                            <thead><tr><th>Поле</th><th>Столбец</th><th>Значение</th></tr></thead>
-                            <tbody>
-                                @for (var i = 0; i < TestPrintRowDto.Columns.Count; i++)
-                                {
-                                    var field = $"^F{i:D2}";
-                                    var value = _record![i];
-                                    <tr>
-                                        <td colspan="3">
-                                            <button type="button" aria-pressed='@AriaBool(field == part.Value)'
-                                                    @onclick="() => SelectFieldPart(part, field)">
-                                                <span>[@field[1..]]</span><span>@TestPrintRowDto.Columns[i]</span><span title="@value">@value</span>
-                                            </button>
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-                @if (_record == null || Template.HasRecordSource && FieldIndex(part.Value) >= TestPrintRowDto.Columns.Count)
-                {
-                    @if (_record == null)
-                    {
-                        <p>Нет доступной записи буфера. В шаблоне сохранится только номер поля.</p>
-                    }
-                    <label>Номер поля базы (с 0)
-                        <input @ref="_partInput" type="number" min="0" max="@MaxField" value='@(part.Value.Length > 2 ? part.Value[2..] : "")'
-                               @onchange="e => SetFieldNumberAsync(part, e)" />
-                    </label>
-                }
-                break;
-            case 6:
-            case 7:
-                <label>Формат
-                    <select @ref="_partInput" value="@ClockPattern(part.Kind)" @onchange='e => SetClockPatternAsync(part.Kind, Text(e))'>
-                        <option value="">По настройкам этикетки</option>
-                        @if (part.Kind == 6)
-                        {
-                            <option value="y4-mn-dd">ГГГГ-ММ-ДД</option>
-                            <option value="y2/mn/dd">ГГ/ММ/ДД</option>
-                            <option value="y2.mn.dd">ГГ.ММ.ДД</option>
-                            <option value="y4-m1-dd">ГГГГ-Мес-ДД</option>
-                        }
-                        else
-                        {
-                            <option value="h:m:s">24 часа, чч:мм:сс</option>
-                            <option value="h.m.s">24 часа, чч.мм.сс</option>
-                            <option value="h:m:s+">12 часов, чч:мм:сс AM/PM</option>
-                        }
-                    </select>
-                </label>
-                <label>Представление
-                    <select value="@ClockFormat(part)" @onchange='e => SetClockAsync(part, Text(e), ClockOffset(part))'>
-                        <option value="">По настройкам этикетки</option>
-                        @foreach (var option in ClockOptions(part.Kind))
-                        {
-                            <option value="@option.Value">@option.Name</option>
-                        }
-                    </select>
-                </label>
-                <label>@(part.Kind == 6 ? "Смещение, дней" : "Смещение, минут")
-                    <input type="number" min="@(part.Kind == 6 ? -9999 : -59999)" max="@(part.Kind == 6 ? 9999 : 59999)"
-                           value="@ClockOffset(part)" @onchange='e => SetClockAsync(part, ClockFormat(part), Integer(e) ?? 0)' />
-                </label>
-                break;
+            bool any = TextDialogProperties.HasCheckDigit(TypeName) || TextDialogProperties.HasInverse(TypeName)
+                || TextDialogProperties.HasUtf8(TypeName) || TextDialogProperties.HasClock(TypeName)
+                || TextDialogProperties.HasWrap(TypeName) || TextDialogProperties.HasDlAi(TypeName);
+            return !any ? null : @<div>
+                @if (TextDialogProperties.HasCheckDigit(TypeName)) { @SwitchField("IsCheckDigit", "Печать контрольной цифры (только цифры)") }
+                @if (TextDialogProperties.HasInverse(TypeName)) { @SwitchField("IsInverse", "Антибелая печать") }
+                @if (TextDialogProperties.HasUtf8(TypeName)) { @SwitchField("IsUTF8", "Кодировка UTF8") }
+                @if (TextDialogProperties.HasClock(TypeName)) { @SwitchField("UsePrinterClock", "Use Printer's Clock") }
+                @if (TextDialogProperties.HasWrap(TypeName)) { @SwitchField("WrapByChar", "Wrap according to \"character\"") }
+                @if (TextDialogProperties.HasDlAi(TypeName)) { @SwitchField("GetAiFromDigitalLink", "Get AI Information from GS1 Digital Link") }
+            </div>;
         }
-    </fieldset>;
+    }
 }

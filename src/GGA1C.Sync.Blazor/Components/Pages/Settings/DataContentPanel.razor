@@ -1,0 +1,106 @@
+@namespace GGA1C.Sync.Blazor.Components.Pages
+
+<fieldset class="settings-data-fieldset">
+    <div class="linear-barcode-data">
+        <div class="linear-barcode-tree" @onclick="LeavePartAsync" title="Щелчок — вернуться к настройкам объекта">
+            <button type="button" class="linear-barcode-root">
+                <img src="images/golabel-data/node-datasource.png" alt="" />Содержимое данных
+            </button>
+            <ul aria-label="Части данных">
+                @for (var index = 0; index < Panel.Parts.Count; index++)
+                {
+                    var position = index;
+                    var item = Panel.Parts[position];
+                    var caption = Panel.PartCaption(position);
+                    <li><button type="button" aria-pressed="@(Panel.SelectedIndex == position ? "true" : "false")"
+                                title="@($"{SettingsDataPanel.PartTitle(item.Kind)}: {caption}")"
+                                @onclick="() => OpenPartAsync(position)" @onclick:stopPropagation="true"
+                                @ondblclick="EditPartAsync">
+                        <img src="@($"images/golabel-data/node-{SettingsDataPanel.PartIcon(item.Kind)}.png")" alt="" />
+                        <span>@caption</span>
+                    </button></li>
+                }
+            </ul>
+        </div>
+        <div class="linear-barcode-actions" role="group" aria-label="Управление частями данных">
+            @Tool("up", "Переместить вверх", Panel.SelectedIndex > 0, () => RunAndNotifyAsync(() => Panel.MoveAsync(-1)))
+            @Tool("down", "Переместить вниз", Panel.SelectedIndex >= 0 && Panel.SelectedIndex < Panel.Parts.Count - 1, () => RunAndNotifyAsync(() => Panel.MoveAsync(1)))
+            @Tool("pencil", "Изменить", Panel.SelectedPart is { Kind: >= 1 and <= 7 }, EditAsync)
+            @Tool("delete", "Удалить", Panel.SelectedPart != null, () => RunAndNotifyAsync(() => Panel.DeleteAsync()))
+        </div>
+    </div>
+    <div class="linear-barcode-insert" role="group" aria-label="Добавить часть данных">
+        @foreach (var kind in SettingsDataPanel.InsertOrder)
+        {
+            var partKind = kind;
+            <div class="linear-barcode-tool">
+                @Tool(SettingsDataPanel.PartIcon(partKind), SettingsDataPanel.PartTitle(partKind),
+                      Panel.CanAdd(partKind) || partKind == 3 && Panel.CanAdd(5),
+                      () => RunAndNotifyAsync(() => Panel.AddAsync(partKind == 3 && !Panel.CanAdd(3) ? 5 : partKind)))
+                @if (partKind is 2 or 3)
+                {
+                    <button type="button" class="linear-barcode-arrow" aria-label="@($"Меню: {SettingsDataPanel.PartTitle(partKind)}")"
+                            aria-expanded="@(_sourceMenu == partKind ? "true" : "false")" @onclick:stopPropagation="true"
+                            @onclick="() => _sourceMenu = _sourceMenu == partKind ? 0 : partKind"></button>
+                    @if (_sourceMenu == partKind)
+                    {
+                        <div class="linear-barcode-menu" role="group" aria-label="@SettingsDataPanel.PartTitle(partKind)">
+                            <button type="button" disabled="@(!Panel.CanAdd(partKind))" @onclick="() => AddFromMenuAsync(partKind)">Вставить</button>
+                            @if (partKind == 3)
+                            {
+                                <button type="button" disabled="@(!Panel.CanAdd(5))" @onclick="() => AddFromMenuAsync(5)">Поле буфера…</button>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        }
+    </div>
+</fieldset>
+
+@code {
+    private int _sourceMenu;
+
+    [Parameter, EditorRequired] public SettingsDataPanel Panel { get; set; } = null!;
+    [Parameter] public EventCallback PanelChanged { get; set; }
+
+    public void CloseMenu()
+    {
+        if (_sourceMenu == 0) return;
+        _sourceMenu = 0;
+        StateHasChanged();
+    }
+
+    private async Task RunAndNotifyAsync(Func<Task> action)
+    {
+        await action();
+        await PanelChanged.InvokeAsync();
+    }
+
+    private Task LeavePartAsync()
+    {
+        Panel.LeavePart();
+        return PanelChanged.InvokeAsync();
+    }
+
+    private Task OpenPartAsync(int position) => RunAndNotifyAsync(() => Panel.OpenPartAsync(position));
+
+    private Task EditPartAsync()
+    {
+        Panel.EditPart();
+        return PanelChanged.InvokeAsync();
+    }
+
+    private Task EditAsync() => EditPartAsync();
+
+    private Task AddFromMenuAsync(int kind)
+    {
+        _sourceMenu = 0;
+        return RunAndNotifyAsync(() => Panel.AddAsync(kind));
+    }
+
+    private RenderFragment Tool(string image, string caption, bool enabled, Func<Task> action) =>
+        @<button type="button" class="linear-barcode-icon" title="@caption" aria-label="@caption" disabled="@(!enabled)" @onclick="action">
+            <img src="@($"images/golabel-data/{image}.png")" alt="" />
+        </button>;
+}

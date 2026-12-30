@@ -1,0 +1,179 @@
+@namespace GGA1C.Sync.Blazor.Components.Pages
+@using GGA1C.Sync.Templates
+@using System.Globalization
+@using Microsoft.JSInterop
+
+<fieldset class="twod-part-editor linear-part-editor settings-part-editor" data-part-kind="@Part.Kind">
+    <legend>@SettingsDataPanel.PartTitle(Part.Kind)</legend>
+    @switch (Part.Kind)
+    {
+        case 1:
+            <label for="@TextInputId">Текст</label>
+            <textarea @ref="_inputRef" id="@TextInputId" class="twod-full-input settings-part-textarea" rows="5" maxlength="4096"
+                      value="@Part.Value" @oninput="e => UpdateValueAsync(e)"></textarea>
+            @if (ShowControlTokens)
+            {
+                <div class="linear-barcode-buttons" aria-label="Управляющие знаки">
+                    @foreach (var token in ControlTokens)
+                    {
+                        <button type="button" @onclick="() => RunAsync(() => Panel.UpdateSelectedAsync(Part with { Value = Part.Value + token }))">@token</button>
+                    }
+                </div>
+            }
+            @if (ShowCompositePipeHint)
+            {
+                <small class="twod-muted">Два кода разделяются вертикальной чертой «|»: основной код|данные составного кода.</small>
+            }
+            break;
+        case 2:
+        case 3:
+            <label>@SettingsDataPanel.PartTitle(Part.Kind)
+                <select @ref="_inputRef" class="twod-full-input" value="@Part.Value" @onchange="e => UpdateValueAsync(e)">
+                    @foreach (var option in Panel.SourceSelectOptions(Part))
+                    {
+                        <option value="@option.Value">@option.Name</option>
+                    }
+                </select>
+            </label>
+            break;
+        case 4:
+            <label class="linear-barcode-check">
+                <input type="checkbox" checked="@Panel.UseDisplayedValue" @onchange="e => RunAsync(() => Panel.SetUseDisplayedAsync(e.Value is true))" />
+                <span>Использовать отображаемое значение</span>
+            </label>
+            <label>Объект
+                <select @ref="_inputRef" class="twod-full-input" value="@Part.LinkItemLabel" @onchange="e => RunAsync(() => Panel.SetObjectAsync(Text(e)))">
+                    @foreach (var item in Panel.ObjectOptions(Part))
+                    {
+                        <option value="@item.Value">@item.Name</option>
+                    }
+                </select>
+            </label>
+            break;
+        case 5:
+            @if (Panel.CurrentBuffer is { } current && Panel.Record != null)
+            {
+                <div class="linear-barcode-fields linear-barcode-record">
+                    <label>Буфер
+                        <select @ref="_inputRef" value="@Panel.BufferId" @onchange="e => RunAsync(() => Panel.ChangeBufferAsync(Text(e)))">
+                            @foreach (var buffer in Panel.Sources)
+                            {
+                                <option value="@buffer.ClientId">@buffer.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label>Запись
+                        <select value="@Panel.RecordIndex" @onchange="e => RunAsync(() => Panel.ChangeRecordAsync(Text(e)))">
+                            @for (var i = 0; i < current.Rows.Count; i++)
+                            {
+                                var row = current.Rows[i];
+                                <option value="@i">@(i + 1) · @row.Article @row.Name</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+                <div class="linear-barcode-columns">
+                    <table aria-label="Поля выбранной записи">
+                        <thead><tr><th>Поле</th><th>Столбец</th><th>Значение</th></tr></thead>
+                        <tbody>
+                            @for (var i = 0; i < TestPrintRowDto.Columns.Count; i++)
+                            {
+                                var field = $"^F{i:D2}";
+                                var value = Panel.Record![i];
+                                <tr>
+                                    <td colspan="3">
+                                        <button type="button" aria-pressed="@(field == Part.Value ? "true" : "false")"
+                                                @onclick="() => RunAsync(() => Panel.SelectFieldAsync(field))">
+                                            <span>[@field[1..]]</span><span>@TestPrintRowDto.Columns[i]</span><span title="@value">@value</span>
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            @if (Panel.Record == null || Panel.Template.HasRecordSource && FieldIndexOf(Part.Value) >= TestPrintRowDto.Columns.Count)
+            {
+                @if (Panel.Record == null)
+                {
+                    <p>Нет доступной записи буфера. В шаблоне сохранится только номер поля.</p>
+                }
+                <label>Номер поля базы (с 0)
+                    <input @ref="_inputRef" type="number" min="0" max="@Panel.MaxField" value="@(Part.Value.Length > 2 ? Part.Value[2..] : "")"
+                           @onchange="e => RunAsync(() => Panel.SetFieldNumberAsync(Part, Text(e)))" />
+                </label>
+            }
+            break;
+        case 6:
+        case 7:
+            <label>Формат
+                <select @ref="_inputRef" value="@Panel.ClockPattern(Part.Kind)" @onchange="e => RunAsync(() => Panel.SetClockPatternAsync(Part.Kind, Text(e)))">
+                    <option value="">По настройкам этикетки</option>
+                    @if (Part.Kind == 6)
+                    {
+                        <option value="y4-mn-dd">ГГГГ-ММ-ДД</option>
+                        <option value="y2/mn/dd">ГГ/ММ/ДД</option>
+                        <option value="y2.mn.dd">ГГ.ММ.ДД</option>
+                        <option value="y4-m1-dd">ГГГГ-Мес-ДД</option>
+                    }
+                    else
+                    {
+                        <option value="h:m:s">24 часа, чч:мм:сс</option>
+                        <option value="h.m.s">24 часа, чч.мм.сс</option>
+                        <option value="h:m:s+">12 часов, чч:мм:сс AM/PM</option>
+                    }
+                </select>
+            </label>
+            <label>Представление
+                <select value="@SettingsDataPanel.ClockFormat(Part)" @onchange="e => RunAsync(() => Panel.SetClockAsync(Part, Text(e), SettingsDataPanel.ClockOffset(Part)))">
+                    <option value="">По настройкам этикетки</option>
+                    @foreach (var option in SettingsDataPanel.ClockOptions(Part.Kind))
+                    {
+                        <option value="@option.Value">@option.Name</option>
+                    }
+                </select>
+            </label>
+            <label>@(Part.Kind == 6 ? "Смещение, дней" : "Смещение, минут")
+                <input type="number" min="@(Part.Kind == 6 ? -9999 : -59999)" max="@(Part.Kind == 6 ? 9999 : 59999)"
+                       value="@SettingsDataPanel.ClockOffset(Part)" @onchange="e => RunAsync(() => Panel.SetClockAsync(Part, SettingsDataPanel.ClockFormat(Part), Integer(e) ?? 0))" />
+            </label>
+            break;
+    }
+</fieldset>
+
+@code {
+    private readonly string _uid = "part-input-" + Guid.NewGuid().ToString("N")[..8];
+    private ElementReference _inputRef;
+
+    [Parameter, EditorRequired] public SettingsDataPanel Panel { get; set; } = null!;
+    [Parameter, EditorRequired] public TemplateBarcodeDataPartDto Part { get; set; } = null!;
+    [Parameter] public bool ShowControlTokens { get; set; }
+    [Parameter] public IReadOnlyList<string> ControlTokens { get; set; } = [];
+    [Parameter] public bool ShowCompositePipeHint { get; set; }
+    [Parameter] public EventCallback PanelChanged { get; set; }
+
+    private string TextInputId => $"{_uid}-text";
+
+    private Task UpdateValueAsync(ChangeEventArgs e) => RunAsync(() => Panel.UpdateSelectedAsync(Part with { Value = Text(e) }));
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        await action();
+        await PanelChanged.InvokeAsync();
+    }
+
+    public async Task FocusFirstAsync()
+    {
+        try { await _inputRef.FocusAsync(); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private static string Text(ChangeEventArgs e) => e.Value as string ?? "";
+    private static int? Integer(ChangeEventArgs e) =>
+        int.TryParse(Text(e), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
+
+    private static int FieldIndexOf(string value) => value.Length == 4 && value.StartsWith("^F", StringComparison.Ordinal)
+        && int.TryParse(value.AsSpan(2), NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? index : -1;
+}

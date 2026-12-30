@@ -53,7 +53,7 @@ public partial class TemplateEditor
             };
 
             var dialog = await DialogService.ShowAsync<TwoDBarcodeDialog>(
-                $"Настройки 2D штрихкода — {shape.KindCaption}",
+                "Настройки 2D штрихкода",
                 new DialogParameters<TwoDBarcodeDialog>
                 {
                     { d => d.Template, model },

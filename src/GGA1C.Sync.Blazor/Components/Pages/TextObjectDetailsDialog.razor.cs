@@ -7,17 +7,12 @@ using System.Threading.Tasks;
 using GGA1C.Sync.Printing.GoLabel.Ezpx;
 using GGA1C.Sync.Templates;
 using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
 using MudBlazor;
 
 namespace GGA1C.Sync.Blazor.Components.Pages;
 
 public partial class TextObjectDetailsDialog : IDisposable
 {
-    private const int MaxDataLength = 4096;
-    private static readonly string[] PartIcons = ["", "text", "serial", "variable", "linkdata", "database", "date", "time"];
-    private static readonly int[] InsertOrder = [1, 2, 3, 7, 6, 4, 5];
-
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
     [Inject] private IPrintTemplateEditorAppService Editor { get; set; } = null!;
     [Inject] private IDialogService DialogService { get; set; } = null!;
@@ -34,6 +29,7 @@ public partial class TextObjectDetailsDialog : IDisposable
     [Parameter] public double UnitsPerDot { get; set; } = 1;
     [Parameter] public string Unit { get; set; } = "точ.";
 
+    private SettingsDataPanel _data = null!;
     private Dictionary<string, string> _values = new(StringComparer.Ordinal);
     private readonly List<TemplateBarcodeDataPartDto> _parts = [];
     private List<TemplateTextReplaceDto> _replacements = [];
@@ -41,21 +37,11 @@ public partial class TextObjectDetailsDialog : IDisposable
     private string _replaceText = "";
     private int _replaceIndex = -1;
 
-    private string?[]? _partValues;
-    private string?[]? _record;
-    private int? _bufferId;
-    private int _recordIndex;
     private string _label = "";
     private bool _locked;
     private bool _print = true;
-    private string? _dateFormat;
-    private string? _timeFormat;
-    private bool _useDisplayedValue = true;
+    private bool _fontInputInvalid;
     private string _tab = "base";
-    private int _selected = -1;
-    private int _sourceMenu;
-    private bool _focusPart;
-    private ElementReference _partInput;
 
     private string? _png;
     private bool _isValid;
@@ -68,17 +54,12 @@ public partial class TextObjectDetailsDialog : IDisposable
     private const string ErrorColor = "var(--barcode-error)";
     private const string InfoColor = "var(--barcode-ink)";
 
-    private bool CanApply => !_checking && _isValid && !_disposed;
+    private bool CanApply => !_checking && _isValid && !_disposed && !_fontInputInvalid;
     private IReadOnlyList<TextDialogTab> Tabs => TextDialogProperties.DialogTabs(TypeName);
     private float Dpi => Template.Dpi > 0 ? Template.Dpi : 203f;
-    private TemplateBarcodeDataPartDto? SelectedPart => _selected >= 0 && _selected < _parts.Count ? _parts[_selected] : null;
-    private TestPrintSourceDto? CurrentBuffer => Sources.FirstOrDefault(b => b.ClientId == _bufferId);
     private bool IsTtf => V("FontType") == FontSource.TrueType_Font.ToString();
     private bool NormalRatio => B("NormalRatio");
     private string WholeData => string.Concat(_parts.Select(p => p.Value));
-
-    private IEnumerable<TemplateEditorShapeDto> Objects => Template.Shapes
-        .Where(s => s.Index != Target.Index && s.ShowsData && !string.IsNullOrEmpty(s.ItemLabel));
 
     private IEnumerable<string> FamilyOptions
     {
@@ -103,23 +84,32 @@ public partial class TextObjectDetailsDialog : IDisposable
         _parts.AddRange(initialParts);
         if (_parts.Count == 0) _parts.Add(new TemplateBarcodeDataPartDto(1, InitialDraft.Data ?? ""));
 
+        _data = new SettingsDataPanel(_parts, Template, Target.Index)
+        {
+            Preview = PreviewAsync,
+            Sources = Sources,
+            DateFormat = InitialDraft.DateFormat,
+            TimeFormat = InitialDraft.TimeFormat,
+            UseDisplayedValue = InitialDraft.UseDisplayedObjectValue,
+        };
+
         _values = new Dictionary<string, string>(InitialDraft.Values ?? new Dictionary<string, string>(), StringComparer.Ordinal);
         _replacements = InitialDraft.Replacements?.ToList() ?? [];
         _label = InitialDraft.ItemLabel ?? "";
         _locked = InitialDraft.Locked;
         _print = InitialDraft.IsPrint;
-        _dateFormat = InitialDraft.DateFormat;
-        _timeFormat = InitialDraft.TimeFormat;
-        _useDisplayedValue = InitialDraft.UseDisplayedObjectValue;
         _tab = Tabs[0].Id;
 
-        _bufferId = BufferId;
-        _recordIndex = RecordIndex;
-        _record = CurrentBuffer?.Rows.ElementAtOrDefault(_recordIndex)?.PreviewRecord() ?? PreviewRecord;
+        _data.InitBuffer(BufferId, RecordIndex, PreviewRecord);
 
         try { _fontSlots = await FontDownloads.GetSlotsAsync(); } catch { _fontSlots = new List<PrinterFontSlotDto>(); }
 
         await PreviewAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_data != null) _data.Sources = Sources;
     }
 
     // ── Доступ к значениям и событиям полей ─────────────────────────────────
@@ -165,21 +155,43 @@ public partial class TextObjectDetailsDialog : IDisposable
         return SetValAsync(key, n.ToString(format, CultureInfo.InvariantCulture));
     }
 
-    private Task OnLabelInput(ChangeEventArgs e)
+    // ── Общий блок системного шрифта (WindowText, поля) ─────────────────────
+
+    private TemplateEditorBarcodeSettingsDto TextFontDraft
     {
-        _label = Text(e);
-        return Task.CompletedTask;
+        get
+        {
+            float points = float.TryParse(V("FontSize"), NumberStyles.Float, CultureInfo.InvariantCulture, out var p)
+                ? p : 24f;
+            points = Math.Clamp(points, 1f, EzpxBarcodeProperties.MaximumFontPoints);
+            int style = (B("Bold") ? 1 : 0) | (B("Italic") ? 2 : 0) | (B("Underline") ? 4 : 0) | (B("Strikeout") ? 8 : 0);
+            string family = string.IsNullOrWhiteSpace(V("FontFamily")) ? "Microsoft Sans Serif" : V("FontFamily");
+            return new TemplateEditorBarcodeSettingsDto(0, "Left", false, 0f, family, points, style);
+        }
+    }
+
+    private Task OnWindowsFontPickerChanged(TemplateEditorBarcodeSettingsDto? settings)
+    {
+        if (settings == null)
+        {
+            _fontInputInvalid = true;
+            return PreviewAsync();
+        }
+        _fontInputInvalid = false;
+        int style = settings.FontStyle;
+        _values["FontFamily"] = settings.FontFamily;
+        _values["FontSize"] = settings.FontPoints.ToString("0.##", CultureInfo.InvariantCulture);
+        _values["Bold"] = (style & 1) != 0 ? "true" : "false";
+        _values["Italic"] = (style & 2) != 0 ? "true" : "false";
+        _values["Underline"] = (style & 4) != 0 ? "true" : "false";
+        _values["Strikeout"] = (style & 8) != 0 ? "true" : "false";
+        _values["FontStyle"] = (style & 3) switch { 1 => "Bold", 2 => "Italic", 3 => "Bold Italic", _ => "Regular" };
+        return PreviewAsync();
     }
 
     // ── Вкладки ──────────────────────────────────────────────────────────────
 
-    private void SelectTab(string id)
-    {
-        _tab = id;
-        CloseSourceMenu();
-    }
-
-    private void CloseSourceMenu() => _sourceMenu = 0;
+    private void SelectTab(string id) => _tab = id;
 
     // ── Шрифты (Text) ────────────────────────────────────────────────────────
 
@@ -437,27 +449,6 @@ public partial class TextObjectDetailsDialog : IDisposable
         return PreviewAsync();
     }
 
-    private Task OnFontStyleChange(ChangeEventArgs e)
-    {
-        string style = Text(e);
-        _values["FontStyle"] = style;
-        _values["Bold"] = style is "Bold" or "Bold Italic" ? "true" : "false";
-        _values["Italic"] = style is "Italic" or "Bold Italic" ? "true" : "false";
-        return PreviewAsync();
-    }
-
-    private IEnumerable<string> FontSizeOptions
-    {
-        get
-        {
-            var list = TextDialogProperties.FontSizes.ToList();
-            string cur = V("FontSize");
-            if (cur.Length > 0 && float.TryParse(cur, out var f) && !list.Contains(f.ToString("0.#", CultureInfo.InvariantCulture)))
-                list.Insert(0, cur);
-            return list;
-        }
-    }
-
     // ── Форматировать настройки вывода ──────────────────────────────────────
 
     private string Fmt => V("FormatType");
@@ -605,230 +596,13 @@ public partial class TextObjectDetailsDialog : IDisposable
         _replaceText = _replacements[index].Replace;
     }
 
-    // ── Дерево «Содержание данных» ──────────────────────────────────────────
-
-    private static string PartIcon(int kind) => kind is >= 1 and <= 7 ? PartIcons[kind] : "datasource";
-
-    private static string PartTitle(int kind) => kind switch
-    {
-        1 => "Текст", 2 => "Счётчик", 3 => "Переменная", 4 => "Значение объекта", 5 => "Поле базы", 6 => "Дата", 7 => "Время", _ => "",
-    };
-
-    private IEnumerable<(string Value, string Name)> SourceOptions(int kind) =>
-        (kind == 2 ? Template.Counters : Template.Variables).Select(s => ("^" + s.Split(':', 2)[0], s));
-
-    private string PartCaption(int index)
-    {
-        var item = _parts[index];
-        if (item.Kind == 1) return item.Value.Replace("\r\n", "<\\n>").Replace("\n", "<\\n>");
-        var key = item.Kind == 4 ? item.LinkItemLabel : item.Value.TrimStart('^');
-        var value = _partValues != null && index < _partValues.Length ? _partValues[index] : null;
-        if (item.Kind == 5 && _record != null)
-            value = _record.ElementAtOrDefault(FieldIndex(item.Value));
-        return $"[{key}] {value}";
-    }
-
-    private static int FieldIndex(string value) => value.Length == 4 && value.StartsWith("^F", StringComparison.Ordinal)
-        && int.TryParse(value.AsSpan(2), NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? index : -1;
-
-    private Task OpenPartAsync(int index)
-    {
-        SelectPart(index);
-        if (SelectedPart?.Kind != 5 || _record != null || Sources.Count == 0) return Task.CompletedTask;
-        SelectRecord(Sources[0], 0);
-        return PreviewAsync();
-    }
-
-    private void SelectPart(int index)
-    {
-        CloseSourceMenu();
-        _selected = index;
-    }
-
-    private void LeavePart()
-    {
-        _selected = -1;
-        _focusPart = false;
-        CloseSourceMenu();
-    }
-
-    private void EditPart() => _focusPart = SelectedPart is { Kind: >= 1 and <= 7 };
-
-    private Task EditPartAsync() { EditPart(); return Task.CompletedTask; }
     private void CancelDialog() => Dialog.Cancel();
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!_focusPart || SelectedPart == null || _disposed) return;
-        _focusPart = false;
-        try { await _partInput.FocusAsync(); }
-        catch (JSDisconnectedException) { }
-        catch (InvalidOperationException) { }
-    }
-
-    private bool CanAdd(int kind) => _parts.Count < BarcodeDataParts.MaxParts && (kind switch
-    {
-        2 or 3 => SourceOptions(kind).Any(), 4 => Objects.Any(), 5 => Sources.Count > 0 || Template.HasRecordSource, _ => true,
-    });
-
-    private Task AddAsync(int kind)
-    {
-        if (!CanAdd(kind)) return Task.CompletedTask;
-        var part = kind switch
-        {
-            2 or 3 => new TemplateBarcodeDataPartDto(kind, SourceOptions(kind).First().Value),
-            4 => ObjectPart(Objects.First()),
-            5 => new TemplateBarcodeDataPartDto(kind, "^F00"),
-            6 => new TemplateBarcodeDataPartDto(kind, "^D"),
-            7 => new TemplateBarcodeDataPartDto(kind, "^T"),
-            _ => new TemplateBarcodeDataPartDto(1, ""),
-        };
-        if (_parts.Count == 1 && _parts[0].Kind == 1 && _parts[0].Value == "") _parts.Clear();
-        _parts.Add(part);
-        if (kind == 5 && _record == null && Sources.Count > 0) SelectRecord(Sources[0], 0);
-        SelectPart(_parts.Count - 1);
-        return PreviewAsync();
-    }
-
-    private static TemplateBarcodeDataPartDto ObjectPart(TemplateEditorShapeDto item) =>
-        new(4, item.Data ?? "", item.ItemLabel);
-
-    private Task SetObjectAsync(string label) => Objects.FirstOrDefault(x => x.ItemLabel == label) is { } item
-        ? UpdateSelectedAsync(ObjectPart(item)) : Task.CompletedTask;
-
-    private Task UpdateSelectedAsync(TemplateBarcodeDataPartDto item)
-    {
-        if (_selected < 0 || _selected >= _parts.Count) return Task.CompletedTask;
-        _parts[_selected] = item;
-        return PreviewAsync();
-    }
-
-    private void OnPartTextInput(TemplateBarcodeDataPartDto part, ChangeEventArgs e) =>
-        _ = UpdateSelectedAsync(part with { Value = Text(e) });
-
-    private void OnPartSelectChange(TemplateBarcodeDataPartDto part, ChangeEventArgs e) =>
-        _ = UpdateSelectedAsync(part with { Value = Text(e) });
-
-    private Task MoveAsync(int delta)
-    {
-        int target = _selected + delta;
-        if (_selected < 0 || target < 0 || target >= _parts.Count) return Task.CompletedTask;
-        (_parts[_selected], _parts[target]) = (_parts[target], _parts[_selected]);
-        SelectPart(target);
-        return PreviewAsync();
-    }
-
-    private Task DeleteAsync()
-    {
-        if (_selected < 0 || _selected >= _parts.Count) return Task.CompletedTask;
-        _parts.RemoveAt(_selected);
-        if (_parts.Count == 0)
-        {
-            _parts.Add(new TemplateBarcodeDataPartDto(1, ""));
-            LeavePart();
-        }
-        else
-        {
-            SelectPart(Math.Min(_selected, _parts.Count - 1));
-        }
-        return PreviewAsync();
-    }
-
-    private IEnumerable<(string Value, string Name)> SourceSelectOptions(TemplateBarcodeDataPartDto part)
-    {
-        var options = SourceOptions(part.Kind).ToList();
-        if (!string.IsNullOrEmpty(part.Value) && options.All(o => o.Value != part.Value))
-            options.Insert(0, (part.Value, part.Value));
-        return options;
-    }
-
-    private IEnumerable<(string Value, string Name)> ObjectOptions(TemplateBarcodeDataPartDto part)
-    {
-        var options = Objects.Select(o => (Value: o.ItemLabel, Name: o.ItemLabel)).ToList();
-        if (!string.IsNullOrEmpty(part.LinkItemLabel) && options.All(o => o.Value != part.LinkItemLabel))
-            options.Insert(0, (part.LinkItemLabel!, part.LinkItemLabel!));
-        return options;
-    }
-
-    private int MaxField => Template.HasRecordSource ? EzpxLabel.MaxField : TestPrintRowDto.Columns.Count - 1;
-
-    private Task SetFieldNumberAsync(TemplateBarcodeDataPartDto part, ChangeEventArgs e) => int.TryParse(Text(e), out var field)
-        ? UpdateSelectedAsync(part with { Value = $"^F{Math.Clamp(field, 0, MaxField):D2}" }) : Task.CompletedTask;
-
-    private static (string Value, string Name)[] ClockOptions(int kind) => kind == 6
-        ? [("%y", "Год"), ("%m", "Месяц"), ("%d", "День")]
-        : [("%H", "Часы"), ("%M", "Минуты"), ("%S", "Секунды")];
-
-    private static string ClockFormat(TemplateBarcodeDataPartDto part) =>
-        part.Value.Length >= 4 && part.Value[2] == '%' ? part.Value[2..4] : "";
-
-    private static int ClockOffset(TemplateBarcodeDataPartDto part)
-    {
-        var format = ClockFormat(part);
-        var start = 2 + format.Length;
-        if (part.Value.Length <= start || part.Value[start] is not ('+' or '-')) return 0;
-        var pieces = part.Value[(start + 1)..].Split('.');
-        if (pieces.Length != 2 || !int.TryParse(pieces[0], NumberStyles.None, CultureInfo.InvariantCulture, out int leading)
-            || !int.TryParse(pieces[1], NumberStyles.None, CultureInfo.InvariantCulture, out int trailing)
-            || leading > 9999 || trailing > 59) return 0;
-        return (part.Value[start] == '-' ? -1 : 1) * (part.Kind == 6 ? leading : leading * 60 + trailing);
-    }
-
-    private Task SetClockAsync(TemplateBarcodeDataPartDto part, string format, int offset)
-    {
-        int max = part.Kind == 6 ? 9999 : 59999;
-        int amount = Math.Abs(Math.Clamp(offset, -max, max));
-        string signed = offset < 0 ? "-" : "+";
-        string suffix = amount == 0 ? "" : part.Kind == 6 ? $"{signed}{amount:D4}.00" : $"{signed}{amount / 60:D3}.{amount % 60:D2}";
-        return UpdateSelectedAsync(part with { Value = (part.Kind == 6 ? "^D" : "^T") + format + suffix });
-    }
-
-    private Task SetClockPatternAsync(int kind, string value)
-    {
-        if (kind == 6) _dateFormat = value.Length == 0 ? null : value;
-        else _timeFormat = value.Length == 0 ? null : value;
-        return PreviewAsync();
-    }
-
-    private string ClockPattern(int kind) => (kind == 6 ? _dateFormat : _timeFormat) ?? "";
-
-    private void SelectRecord(TestPrintSourceDto buffer, int index)
-    {
-        _bufferId = buffer.ClientId;
-        _recordIndex = index;
-        _record = buffer.Rows[index].PreviewRecord();
-    }
-
-    private void ChangeBuffer(ChangeEventArgs e)
-    {
-        if (Integer(e) is { } id && Sources.FirstOrDefault(b => b.ClientId == id) is { } buffer)
-        {
-            SelectRecord(buffer, 0);
-            _ = PreviewAsync();
-        }
-    }
-
-    private void ChangeRecord(ChangeEventArgs e)
-    {
-        if (Integer(e) is { } index && CurrentBuffer is { } buffer && index >= 0 && index < buffer.Rows.Count)
-        {
-            SelectRecord(buffer, index);
-            _ = PreviewAsync();
-        }
-    }
-
-    private void SelectFieldPart(TemplateBarcodeDataPartDto part, string field) => _ = UpdateSelectedAsync(part with { Value = field });
-    private void OnUseDisplayedChange(ChangeEventArgs e)
-    {
-        _useDisplayedValue = e.Value is true;
-        _ = PreviewAsync();
-    }
 
     // ── Предпросмотр и сохранение ───────────────────────────────────────────
 
     private TemplateEditorTextDraftDto CurrentDraft() => new(
         WholeData, _label, _locked, _print, new Dictionary<string, string>(_values, StringComparer.Ordinal),
-        _replacements.ToArray(), _parts.ToArray(), _dateFormat, _timeFormat, _useDisplayedValue);
+        _replacements.ToArray(), _parts.ToArray(), _data.DateFormat, _data.TimeFormat, _data.UseDisplayedValue);
 
     private async Task PreviewAsync()
     {
@@ -843,21 +617,27 @@ public partial class TextObjectDetailsDialog : IDisposable
             if (string.IsNullOrEmpty(WholeData))
             {
                 _png = null;
-                _partValues = null;
+                _data.PartValues = null;
                 _isValid = false;
                 _isError = false;
                 _message = "";
                 return;
             }
             await Task.Delay(150, request.Token);
-            var preview = await Editor.PreviewTextEditAsync(new TemplateTextPreviewInputDto(Target, CurrentDraft(), _record));
+            var preview = await Editor.PreviewTextEditAsync(new TemplateTextPreviewInputDto(Target, CurrentDraft(), _data.Record));
             if (_disposed || request.IsCancellationRequested) return;
 
             _png = preview.Png;
-            _partValues = preview.PartValues;
+            _data.PartValues = preview.PartValues;
             _isValid = preview.IsValid;
             _isError = !preview.IsValid;
             _message = preview.IsValid && !string.IsNullOrEmpty(preview.Png) ? "" : preview.Message;
+            if (_fontInputInvalid)
+            {
+                _isValid = false;
+                _isError = true;
+                _message = "Проверьте размер и начертание шрифта.";
+            }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
@@ -906,6 +686,4 @@ public partial class TextObjectDetailsDialog : IDisposable
             return list;
         }
     }
-
-    // ── RenderFragments общих блоков ────────────────────────────────────────
 }

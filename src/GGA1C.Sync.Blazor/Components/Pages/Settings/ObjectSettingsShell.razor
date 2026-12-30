@@ -1,0 +1,88 @@
+@namespace GGA1C.Sync.Blazor.Components.Pages
+
+<div class="settings-shell-grid" @onclick="CloseMenus">
+    <div class="linear-barcode-tabs settings-shell-tabs" role="group" aria-label="Разделы настроек">
+        @foreach (var tab in Tabs)
+        {
+            var item = tab;
+            <button type="button" aria-pressed="@(item.Id == ActiveTabId ? "true" : "false")"
+                    @onclick="() => SelectTabAsync(item.Id)">@item.Title</button>
+        }
+    </div>
+    <div class="settings-shell-tabspacer" aria-hidden="true"></div>
+    <section aria-label="@LeftAriaLabel" class="settings-shell-leftbody">
+        @if (Panel.SelectedPart is { } part)
+        {
+            <DataPartEditor @ref="_partEditor" Panel="@Panel" Part="@part"
+                            PanelChanged="@PanelChanged"
+                            ShowControlTokens="@ShowControlTokens" ControlTokens="@ControlTokens"
+                            ShowCompositePipeHint="@ShowCompositePipeHint" />
+        }
+        else
+        {
+            <div class="settings-shell-tabcontent">@ChildContent</div>
+        }
+    </section>
+    <section aria-label="Данные и предпросмотр" class="settings-shell-rightbody">
+        <DataContentPanel @ref="_dataPanel" Panel="@Panel" PanelChanged="@PanelChanged" />
+        <fieldset class="settings-preview-fieldset">
+            <legend>Предпросмотр</legend>
+            <div class="linear-barcode-preview" aria-busy="@(PreviewChecking ? "true" : "false")">
+                @if (PreviewPng is not null)
+                {
+                    <img src="@("data:image/png;base64," + PreviewPng)" alt="@PreviewAlt" />
+                }
+                else if (PreviewChecking)
+                {
+                    <span>Проверка…</span>
+                }
+                else if (!string.IsNullOrEmpty(PreviewEmptyText))
+                {
+                    <span>@PreviewEmptyText</span>
+                }
+            </div>
+            <div class="linear-barcode-message" role="status" title="@PreviewMessage" style="@($"color: {PreviewMessageColor};")">@PreviewMessage</div>
+        </fieldset>
+    </section>
+</div>
+
+@code {
+    private DataPartEditor? _partEditor;
+    private DataContentPanel? _dataPanel;
+
+    [Parameter, EditorRequired] public SettingsDataPanel Panel { get; set; } = null!;
+    [Parameter] public string LeftAriaLabel { get; set; } = "Настройки объекта";
+    [Parameter] public IReadOnlyList<(string Id, string Title)> Tabs { get; set; } = [];
+    [Parameter] public string ActiveTabId { get; set; } = "";
+    [Parameter] public EventCallback<string> ActiveTabChanged { get; set; }
+    [Parameter] public EventCallback PanelChanged { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter] public bool ShowControlTokens { get; set; }
+    [Parameter] public IReadOnlyList<string> ControlTokens { get; set; } = [];
+    [Parameter] public bool ShowCompositePipeHint { get; set; }
+
+    [Parameter] public string? PreviewPng { get; set; }
+    [Parameter] public bool PreviewChecking { get; set; }
+    [Parameter] public string PreviewEmptyText { get; set; } = "";
+    [Parameter] public string PreviewAlt { get; set; } = "Предпросмотр";
+    [Parameter] public string PreviewMessage { get; set; } = "";
+    [Parameter] public string PreviewMessageColor { get; set; } = "var(--barcode-error)";
+
+    private async Task SelectTabAsync(string id)
+    {
+        Panel.LeavePart();
+        await ActiveTabChanged.InvokeAsync(id);
+    }
+
+    private void CloseMenus()
+    {
+        if (_dataPanel != null) _dataPanel.CloseMenu();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_partEditor != null && Panel.SelectedPart != null && Panel.ConsumeFocusRequest())
+            await _partEditor.FocusFirstAsync();
+    }
+}
