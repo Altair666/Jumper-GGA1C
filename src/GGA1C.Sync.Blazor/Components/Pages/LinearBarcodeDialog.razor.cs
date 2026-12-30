@@ -148,7 +148,7 @@ public partial class LinearBarcodeDialog : IDisposable
         var parts = _parts.Select(p => p.Kind == 1 ? p with { Value = EzpxBarcodeText.FromDisplay(Type, p.Value) } : p).ToArray();
         var settings = _settings with
         {
-            Subset = Type == BarCodeType.Code128Subset ? _settings.Subset : null,
+            Subset = Type == BarCodeType.Code128Subset ? EffectiveSubset : null,
             CheckDigit = EzpxBarcodeProperties.HasCheckDigit(Type) ? _settings.CheckDigit : null,
             BearerStyle = Type == BarCodeType.DUN14 ? _settings.BearerStyle : null,
             BearerWidth = Type == BarCodeType.DUN14 ? _settings.BearerWidth : null,
@@ -203,6 +203,11 @@ public partial class LinearBarcodeDialog : IDisposable
     }
 
     private Task ChangeAsync(TemplateEditorBarcodeSettingsDto value) { _settings = value; return PreviewAsync(); }
+
+    private string EffectiveSubset => _settings.Subset is "A" or "B" or "C" ? _settings.Subset : "A";
+
+    private Task OnSubsetSwitchAsync(string subset, bool value) =>
+        value && EffectiveSubset != subset ? ChangeAsync(_settings with { Subset = subset }) : Task.CompletedTask;
     private Task SetLabelAsync(string value) { _label = value; return PreviewAsync(); }
     private Task SetFontModeAsync(bool builtin)
     {

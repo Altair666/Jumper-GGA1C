@@ -27,7 +27,7 @@
                             var (min, max, caption) = EzpxBarcodeDimensions.Get(dimension);
                             @Number(caption, Size(dimension), min, max, v => SetDimensionAsync(dimension, v), !EzpxBarcodeDimensions.Enabled(dimension, Type), UnitsPerDot, Unit)
                         }
-                        <button type="button" disabled="@(!EzpxBarcodeDimensions.Enabled(BarcodeDimension.Wide, Type))"
+                        <button type="button" class="linear-barcode-ratio-toggle" disabled="@(!EzpxBarcodeDimensions.Enabled(BarcodeDimension.Wide, Type))"
                                 aria-expanded="@(_showRatio ? "true" : "false")" @onclick="ToggleRatio">@(_showRatio ? "Скрыть" : "Соотношение")</button>
                         @if (_showRatio)
                         {
@@ -135,22 +135,26 @@
     private RenderFragment SpecialSettings() => @<div>
         @if (EzpxBarcodeProperties.IsRetail(Type))
         {
-            <fieldset>
+            <fieldset class="linear-inline-switch-fieldset">
                 <legend>Защитные полосы</legend>
-                @Check("Настроить высоту", _settings.CustomGuardBar == true, v => ChangeAsync(_settings with { CustomGuardBar = v }))
-                @Number("Высота", _settings.GuardHeight ?? 0, 0, 800, v => ChangeAsync(_settings with { GuardHeight = v }), _settings.CustomGuardBar != true, 1, "точ.")
+                <div class="linear-inline-switch-row">
+                    <MudSwitch T="bool" Class="twod-switch" Label="Настроить высоту" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                               Value="@(_settings.CustomGuardBar == true)" ValueChanged="v => ChangeAsync(_settings with { CustomGuardBar = v })"
+                               data-guard-custom-switch="true" />
+                    @Number("Высота", _settings.GuardHeight ?? 0, 0, 800, v => ChangeAsync(_settings with { GuardHeight = v }), _settings.CustomGuardBar != true, 1, "точ.")
+                </div>
             </fieldset>
         }
         @if (Type == BarCodeType.DUN14)
         {
-            <fieldset>
+            <fieldset class="linear-bearer-fieldset">
                 <legend>Ограничительная рамка</legend>
-                <label>Стиль
-                    <select value="@_settings.BearerStyle" @onchange="e => ChangeAsync(_settings with { BearerStyle = Integer(e) })">
-                        <option value="0">Нет</option><option value="1">Сверху и снизу</option><option value="2">Прямоугольник</option>
-                    </select>
-                </label>
-                <div class="linear-barcode-fields">
+                <div class="linear-bearer-fields">
+                    <label>Стиль
+                        <select value="@_settings.BearerStyle" @onchange="e => ChangeAsync(_settings with { BearerStyle = Integer(e) })">
+                            <option value="0">Нет</option><option value="1">Сверху и снизу</option><option value="2">Прямоугольник</option>
+                        </select>
+                    </label>
                     @Multiple("Толщина", _settings.BearerWidth ?? 1, 1, 15, v => ChangeAsync(_settings with { BearerWidth = v }))
                     @Multiple("Свободная зона", _settings.QuietZone ?? 9, 9, 15, v => ChangeAsync(_settings with { QuietZone = v }))
                 </div>
@@ -158,12 +162,17 @@
         }
         @if (Type == BarCodeType.Code128Subset)
         {
-            <fieldset><legend>Набор Code 128</legend>
-                @foreach (var subset in Subsets)
-                {
-                    <label class="linear-barcode-check"><input type="radio" name="linear-subset" checked="@(_settings.Subset == subset)"
-                                                              @onchange="() => ChangeAsync(_settings with { Subset = subset })" />@subset</label>
-                }
+            <fieldset class="linear-subset-fieldset">
+                <legend>Набор Code 128</legend>
+                <div class="linear-subset-switches" role="group" aria-label="Набор Code 128">
+                    @foreach (var subset in Subsets)
+                    {
+                        var name = subset;
+                        <MudSwitch T="bool" Class="twod-switch" Label="@name" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                                   Value="@(EffectiveSubset == name)" ValueChanged="v => OnSubsetSwitchAsync(name, v)"
+                                   Disabled="@(EffectiveSubset == name)" data-subset-switch="@name" />
+                    }
+                </div>
             </fieldset>
         }
         @if (EzpxBarcodeProperties.HasCheckDigit(Type))
@@ -179,9 +188,14 @@
         }
         @if (Type == BarCodeType.ISBT)
         {
-            <fieldset><legend>ISBT</legend>
-                @Check("Автоматическая контрольная сумма", _settings.IsbtAutoChecksum == true, v => ChangeAsync(_settings with { IsbtAutoChecksum = v }))
-                @Number("Толщина рамки", _settings.BoxThickness ?? 3, 1, 72, v => ChangeAsync(_settings with { BoxThickness = (int)v }), _settings.BuiltinFont, 1, "точ.")
+            <fieldset class="linear-inline-switch-fieldset">
+                <legend>ISBT</legend>
+                <div class="linear-inline-switch-row">
+                    <MudSwitch T="bool" Class="twod-switch" Label="Автоматическая контрольная сумма" Color="Color.Primary" Size="MudBlazor.Size.Small"
+                               Value="@(_settings.IsbtAutoChecksum == true)" ValueChanged="v => ChangeAsync(_settings with { IsbtAutoChecksum = v })"
+                               data-isbt-checksum-switch="true" />
+                    @Number("Толщина рамки", _settings.BoxThickness ?? 3, 1, 72, v => ChangeAsync(_settings with { BoxThickness = (int)v }), _settings.BuiltinFont, 1, "точ.")
+                </div>
             </fieldset>
         }
     </div>;

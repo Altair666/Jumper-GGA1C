@@ -925,3 +925,69 @@ button.sync-native-unit-cycle.sync-ruler-corner:active { background: #b4e0c0; }
     .settings-shell-tabs, .settings-shell-leftbody, .settings-shell-rightbody { grid-column: 1; grid-row: auto; }
     .settings-shell-tabspacer { display: none; }
 }
+/* 1.0.51: окно настроек — сабкоды, набор Code 128, соотношение, рамка DUN-14, защитные полосы/ISBT, уведомления */
+.settings-part-editor.settings-part-has-tokens textarea.settings-part-textarea {
+    flex: 0 0 auto;
+    height: 215px;
+    min-height: 0;
+}
+.linear-subcode-area { flex: 0 0 auto; display: flex; flex-direction: row; align-items: flex-start; gap: 14px; margin-top: 8px; }
+.linear-subcode-buttons { flex: 0 0 184px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; }
+.linear-subcode-buttons > button { width: 100%; margin: 0; padding: 1px 6px; white-space: nowrap; }
+.linear-subcode-descriptions { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.3; }
+.linear-subcode-desc { white-space: normal; overflow-wrap: anywhere; }
+.linear-subcode-desc code { font-weight: 600; font-size: 12px; }
+
+.linear-subset-switches { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 32px; }
+.linear-subset-switches .mud-switch { margin: 0; flex: 0 0 auto; }
+
+.sync-linear-barcode-dialog .linear-barcode-fields .linear-barcode-ratio-toggle {
+    justify-self: start;
+    align-self: end;
+    width: 148px;
+    max-width: 100%;
+    height: 24px;
+    min-height: 24px;
+    padding: 0 8px;
+    margin: 0;
+    box-sizing: border-box;
+    white-space: nowrap;
+}
+
+.linear-bearer-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 10px; row-gap: 0; align-items: start; }
+.linear-bearer-fields > label { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; margin: 0; }
+.linear-bearer-fields select { display: block; width: 100%; box-sizing: border-box; }
+
+.linear-inline-switch-row { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+.linear-inline-switch-row > .mud-switch { margin: 0; flex: 0 1 auto; min-width: 0; }
+.linear-inline-switch-row > .mud-switch .mud-typography { white-space: nowrap; }
+.linear-inline-switch-row > label { display: flex; flex-direction: column; align-items: stretch; gap: 3px; flex: 0 0 auto; margin: 0; white-space: nowrap; }
+.linear-inline-switch-row .linear-barcode-number { display: inline-flex; align-items: center; }
+.linear-inline-switch-row .linear-barcode-number input { width: 88px; }
+
+/* Всплывающие уведомления (Notify → MudSnackbar): слева, прямо над строкой версии, шириной с боковое меню (300px). */
+body .mud-snackbar-location-bottom-right,
+body .mud-snackbar-location-bottom-left {
+    left: 0 !important;
+    right: auto !important;
+    bottom: 40px !important;
+    top: auto !important;
+    width: 300px !important;
+    max-width: 300px !important;
+    min-width: 0 !important;
+    transform: none !important;
+    box-sizing: border-box !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    z-index: 10000 !important;
+}
+body .mud-snackbar-location-bottom-right .mud-snackbar,
+body .mud-snackbar-location-bottom-left .mud-snackbar {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 0 0 8px 0 !important;
+    box-sizing: border-box !important;
+}
+body .mud-snackbar-location-bottom-right .mud-snackbar-content-message,
+body .mud-snackbar-location-bottom-left .mud-snackbar-content-message { overflow-wrap: anywhere; }

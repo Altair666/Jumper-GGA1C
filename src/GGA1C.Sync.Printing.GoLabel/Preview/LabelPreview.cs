@@ -89,7 +89,7 @@ public static class LabelPreview
     /// браузер (текст принтера возвращается только при includePrinterText: true — превью окна текста).
     /// Растровые размеры — в точках принтера.
     /// </summary>
-    public static (byte[] Png, int WidthDots, int HeightDots, double OffsetXDots, double OffsetYDots, Size SourceSize)? RenderShapePng(EzpxShape shape, float dpi, EzpxTemplate? template = null, IReadOnlyList<object?>? record = null, string? resolvedData = null, bool usePrintingPipeline = false, bool includePrinterText = false)
+    public static (byte[] Png, int WidthDots, int HeightDots, double OffsetXDots, double OffsetYDots, Size SourceSize)? RenderShapePng(EzpxShape shape, float dpi, EzpxTemplate? template = null, IReadOnlyList<object?>? record = null, string? resolvedData = null, bool usePrintingPipeline = false, bool includePrinterText = false, float barcodeRenderScale = 1f, bool transparentWhite = true)
     {
         string data = resolvedData ?? PreviewData(shape);
         if (resolvedData == null && usePrintingPipeline && template != null && shape is EzpxGraphic pipelineText)
@@ -169,7 +169,7 @@ public static class LabelPreview
                 // П17 (замечено пользователем: «не работают штрихкоды»): EzpxBarCode — не
                 // EzpxRasterShape, и раньше RenderShapePng возвращал null до проверки Code39 —
                 // штрихкод на канве никогда не рисовался.
-                bitmap = rasterBarcode(barcode, data, dpi);
+                bitmap = rasterBarcode(barcode, data, dpi, barcodeRenderScale);
                 if (bitmap != null) (offsetX, offsetY) = BarcodeRaster.RasterOffset(barcode.Direction, bitmap);
                 break;
             default:
@@ -188,7 +188,9 @@ public static class LabelPreview
             // (замечено пользователем 30.11 на блоках 7 и 9; в печати белого не видно).
             bool inverseText = shape is EzpxText { IsInverse: true }
                 || EzpxTextProperties.IsWindowsText(shape.TypeName) && EzpxTextProperties.IsInverse(shape);
-            if (!inverseText)
+            // В диалоге 1D фон остаётся непрозрачно белым: плавное уменьшение картинки браузером
+            // смешивает сглаженные штрихи с белым без серой каймы альфа-канала. На канве — прозрачный.
+            if (!inverseText && transparentWhite)
                 bitmap.MakeTransparent(Color.White);
             using var stream = new MemoryStream();
             bitmap.Save(stream, ImageFormat.Png);
@@ -207,12 +209,12 @@ public static class LabelPreview
             }
         }
 
-        static Bitmap? rasterBarcode(EzpxBarCode barcode, string data, float dpi)
+        static Bitmap? rasterBarcode(EzpxBarCode barcode, string data, float dpi, float renderScale)
         {
             if (EzpxBarcodeData.HasPrinterVariable(data)) return null;
             try
             {
-                return RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi);
+                return RasterShapeBitmaps.BarCodeBitmap(barcode, data, dpi, renderScale);
             }
             catch (Exception ex) when (ex is NotSupportedException or ArgumentException)
             {

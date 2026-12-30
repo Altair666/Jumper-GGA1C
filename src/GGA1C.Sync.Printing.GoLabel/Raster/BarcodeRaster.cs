@@ -11,7 +11,7 @@ namespace GGA1C.Sync.Printing.GoLabel.Raster;
 [SupportedOSPlatform("windows")]
 internal static class BarcodeRaster
 {
-    public static Bitmap Render(EzpxBarCode b, string data, float dpi)
+    public static Bitmap Render(EzpxBarCode b, string data, float dpi, float renderScale = 1f)
     {
         if (!Enum.IsDefined(b.Direction) || !Enum.IsDefined(b.CaptionAlignment) || !float.IsFinite(b.Height) || b.Height <= 0)
             throw EzpxBarcodeData.Invalid(b.Symbology);
@@ -129,11 +129,25 @@ internal static class BarcodeRaster
         {
             if (w is <= 0 or > 32767 || h is <= 0 or > 32767 || (long)w * h > 32_000_000)
                 throw EzpxBarcodeData.Invalid(b.Symbology);
-            var bitmap = new Bitmap(w, h, PixelFormat.Format24bppRgb);
+            // Целочисленный масштаб только для оконного предпросмотра (renderScale = -1 — авто):
+            // полосы рисуются кратными целыми прямоугольниками, а текст — сглаженными глифами высокого
+            // разрешения; браузер затем плавно уменьшает картинку. Печать/канва зовут со scale=1.
+            float scale = renderScale == 1f ? 1f : EffectiveScale(w, h, renderScale);
+            int bw = (int)Math.Round(w * scale), bh = (int)Math.Round(h * scale);
+            var bitmap = new Bitmap(bw, bh, PixelFormat.Format24bppRgb);
             try
             {
                 bitmap.SetResolution(96f, 96f);
-                using (var g = Graphics.FromImage(bitmap)) { g.Clear(Color.White); paint(g, h); }
+                using (var g = Graphics.FromImage(bitmap))
+                {
+                    g.Clear(Color.White);
+                    if (scale != 1f)
+                    {
+                        g.SmoothingMode = SmoothingMode.None;
+                        g.ScaleTransform(scale, scale);
+                    }
+                    paint(g, h);
+                }
                 switch (Angle(b.Direction))
                 {
                     case Orientation.Angle90: bitmap.RotateFlip(RotateFlipType.Rotate90FlipNone); break;
@@ -173,6 +187,17 @@ internal static class BarcodeRaster
                 g.FillRectangle(Brushes.Black, pattern.Width - board, y + board, board, barsHeight);
             }
         }
+    }
+
+    private static float EffectiveScale(int w, int h, float requested)
+    {
+        float target = requested < 0f
+            ? w > 1200 ? 2f : Math.Clamp((int)Math.Floor(1200.0 / Math.Max(w, h)), 3f, 16f)
+            : Math.Clamp(requested, 1f, 16f);
+        // Ограничение объёма памяти/размера: при переполнении уменьшаем множитель до целого валидного.
+        while (target > 1f && (w * target > 12000 || h * target > 12000 || (double)(w * target) * (h * target) > 24_000_000))
+            target = target > 2f ? (float)Math.Floor(target) - 1f : 1f;
+        return target;
     }
 
     private static (string Family, float Points, FontStyle Style) CaptionFont(EzpxBarCode b, float dpi, bool retail, bool postal)

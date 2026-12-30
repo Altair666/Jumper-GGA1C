@@ -337,7 +337,10 @@ public partial class PrintTemplateEditorAppService : SyncAppService, IPrintTempl
     {
         var template = editor.Template;
         var parts = new EzplJob(template, new PrintValues()).PreviewPartValues(barcode, record);
-        var raster = LabelPreview.RenderShapePng(barcode, template.Setup.Dpi, template, record);
+        // Только предпросмотр в окне настроек 1D: целочисленный апскейл растра (-1 = авто), белый фон.
+        // Холст и печать используют RenderShapePng со значениями по умолчанию и не меняются.
+        var raster = LabelPreview.RenderShapePng(barcode, template.Setup.Dpi, template, record,
+            barcodeRenderScale: -1f, transparentWhite: false);
         return new(raster == null ? null : Convert.ToBase64String(raster.Value.Png), parts);
     }
 
