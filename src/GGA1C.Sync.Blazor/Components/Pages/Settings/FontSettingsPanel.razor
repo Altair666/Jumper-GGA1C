@@ -5,9 +5,9 @@
     <legend>Настройка шрифта</legend>
     <div class="twod-font-switches" role="group" aria-label="Тип шрифта">
         <MudSwitch T="bool" Class="twod-switch" Label="Встроенный шрифт" Color="Color.Primary" Size="MudBlazor.Size.Small"
-                   Value="@EffectiveBuiltin" ValueChanged="OnBuiltinSwitchAsync" Disabled="@(!CanUseBuiltin)" data-font-builtin-switch="true" />
+                   Value="@EffectiveBuiltin" ValueChanged="OnBuiltinSwitchAsync" Disabled="@(EffectiveBuiltin || !CanUseBuiltin)" data-font-builtin-switch="true" />
         <MudSwitch T="bool" Class="twod-switch" Label="Системный шрифт" Color="Color.Primary" Size="MudBlazor.Size.Small"
-                   Value="@(!EffectiveBuiltin)" ValueChanged="OnSystemSwitchAsync" Disabled="@(!CanUseBuiltin || !CanUseSystem)" data-font-system-switch="true" />
+                   Value="@(!EffectiveBuiltin)" ValueChanged="OnSystemSwitchAsync" Disabled="@(!EffectiveBuiltin || !CanUseSystem)" data-font-system-switch="true" />
     </div>
 </fieldset>
 <fieldset data-twod-system-font="true" class="settings-system-font-fieldset">

@@ -33,13 +33,13 @@
                        Value="@RemovePadding" ValueChanged="v => RemovePaddingChanged.InvokeAsync(v)" data-basic-remove-padding="true" />
         }
     </div>
-    @if (ExtraRows is not null)
-    {
-        <div class="twod-rows settings-basic-extra-rows">@ExtraRows</div>
-    }
     @if (ExtraChecks is not null)
     {
         <div class="twod-basic-checks settings-basic-extra-checks">@ExtraChecks</div>
+    }
+    @if (ExtraRows is not null)
+    {
+        <div class="twod-rows settings-basic-extra-rows">@ExtraRows</div>
     }
 </fieldset>
 

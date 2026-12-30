@@ -25,7 +25,7 @@
         <div class="linear-barcode-actions" role="group" aria-label="Управление частями данных">
             @Tool("up", "Переместить вверх", Panel.SelectedIndex > 0, () => RunAndNotifyAsync(() => Panel.MoveAsync(-1)))
             @Tool("down", "Переместить вниз", Panel.SelectedIndex >= 0 && Panel.SelectedIndex < Panel.Parts.Count - 1, () => RunAndNotifyAsync(() => Panel.MoveAsync(1)))
-            @Tool("pencil", "Изменить", Panel.SelectedPart is { Kind: >= 1 and <= 7 }, EditAsync)
+            @Tool("icons_qlabel_undo", "Назад", Panel.SelectedPart != null, LeavePartAsync)
             @Tool("delete", "Удалить", Panel.SelectedPart != null, () => RunAndNotifyAsync(() => Panel.DeleteAsync()))
         </div>
     </div>
@@ -91,7 +91,6 @@
         return PanelChanged.InvokeAsync();
     }
 
-    private Task EditAsync() => EditPartAsync();
 
     private Task AddFromMenuAsync(int kind)
     {
