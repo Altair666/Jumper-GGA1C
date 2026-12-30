@@ -25,8 +25,8 @@
         <div class="linear-barcode-actions" role="group" aria-label="Управление частями данных">
             @Tool("up", "Переместить вверх", Panel.SelectedIndex > 0, () => RunAndNotifyAsync(() => Panel.MoveAsync(-1)))
             @Tool("down", "Переместить вниз", Panel.SelectedIndex >= 0 && Panel.SelectedIndex < Panel.Parts.Count - 1, () => RunAndNotifyAsync(() => Panel.MoveAsync(1)))
-            @Tool("icons_qlabel_undo", "Назад", Panel.SelectedPart != null, LeavePartAsync)
             @Tool("delete", "Удалить", Panel.SelectedPart != null, () => RunAndNotifyAsync(() => Panel.DeleteAsync()))
+            @Tool("icons_qlabel_undo", "Назад", Panel.SelectedPart != null, LeavePartAsync)
         </div>
     </div>
     <div class="linear-barcode-insert" role="group" aria-label="Добавить часть данных">
